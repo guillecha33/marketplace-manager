@@ -328,22 +328,37 @@ async function injectFillAll(data: {
     }
 
     if (tagEl) {
-      for (const tag of data.tags) {
-        tagEl.focus();
-        // Seleccionar todo el contenido existente y reemplazarlo con el nuevo tag.
-        // setSelectionRange + insertText mantiene el estado interno de React coherente,
-        // a diferencia de limpiar con el setter nativo que React no detecta.
-        tagEl.setSelectionRange(0, tagEl.value.length);
-        document.execCommand("insertText", false, tag);
-        await delay(300);
+      // Función para escribir un tag y confirmar con Enter
+      // Usa el setter nativo + evento input para que React sincronice su estado,
+      // luego espera un microtask antes de disparar Enter.
+      const nativeSetter = Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype, "value"
+      )?.set;
 
-        // El textarea tiene data-interactable="|keyup|" — Facebook crea el chip en keyup.
-        // Disparar keydown + keyup de Enter para confirmar el chip.
-        tagEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true }));
-        await delay(150);
-        tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
-        // Esperar que Facebook procese el chip y vacíe el textarea
-        await delay(500);
+      async function addTag(tag: string) {
+        if (!tagEl) return;
+        tagEl.focus();
+
+        // 1. Escribir el valor via setter nativo + evento input
+        //    (React detecta el input event y actualiza su estado interno)
+        nativeSetter?.call(tagEl, tag);
+        tagEl.dispatchEvent(new Event("input", { bubbles: true }));
+
+        // 2. Esperar que React procese el estado (mínimo un frame)
+        await delay(400);
+
+        // 3. Ahora que React conoce el valor, disparar keydown + keyup Enter
+        //    Facebook escucha keyup para crear el chip (data-interactable="|keyup|")
+        tagEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+        await delay(100);
+        tagEl.dispatchEvent(new KeyboardEvent("keyup",  { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+
+        // 4. Esperar que Facebook cree el chip y vacíe el textarea
+        await delay(600);
+      }
+
+      for (const tag of data.tags) {
+        await addTag(tag);
       }
       r.tags = `${data.tags.length} etiquetas`;
     } else {
