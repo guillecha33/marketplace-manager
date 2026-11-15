@@ -330,15 +330,15 @@ async function injectFillAll(data: {
     if (tagEl) {
       for (const tag of data.tags) {
         tagEl.focus();
-        // Asegurarse de que el campo esté vacío antes de cada etiqueta
-        document.execCommand("selectAll", false);
+        // NO hacer selectAll — el textarea se vacía solo cuando se crea el chip con Enter.
+        // Solo insertar el texto de la etiqueta actual.
         document.execCommand("insertText", false, tag);
         await delay(200);
-        // Enter crea el chip de etiqueta
+        // Enter crea el chip y deja el textarea vacío listo para el siguiente
         tagEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true }));
         await delay(100);
         tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
-        await delay(400); // esperar que se cree el chip
+        await delay(400);
       }
       r.tags = `${data.tags.length} etiquetas`;
     } else {
@@ -359,38 +359,33 @@ async function injectFillAll(data: {
 
     if (locInput) {
       locInput.focus();
-      // Borrar valor existente
       locInput.select();
       document.execCommand("delete");
       await delay(100);
       document.execCommand("insertText", false, "Mazatlán");
-      await delay(1200); // Facebook tarda en mostrar sugerencias de ubicación
+      await delay(1500);
 
-      // Esperar sugerencias — Facebook las pone en [role="option"] o [role="listitem"]
-      const suggestion = await waitForEl('[role="option"], [role="listitem"], [role="presentation"] li', 3000);
-      if (suggestion) {
-        const allSuggestions = document.querySelectorAll<HTMLElement>(
-          '[role="option"], [role="listitem"], [role="presentation"] li'
+      // Esperar y hacer click en la primera sugerencia visible
+      const deadline = Date.now() + 3000;
+      let picked = false;
+      while (Date.now() < deadline) {
+        const candidates = Array.from(document.querySelectorAll<HTMLElement>(
+          '[role="option"], [role="listitem"], ul li, [role="listbox"] *'
+        )).filter((el) =>
+          el.offsetParent !== null &&
+          (el.textContent ?? "").includes("Mazatlán")
         );
-        const maz = Array.from(allSuggestions).find(
-          (o) => o.textContent?.includes("Mazatlán") || o.textContent?.includes("Mazatlan")
-        );
-        if (maz) { maz.click(); r.location = "ok"; }
-        else {
-          // Click en la primera sugerencia
-          (suggestion as HTMLElement).click();
-          r.location = "ok (primera sugerencia)";
+        if (candidates.length > 0) {
+          candidates[0].click();
+          picked = true;
+          r.location = "ok";
+          break;
         }
-      } else {
-        r.location = "sugerencias no aparecieron (escribe 'Mazatlán' manualmente)";
+        await delay(200);
       }
+      if (!picked) r.location = "sugerencias no aparecieron (selecciona manualmente)";
     } else {
-      const visibleInputs = Array.from(
-        document.querySelectorAll<HTMLInputElement>("input")
-      ).filter((el) => el.offsetParent !== null).map(
-        (el) => el.getAttribute("aria-label") ?? el.placeholder ?? el.type
-      );
-      r.location = `campo no encontrado (inputs: ${visibleInputs.join(", ")})`;
+      r.location = "campo no encontrado";
     }
   } catch (e) { r.location = String(e); }
 
@@ -400,9 +395,11 @@ async function injectFillAll(data: {
   try {
     let checked = 0;
 
-    // Checkboxes nativos
+    // Checkboxes nativos — excluir el switch "Promocionar tras publicar"
     const checkboxes = document.querySelectorAll<HTMLInputElement>("input[type=checkbox]");
     for (const cb of checkboxes) {
+      const label = cb.getAttribute("aria-label") ?? "";
+      if (label.includes("Promocionar")) continue; // se maneja aparte
       if (!cb.checked) {
         cb.click();
         checked++;
@@ -410,9 +407,11 @@ async function injectFillAll(data: {
       }
     }
 
-    // div[role="checkbox"] (Facebook custom)
+    // div[role="checkbox"] (Facebook custom) — excluir "Promocionar"
     const divCbs = document.querySelectorAll<HTMLElement>('[role="checkbox"]');
     for (const cb of divCbs) {
+      const label = cb.getAttribute("aria-label") ?? "";
+      if (label.includes("Promocionar")) continue;
       if (cb.getAttribute("aria-checked") !== "true") {
         cb.click();
         checked++;
@@ -422,6 +421,28 @@ async function injectFillAll(data: {
 
     r.delivery = checked > 0 ? `${checked} opciones marcadas` : "no encontrado";
   } catch (e) { r.delivery = String(e); }
+
+  await delay(300);
+
+  // ─── 10. DESMARCAR "Promocionar tras publicar" ────────────────────────────
+  try {
+    // Es un input[role="switch"] con aria-label="Promocionar tras publicar"
+    const promo = document.querySelector<HTMLInputElement>(
+      'input[role="switch"][aria-label*="Promocionar"]'
+    );
+    if (promo) {
+      // Si está activado (aria-checked="true" o checked=true), desactivarlo
+      const isOn = promo.getAttribute("aria-checked") === "true" || promo.checked;
+      if (isOn) {
+        promo.click();
+        r.promo = "desactivado";
+      } else {
+        r.promo = "ya estaba desactivado";
+      }
+    } else {
+      r.promo = "switch no encontrado";
+    }
+  } catch (e) { r.promo = String(e); }
 
   return { ok: true, results: r };
 }
@@ -529,6 +550,7 @@ const FIELD_LABELS: Record<string, string> = {
   tags: "Etiquetas",
   location: "Ubicación",
   delivery: "Entrega",
+  promo: "Promocionar",
 };
 
 export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
