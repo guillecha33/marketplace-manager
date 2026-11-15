@@ -341,10 +341,17 @@ async function injectFillAll(data: {
         );
       }
 
-      // Activar el campo haciendo click en él primero
-      tagEl.click();
+      // Simular click real con MouseEvents para que Facebook active el campo
+      // (click() nativo no dispara los handlers de React que activan el textarea)
+      const rect = tagEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const mouseOpts = { bubbles: true, cancelable: true, clientX: cx, clientY: cy };
+      tagEl.dispatchEvent(new MouseEvent("mousedown", mouseOpts));
+      tagEl.dispatchEvent(new MouseEvent("mouseup",   mouseOpts));
+      tagEl.dispatchEvent(new MouseEvent("click",     mouseOpts));
       tagEl.focus();
-      await delay(400);
+      await delay(600);
 
       for (const tag of data.tags) {
         const before = chipCount();
