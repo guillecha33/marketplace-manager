@@ -328,32 +328,68 @@ async function injectFillAll(data: {
     }
 
     if (tagEl) {
-      // Contamos los chips existentes para verificar que se crean
       function chipCount() {
         return document.querySelectorAll('[role="listitem"] [aria-label^="Eliminar"]').length;
       }
 
-      for (const tag of data.tags) {
-        tagEl.focus();
+      // Buscar el botón "+" que está dentro del mismo label de etiquetas
+      function findPlusButton(): HTMLElement | null {
+        for (const label of document.querySelectorAll("label")) {
+          for (const span of label.querySelectorAll("span")) {
+            if (span.textContent?.trim() === "Etiquetas de productos" || span.textContent?.trim() === "Product tags") {
+              // Buscar botón "+" dentro o inmediatamente después del label
+              const btn =
+                label.querySelector<HTMLElement>('[aria-label*="Agregar"], [aria-label*="Add"], [title*="Agregar"]') ??
+                // Buscar el div/button con texto "+"
+                Array.from(label.querySelectorAll<HTMLElement>('[role="button"], button')).find(
+                  (el) => el.textContent?.trim() === "+"
+                ) ??
+                // Buscar fuera del label pero en el mismo contenedor padre
+                (() => {
+                  let p = label.parentElement;
+                  while (p && p !== document.body) {
+                    const b = Array.from(p.querySelectorAll<HTMLElement>('[role="button"], button')).find(
+                      (el) => el.textContent?.trim() === "+"
+                    );
+                    if (b) return b;
+                    p = p.parentElement;
+                  }
+                  return null;
+                })();
+              if (btn) return btn;
+            }
+          }
+        }
+        return null;
+      }
 
-        // execCommand dispara beforeinput + input que React trackea correctamente.
-        // Insertar el tag y luego un \n (salto de línea real).
-        // Facebook detecta el \n en su handler keyup y convierte el contenido en chip.
-        // Los KeyboardEvents sintéticos de Enter NO insertan texto real en el textarea,
-        // por eso usamos execCommand para ambas acciones.
+      for (const tag of data.tags) {
+        const before = chipCount();
+
+        // Click en "+" para abrir/enfocar el campo de entrada
+        const plusBtn = findPlusButton();
+        if (plusBtn) {
+          plusBtn.click();
+          await delay(300);
+        } else {
+          tagEl.focus();
+        }
+
+        // Escribir el tag
         document.execCommand("insertText", false, tag);
-        await delay(200);
-        document.execCommand("insertText", false, "\n");
+        await delay(300);
+
+        // Intentar Enter via execCommand (inserta \n real que React detecta)
+        // y también disparar el keyup que Facebook escucha
+        document.execCommand("insertParagraph", false);
         await delay(100);
         tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
 
-        // Esperar que el chip aparezca en el DOM (máximo 1s)
-        const before = chipCount();
-        const deadline = Date.now() + 1000;
+        // Esperar chip (máx 1.5s)
+        const deadline = Date.now() + 1500;
         while (Date.now() < deadline && chipCount() <= before) {
           await delay(100);
         }
-        // Pequeña pausa extra antes del siguiente tag
         await delay(200);
       }
 
