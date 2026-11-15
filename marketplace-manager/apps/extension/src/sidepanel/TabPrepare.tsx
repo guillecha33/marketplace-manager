@@ -337,11 +337,13 @@ async function injectFillAll(data: {
         tagEl.focus();
 
         // execCommand dispara beforeinput + input que React trackea correctamente.
+        // Insertar el tag y luego un \n (salto de línea real).
+        // Facebook detecta el \n en su handler keyup y convierte el contenido en chip.
+        // Los KeyboardEvents sintéticos de Enter NO insertan texto real en el textarea,
+        // por eso usamos execCommand para ambas acciones.
         document.execCommand("insertText", false, tag);
-        await delay(300);
-
-        // Enter crea el chip. Facebook escucha keyup (data-interactable="|keyup|").
-        tagEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true }));
+        await delay(200);
+        document.execCommand("insertText", false, "\n");
         await delay(100);
         tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
 
