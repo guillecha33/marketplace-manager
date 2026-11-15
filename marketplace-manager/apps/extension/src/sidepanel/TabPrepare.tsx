@@ -341,6 +341,11 @@ async function injectFillAll(data: {
         );
       }
 
+      // Activar el campo haciendo click en él primero
+      tagEl.click();
+      tagEl.focus();
+      await delay(400);
+
       for (const tag of data.tags) {
         const before = chipCount();
 
