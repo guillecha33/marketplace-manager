@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(products);
   } catch (error) {
-    console.error("Error fetching products:", error);
+    console.error("Error fetching products:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al obtener productos" }, { status: 500 });
   }
 }
@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.errors }, { status: 400 });
     }
-    console.error("Error creating product:", error);
+    console.error("Error creating product:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al crear producto" }, { status: 500 });
   }
 }

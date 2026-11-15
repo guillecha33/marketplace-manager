@@ -27,7 +27,7 @@ export async function POST(
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.errors }, { status: 400 });
     }
-    console.error("Error creating variant:", error);
+    console.error("Error creating variant:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al crear variante" }, { status: 500 });
   }
 }
@@ -48,7 +48,7 @@ export async function DELETE(
     await db.productVariant.delete({ where: { id: variantId, productId: id } });
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Error deleting variant:", error);
+    console.error("Error deleting variant:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al eliminar variante" }, { status: 500 });
   }
 }

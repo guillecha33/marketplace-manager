@@ -1,15 +1,52 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import Papa from "papaparse";
+import { z } from "zod";
 
-interface CSVRow {
-  sku?: string;
-  title?: string;
-  description?: string;
-  price?: string;
-  salePrice?: string;
-  category?: string;
-  status?: string;
-  stock?: string;
+const COLUMN_MAP: Record<string, string[]> = {
+  sku: ["sku", "SKU", "codigo", "code", "Código"],
+  title: ["title", "titulo", "Título", "nombre", "name", "producto", "descripcion_corta"],
+  price: ["price", "precio", "Precio", "costo", "importe"],
+  category: ["category", "categoria", "Categoría"],
+  description: ["description", "descripcion", "Descripción", "detalle"],
+  stock: ["stock", "existencia", "cantidad", "inventory"],
+  salePrice: ["sale_price", "precio_oferta", "precio_descuento", "oferta"],
+};
+
+function findColumn(headers: string[], candidates: string[]): string | undefined {
+  return headers.find((h) => candidates.some((c) => c.toLowerCase() === h.toLowerCase()));
+}
+
+function mapRow(
+  raw: Record<string, string>,
+  headers: string[]
+): Record<string, string | undefined> {
+  const result: Record<string, string | undefined> = {};
+  for (const [field, candidates] of Object.entries(COLUMN_MAP)) {
+    const col = findColumn(headers, candidates);
+    result[field] = col ? raw[col] : undefined;
+  }
+  return result;
+}
+
+const rowSchema = z.object({
+  sku: z.string().min(1),
+  title: z.string().min(1),
+  price: z.string().refine((v) => !isNaN(parseFloat(v)) && parseFloat(v) > 0, {
+    message: "price debe ser mayor a 0",
+  }),
+  stock: z
+    .string()
+    .optional()
+    .refine((v) => v === undefined || v === "" || (!isNaN(parseInt(v)) && parseInt(v) >= 0), {
+      message: "stock debe ser >= 0",
+    }),
+});
+
+interface ImportError {
+  row: number;
+  sku: string | null;
+  reason: string;
 }
 
 export async function POST(request: NextRequest) {
@@ -22,61 +59,66 @@ export async function POST(request: NextRequest) {
     }
 
     const text = await file.text();
-    const lines = text.split("\n").filter((line) => line.trim());
+    const parsed = Papa.parse<Record<string, string>>(text, {
+      header: true,
+      skipEmptyLines: true,
+    });
 
-    if (lines.length < 2) {
+    if (parsed.data.length === 0) {
       return NextResponse.json({ error: "El archivo CSV está vacío" }, { status: 400 });
     }
 
-    const headers = lines[0].split(",").map((h) => h.trim().toLowerCase().replace(/"/g, ""));
-    const rows: CSVRow[] = [];
+    const headers = parsed.meta.fields ?? [];
+    const results = { imported: 0, updated: 0, errors: [] as ImportError[] };
 
-    for (let i = 1; i < lines.length; i++) {
-      const values = lines[i].split(",").map((v) => v.trim().replace(/"/g, ""));
-      const row: CSVRow = {};
-      headers.forEach((header, index) => {
-        (row as Record<string, string>)[header] = values[index] || "";
-      });
-      rows.push(row);
-    }
+    for (let i = 0; i < parsed.data.length; i++) {
+      const rowNum = i + 2; // fila 1 = encabezados
+      const raw = parsed.data[i];
+      const mapped = mapRow(raw, headers);
+      const sku = mapped.sku?.trim() || null;
 
-    const results = { created: 0, updated: 0, errors: [] as string[] };
+      const validation = rowSchema.safeParse(mapped);
+      if (!validation.success) {
+        results.errors.push({
+          row: rowNum,
+          sku,
+          reason: validation.error.errors.map((e) => e.message).join("; "),
+        });
+        continue;
+      }
 
-    for (const row of rows) {
+      const data = {
+        sku: validation.data.sku.trim(),
+        title: validation.data.title.trim(),
+        description: mapped.description?.trim() || "",
+        price: parseFloat(validation.data.price),
+        salePrice: mapped.salePrice ? parseFloat(mapped.salePrice) : null,
+        category: mapped.category?.trim() || "General",
+        status: "ACTIVE",
+        stock: mapped.stock ? parseInt(mapped.stock) : 0,
+      };
+
       try {
-        if (!row.sku || !row.title || !row.price) {
-          results.errors.push(`Fila sin SKU, título o precio: ${JSON.stringify(row)}`);
-          continue;
-        }
-
-        const data = {
-          sku: row.sku,
-          title: row.title,
-          description: row.description || "",
-          price: parseFloat(row.price),
-          salePrice: row.salePrice ? parseFloat(row.salePrice) : null,
-          category: row.category || "General",
-          status: (row.status as string) || "ACTIVE",
-          stock: row.stock ? parseInt(row.stock) : 0,
-        };
-
         const existing = await db.product.findUnique({ where: { sku: data.sku } });
-
         if (existing) {
           await db.product.update({ where: { sku: data.sku }, data });
           results.updated++;
         } else {
           await db.product.create({ data });
-          results.created++;
+          results.imported++;
         }
       } catch (err) {
-        results.errors.push(`Error en fila ${row.sku}: ${err}`);
+        results.errors.push({
+          row: rowNum,
+          sku,
+          reason: err instanceof Error ? err.message : "Error de base de datos",
+        });
       }
     }
 
     return NextResponse.json(results);
   } catch (error) {
-    console.error("Error importing CSV:", error);
+    console.error("Error importing CSV:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al importar CSV" }, { status: 500 });
   }
 }

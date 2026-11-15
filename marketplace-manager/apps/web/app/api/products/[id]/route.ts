@@ -37,7 +37,7 @@ export async function GET(
 
     return NextResponse.json(product);
   } catch (error) {
-    console.error("Error fetching product:", error);
+    console.error("Error fetching product:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al obtener producto" }, { status: 500 });
   }
 }
@@ -62,7 +62,7 @@ export async function PUT(
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.errors }, { status: 400 });
     }
-    console.error("Error updating product:", error);
+    console.error("Error updating product:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al actualizar producto" }, { status: 500 });
   }
 }
@@ -76,7 +76,7 @@ export async function DELETE(
     await db.product.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Error deleting product:", error);
+    console.error("Error deleting product:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al eliminar producto" }, { status: 500 });
   }
 }

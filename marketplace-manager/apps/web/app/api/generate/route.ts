@@ -99,7 +99,7 @@ Return ONLY a valid JSON object (no markdown, no extra text) with:
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.errors }, { status: 400 });
     }
-    console.error("Error generating text:", error);
+    console.error("Error generating text:", error instanceof Error ? error.message : String(error));
     // Return fallback on any error
     try {
       const body = await request.json().catch(() => ({}));

@@ -22,7 +22,7 @@ export async function GET() {
 
     return NextResponse.json(groups);
   } catch (error) {
-    console.error("Error fetching groups:", error);
+    console.error("Error fetching groups:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al obtener grupos" }, { status: 500 });
   }
 }
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.errors }, { status: 400 });
     }
-    console.error("Error creating group:", error);
+    console.error("Error creating group:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al crear grupo" }, { status: 500 });
   }
 }

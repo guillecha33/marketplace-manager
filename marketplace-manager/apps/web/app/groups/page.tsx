@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { Plus, Users, ExternalLink } from "lucide-react";
+import Image from "next/image";
+import { Plus, Users, ExternalLink, History, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -16,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
-import { formatDate } from "@/lib/utils";
+import { formatDate, LISTING_STATUS_LABELS, LISTING_STATUS_COLORS } from "@/lib/utils";
 
 interface Group {
   id: string;
@@ -28,6 +29,25 @@ interface Group {
   active: boolean;
   createdAt: string;
   _count?: { listings: number };
+}
+
+interface ListingGroupEntry {
+  id: string;
+  sharedAt: string | null;
+  status: string;
+  listing: {
+    id: string;
+    status: string;
+    draft?: { title: string } | null;
+    product: {
+      title: string;
+      images: { url: string; isCover: boolean }[];
+    };
+  };
+}
+
+interface GroupDetail extends Group {
+  listings: ListingGroupEntry[];
 }
 
 export default function GroupsPage() {
@@ -42,6 +62,11 @@ export default function GroupsPage() {
     categories: "",
     rules: "",
   });
+
+  // Historial
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyGroup, setHistoryGroup] = useState<GroupDetail | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   const fetchGroups = useCallback(async () => {
     setLoading(true);
@@ -80,6 +105,23 @@ export default function GroupsPage() {
       toast({ title: "Error", description: "No se pudo crear el grupo", variant: "destructive" });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleViewHistory = async (group: Group) => {
+    setHistoryLoading(true);
+    setHistoryOpen(true);
+    setHistoryGroup(null);
+    try {
+      const res = await fetch(`/api/groups/${group.id}`);
+      if (!res.ok) throw new Error();
+      const data: GroupDetail = await res.json();
+      setHistoryGroup(data);
+    } catch {
+      toast({ title: "Error", description: "No se pudo cargar el historial", variant: "destructive" });
+      setHistoryOpen(false);
+    } finally {
+      setHistoryLoading(false);
     }
   };
 
@@ -214,7 +256,16 @@ export default function GroupsPage() {
                   <span className="text-xs text-gray-400">
                     {group._count?.listings || 0} publicaciones
                   </span>
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 items-center">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-xs h-7 px-2"
+                      onClick={() => handleViewHistory(group)}
+                    >
+                      <History className="h-3 w-3 mr-1" />
+                      Historial
+                    </Button>
                     <span className="text-xs text-gray-400">
                       {formatDate(group.createdAt)}
                     </span>
@@ -233,6 +284,76 @@ export default function GroupsPage() {
           ))}
         </div>
       )}
+
+      {/* Dialog de historial */}
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              Historial de publicaciones
+              {historyGroup && ` — ${historyGroup.name}`}
+            </DialogTitle>
+          </DialogHeader>
+          {historyLoading ? (
+            <div className="text-center text-gray-400 py-8">Cargando...</div>
+          ) : historyGroup && historyGroup.listings.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-32 text-gray-400">
+              <Package className="h-8 w-8 mb-2 opacity-30" />
+              <p className="text-sm">No hay publicaciones en este grupo</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {historyGroup?.listings.map((entry) => {
+                const coverImg = entry.listing.product.images.find((i) => i.isCover);
+                return (
+                  <div
+                    key={entry.id}
+                    className="flex items-center gap-3 p-3 border rounded-lg"
+                  >
+                    <div className="w-10 h-10 bg-gray-100 rounded overflow-hidden shrink-0">
+                      {coverImg ? (
+                        <Image
+                          src={coverImg.url}
+                          alt={entry.listing.product.title}
+                          width={40}
+                          height={40}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <Package className="h-4 w-4 text-gray-300" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">
+                        {entry.listing.product.title}
+                      </p>
+                      {entry.listing.draft?.title && (
+                        <p className="text-xs text-gray-500 truncate">
+                          {entry.listing.draft.title}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      <span
+                        className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                          LISTING_STATUS_COLORS[entry.listing.status] || "bg-gray-100 text-gray-700"
+                        }`}
+                      >
+                        {LISTING_STATUS_LABELS[entry.listing.status] || entry.listing.status}
+                      </span>
+                      <span className="text-xs text-gray-400">
+                        {entry.sharedAt ? formatDate(entry.sharedAt) : "—"}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

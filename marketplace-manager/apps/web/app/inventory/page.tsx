@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Image from "next/image";
-import { ExternalLink, Package, TrendingUp, Pause, AlertCircle } from "lucide-react";
+import { ExternalLink, Package, TrendingUp, Pause, AlertCircle, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -95,11 +95,28 @@ export default function InventoryPage() {
 
   return (
     <div className="p-6">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Inventario</h1>
-        <p className="text-gray-500 text-sm mt-1">
-          Historial y estado de todas las publicaciones
-        </p>
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Inventario</h1>
+          <p className="text-gray-500 text-sm mt-1">
+            Historial y estado de todas las publicaciones
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            const a = document.createElement("a");
+            a.href = "/api/listings?format=csv";
+            a.download = "";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+          }}
+        >
+          <Download className="h-4 w-4 mr-2" />
+          Exportar CSV
+        </Button>
       </div>
 
       {/* Summary cards */}

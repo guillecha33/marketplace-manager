@@ -4,8 +4,23 @@ import { useEffect, useState, useCallback, use } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeft, Trash2, Plus, X } from "lucide-react";
+import { ArrowLeft, Trash2, Plus, X, GripVertical } from "lucide-react";
 import { useDropzone } from "react-dropzone";
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  horizontalListSortingStrategy,
+  useSortable,
+  arrayMove,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,6 +35,56 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
+
+function SortableImage({
+  img,
+  onDelete,
+}: {
+  img: ProductImage;
+  onDelete: (id: string) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: img.id,
+  });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="relative group flex-shrink-0 w-24 h-24 rounded-lg overflow-hidden border border-gray-200"
+    >
+      <Image
+        src={img.url}
+        alt="Producto"
+        width={96}
+        height={96}
+        className="w-full h-full object-cover"
+      />
+      {img.isCover && (
+        <span className="absolute top-0.5 left-0.5 bg-blue-600 text-white text-xs px-1 py-0.5 rounded leading-none">
+          Portada
+        </span>
+      )}
+      <div
+        {...listeners}
+        {...attributes}
+        className="absolute bottom-0.5 left-1/2 -translate-x-1/2 bg-black/40 text-white rounded p-0.5 cursor-grab opacity-0 group-hover:opacity-100 transition-opacity"
+      >
+        <GripVertical className="h-3 w-3" />
+      </div>
+      <button
+        onClick={() => onDelete(img.id)}
+        className="absolute top-0.5 right-0.5 bg-red-500 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+      >
+        <X className="h-3 w-3" />
+      </button>
+    </div>
+  );
+}
 
 const CATEGORIES = [
   "Disfraces",
@@ -70,7 +135,11 @@ export default function EditProductPage({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [reordering, setReordering] = useState(false);
+  const [localImages, setLocalImages] = useState<ProductImage[]>([]);
   const [product, setProduct] = useState<Product | null>(null);
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const [form, setForm] = useState({
     sku: "",
     title: "",
@@ -88,6 +157,7 @@ export default function EditProductPage({
       const res = await fetch(`/api/products/${id}`);
       const data = await res.json();
       setProduct(data);
+      setLocalImages(data.images ?? []);
       setForm({
         sku: data.sku,
         title: data.title,
@@ -192,6 +262,33 @@ export default function EditProductPage({
       fetchProduct();
     } catch {
       toast({ title: "Error", description: "No se pudo agregar variante", variant: "destructive" });
+    }
+  };
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const oldIndex = localImages.findIndex((img) => img.id === active.id);
+    const newIndex = localImages.findIndex((img) => img.id === over.id);
+    const reordered = arrayMove(localImages, oldIndex, newIndex);
+    setLocalImages(reordered);
+
+    setReordering(true);
+    try {
+      const moves = reordered.map((img, idx) => ({ imageId: img.id, order: idx }));
+      const res = await fetch(`/api/products/${id}/images`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ moves }),
+      });
+      if (!res.ok) throw new Error("Error al guardar orden");
+      toast({ title: "Orden guardado" });
+    } catch {
+      toast({ title: "Error", description: "No se pudo guardar el orden", variant: "destructive" });
+      fetchProduct();
+    } finally {
+      setReordering(false);
     }
   };
 
@@ -381,30 +478,34 @@ export default function EditProductPage({
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                {product.images.map((img) => (
-                  <div key={img.id} className="relative group">
-                    <Image
-                      src={img.url}
-                      alt="Producto"
-                      width={200}
-                      height={200}
-                      className="w-full aspect-square object-cover rounded-lg"
-                    />
-                    {img.isCover && (
-                      <span className="absolute top-1 left-1 bg-blue-600 text-white text-xs px-1 py-0.5 rounded">
-                        Portada
-                      </span>
-                    )}
-                    <button
-                      onClick={() => handleDeleteImage(img.id)}
-                      className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+              {localImages.length > 0 && (
+                <div className="mb-4">
+                  <p className="text-sm font-medium text-gray-700 mb-2">
+                    Ordenar fotos{reordering ? " (guardando...)" : ""}
+                  </p>
+                  <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={handleDragEnd}
+                  >
+                    <SortableContext
+                      items={localImages.map((img) => img.id)}
+                      strategy={horizontalListSortingStrategy}
                     >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+                      <div className="flex gap-3 overflow-x-auto pb-2">
+                        {localImages.map((img) => (
+                          <SortableImage
+                            key={img.id}
+                            img={img}
+                            onDelete={handleDeleteImage}
+                          />
+                        ))}
+                      </div>
+                    </SortableContext>
+                  </DndContext>
+                  <p className="text-xs text-gray-400 mt-1">Arrastra las fotos para cambiar el orden</p>
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

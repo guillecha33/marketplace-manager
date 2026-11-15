@@ -41,7 +41,7 @@ export async function PUT(
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.errors }, { status: 400 });
     }
-    console.error("Error updating listing:", error);
+    console.error("Error updating listing:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al actualizar publicación" }, { status: 500 });
   }
 }
@@ -55,7 +55,7 @@ export async function DELETE(
     await db.listing.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Error deleting listing:", error);
+    console.error("Error deleting listing:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al eliminar publicación" }, { status: 500 });
   }
 }

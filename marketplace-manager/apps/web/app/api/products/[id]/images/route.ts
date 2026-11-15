@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { writeFile, mkdir } from "fs/promises";
 import { join } from "path";
+import { z } from "zod";
 
 export async function POST(
   request: NextRequest,
@@ -76,8 +77,40 @@ export async function POST(
 
     return NextResponse.json(savedImages, { status: 201 });
   } catch (error) {
-    console.error("Error uploading images:", error);
+    console.error("Error uploading images:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al subir imágenes" }, { status: 500 });
+  }
+}
+
+const reorderSchema = z.object({
+  moves: z.array(z.object({ imageId: z.string(), order: z.number().int().min(0) })),
+});
+
+export async function PUT(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const body = await request.json();
+    const { moves } = reorderSchema.parse(body);
+
+    await Promise.all(
+      moves.map(({ imageId, order }) =>
+        db.productImage.update({
+          where: { id: imageId, productId: id },
+          data: { order },
+        })
+      )
+    );
+
+    return NextResponse.json({ updated: moves.length });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({ error: error.errors }, { status: 400 });
+    }
+    console.error("Error reordering images:", error instanceof Error ? error.message : String(error));
+    return NextResponse.json({ error: "Error al reordenar imágenes" }, { status: 500 });
   }
 }
 
@@ -97,7 +130,7 @@ export async function DELETE(
     await db.productImage.delete({ where: { id: imageId, productId: id } });
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Error deleting image:", error);
+    console.error("Error deleting image:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al eliminar imagen" }, { status: 500 });
   }
 }

@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(drafts);
   } catch (error) {
-    console.error("Error fetching drafts:", error);
+    console.error("Error fetching drafts:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al obtener borradores" }, { status: 500 });
   }
 }
@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.errors }, { status: 400 });
     }
-    console.error("Error creating draft:", error);
+    console.error("Error creating draft:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al crear borrador" }, { status: 500 });
   }
 }

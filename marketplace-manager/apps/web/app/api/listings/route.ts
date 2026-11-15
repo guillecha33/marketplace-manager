@@ -9,12 +9,21 @@ const listingSchema = z.object({
   status: z.enum(["PENDING", "PUBLISHED", "PAUSED", "SOLD", "NEEDS_UPDATE"]).optional().default("PENDING"),
 });
 
+function escapeCsvCell(value: string | number | null | undefined): string {
+  const str = value === null || value === undefined ? "" : String(value);
+  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
     const dateFrom = searchParams.get("dateFrom");
     const dateTo = searchParams.get("dateTo");
+    const format = searchParams.get("format");
 
     const listings = await db.listing.findMany({
       where: {
@@ -36,9 +45,45 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: "desc" },
     });
 
+    if (format === "csv") {
+      const headers = [
+        "ID",
+        "Producto",
+        "SKU",
+        "Título del borrador",
+        "Precio",
+        "Estado",
+        "URL Facebook",
+        "Fecha publicación",
+        "Fecha confirmación",
+      ];
+
+      const rows = listings.map((l) => [
+        escapeCsvCell(l.id),
+        escapeCsvCell(l.product.title),
+        escapeCsvCell(l.product.sku),
+        escapeCsvCell(l.draft?.title),
+        escapeCsvCell(l.product.price),
+        escapeCsvCell(l.status),
+        escapeCsvCell(l.fbUrl),
+        escapeCsvCell(l.publishedAt ? new Date(l.publishedAt).toISOString() : null),
+        escapeCsvCell(l.confirmedAt ? new Date(l.confirmedAt).toISOString() : null),
+      ]);
+
+      const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+
+      return new NextResponse(csv, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="inventario-${new Date().toISOString().slice(0, 10)}.csv"`,
+        },
+      });
+    }
+
     return NextResponse.json(listings);
   } catch (error) {
-    console.error("Error fetching listings:", error);
+    console.error("Error fetching listings:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al obtener publicaciones" }, { status: 500 });
   }
 }
@@ -63,7 +108,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.errors }, { status: 400 });
     }
-    console.error("Error creating listing:", error);
+    console.error("Error creating listing:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al crear publicación" }, { status: 500 });
   }
 }
