@@ -21,6 +21,8 @@ function injectFillField(
     else el.value = val;
     el.dispatchEvent(new Event("input", { bubbles: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
+    // Facebook escucha keyup en su textarea (data-interactable="|keyup|")
+    el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
   }
 
   function findEl(f: string): Element | null {
@@ -29,7 +31,6 @@ function injectFillField(
         document.querySelector('input[aria-label="Título"]') ||
         document.querySelector('input[aria-label="Title"]') ||
         document.querySelector('input[placeholder="Título"]') ||
-        // Primer input de texto visible y no de solo lectura
         (Array.from(document.querySelectorAll<HTMLInputElement>("input[type=text]")).find(
           (el) => el.offsetParent !== null && !el.readOnly && !el.disabled
         ) ?? null)
@@ -47,12 +48,41 @@ function injectFillField(
       );
     }
     if (f === "description") {
+      // 1. aria-label estándar
+      const byAria =
+        document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Descripción"]') ||
+        document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Description"]');
+      if (byAria) return byAria;
+
+      // 2. Buscar el <label> que contenga el texto "Descripción" y obtener su textarea
+      //    (estructura real de Facebook: label > div > ... > textarea)
+      const labels = Array.from(document.querySelectorAll("label"));
+      for (const label of labels) {
+        const text = label.textContent ?? "";
+        if (text.includes("Descripción") || text.includes("Description")) {
+          const ta = label.querySelector("textarea");
+          if (ta) return ta;
+        }
+      }
+
+      // 3. Buscar span con texto exacto "Descripción" y subir por el DOM
+      const spans = Array.from(document.querySelectorAll("span"));
+      const descSpan = spans.find(
+        (s) => s.textContent?.trim() === "Descripción" || s.textContent?.trim() === "Description"
+      );
+      if (descSpan) {
+        let parent = descSpan.parentElement;
+        while (parent && parent !== document.body) {
+          const ta = parent.querySelector("textarea");
+          if (ta) return ta;
+          parent = parent.parentElement;
+        }
+      }
+
+      // 4. Fallback: textarea con data-interactable (atributo propio de Facebook)
       return (
-        document.querySelector('textarea[aria-label="Descripción"]') ||
-        document.querySelector('textarea[aria-label="Description"]') ||
-        document.querySelector('textarea') ||
-        document.querySelector('div[contenteditable="true"][aria-label*="escripci"]') ||
-        document.querySelector('div[contenteditable="true"]') ||
+        document.querySelector('textarea[data-interactable]') ||
+        document.querySelector("textarea") ||
         null
       );
     }
