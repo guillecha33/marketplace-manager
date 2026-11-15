@@ -100,19 +100,28 @@ async function injectFillAll(data: {
     return null;
   }
 
-  // Abre un dropdown buscando su trigger cerca de un texto de etiqueta
+  // Abre un combobox de Facebook buscando label[role="combobox"] que contiene el texto dado
   async function openDropdownNearText(labelText: string): Promise<HTMLElement | null> {
-    // Busca span con el texto, sube DOM buscando role=button o combobox
+    // Estrategia 1: label[role="combobox"] que tenga un span con el texto exacto
+    const comboboxes = document.querySelectorAll<HTMLElement>('label[role="combobox"]');
+    for (const cb of comboboxes) {
+      const spans = cb.querySelectorAll("span");
+      for (const span of spans) {
+        if (span.textContent?.trim() === labelText) {
+          cb.click();
+          return cb;
+        }
+      }
+    }
+
+    // Estrategia 2: cualquier elemento con role=combobox o role=button cerca del span
     for (const span of document.querySelectorAll("span")) {
       if (span.textContent?.trim() === labelText) {
-        let p = span.parentElement;
+        let p: HTMLElement | null = span.parentElement;
         while (p && p !== document.body) {
-          const trigger = p.querySelector<HTMLElement>(
-            '[role="combobox"], [role="button"]:not([aria-label="Cerrar"]):not([aria-label="Close"])'
-          );
-          if (trigger && trigger.textContent?.trim() !== labelText) {
-            trigger.click();
-            return trigger;
+          if (p.getAttribute("role") === "combobox" || p.getAttribute("role") === "button") {
+            p.click();
+            return p;
           }
           p = p.parentElement;
         }
@@ -121,30 +130,41 @@ async function injectFillAll(data: {
     return null;
   }
 
-  // Selecciona una opción de un dropdown abierto
+  // Selecciona una opción de un dropdown abierto — busca en todo el documento
   async function pickOption(optionText: string): Promise<boolean> {
-    // Espera listbox
-    const listbox = await waitForEl('[role="listbox"], [role="menu"]', 2000);
-    if (!listbox) return false;
-
-    const options = listbox.querySelectorAll<HTMLElement>(
-      '[role="option"], [role="menuitem"], [role="menuitemradio"]'
+    // Espera que aparezca cualquier listbox/menu en el documento
+    const container = await waitForEl(
+      '[role="listbox"], [role="menu"], [role="dialog"] ul, [role="presentation"] ul',
+      3000
     );
-    for (const opt of options) {
+
+    // Buscar en todo el documento (el portal puede estar fuera del contenedor encontrado)
+    const allOptions = document.querySelectorAll<HTMLElement>(
+      '[role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'
+    );
+
+    // Primero coincidencia exacta
+    for (const opt of allOptions) {
       const text = opt.textContent?.trim() ?? "";
-      if (text === optionText || text.startsWith(optionText)) {
-        opt.click();
-        return true;
-      }
+      if (text === optionText) { opt.click(); return true; }
     }
-    // Si no encontró exacto, buscar que contenga
-    for (const opt of options) {
-      if ((opt.textContent ?? "").includes(optionText)) {
-        (opt as HTMLElement).click();
-        return true;
-      }
+    // Luego startsWith
+    for (const opt of allOptions) {
+      const text = opt.textContent?.trim() ?? "";
+      if (text.startsWith(optionText)) { opt.click(); return true; }
     }
-    document.body.click(); // cerrar dropdown
+    // Luego includes
+    for (const opt of allOptions) {
+      if ((opt.textContent ?? "").includes(optionText)) { (opt as HTMLElement).click(); return true; }
+    }
+
+    // Si no hubo listbox, puede ser un <ul><li> custom de Facebook
+    if (!container) return false;
+    const liItems = document.querySelectorAll<HTMLElement>("ul li");
+    for (const li of liItems) {
+      if ((li.textContent ?? "").includes(optionText)) { li.click(); return true; }
+    }
+
     return false;
   }
 
@@ -184,20 +204,33 @@ async function injectFillAll(data: {
 
   // ─── 3. CATEGORÍA → "Varios" ─────────────────────────────────────────────
   try {
-    await openDropdownNearText("Categoría");
-    await delay(600);
-    const ok = await pickOption("Varios");
-    r.category = ok ? "ok" : "opción Varios no encontrada";
+    const trigger = await openDropdownNearText("Categoría");
+    if (!trigger) { r.category = "trigger no encontrado"; }
+    else {
+      await delay(800);
+      // Diagnóstico: listar todas las opciones visibles para depuración
+      const allOpts = Array.from(document.querySelectorAll<HTMLElement>(
+        '[role="option"], [role="menuitem"], [role="menuitemradio"], li'
+      )).map((el) => el.textContent?.trim()).filter(Boolean).slice(0, 10);
+      const ok = await pickOption("Varios");
+      r.category = ok ? "ok" : `opción no encontrada (opciones vistas: ${allOpts.join(" | ") || "ninguna"})`;
+    }
   } catch (e) { r.category = String(e); }
 
   await delay(500);
 
   // ─── 4. ESTADO → "Nuevo" ─────────────────────────────────────────────────
   try {
-    await openDropdownNearText("Estado");
-    await delay(600);
-    const ok = await pickOption("Nuevo");
-    r.condition = ok ? "ok" : "opción Nuevo no encontrada";
+    const trigger = await openDropdownNearText("Estado");
+    if (!trigger) { r.condition = "trigger no encontrado"; }
+    else {
+      await delay(800);
+      const allOpts = Array.from(document.querySelectorAll<HTMLElement>(
+        '[role="option"], [role="menuitem"], [role="menuitemradio"], li'
+      )).map((el) => el.textContent?.trim()).filter(Boolean).slice(0, 10);
+      const ok = await pickOption("Nuevo");
+      r.condition = ok ? "ok" : `opción no encontrada (opciones vistas: ${allOpts.join(" | ") || "ninguna"})`;
+    }
   } catch (e) { r.condition = String(e); }
 
   await delay(500);
@@ -230,25 +263,47 @@ async function injectFillAll(data: {
 
   // ─── 6. ETIQUETAS ────────────────────────────────────────────────────────
   try {
+    // Facebook muestra el campo de etiquetas como un input de tipo texto
+    // Buscar por texto de label, placeholder o aria-label
     const tagInput =
       inputNearText("Etiqueta") ??
+      inputNearText("Etiquetas") ??
       inputNearText("Tag") ??
       document.querySelector<HTMLInputElement>("input[placeholder*='etiqueta' i]") ??
-      document.querySelector<HTMLInputElement>("input[placeholder*='tag' i]");
+      document.querySelector<HTMLInputElement>("input[placeholder*='tag' i]") ??
+      document.querySelector<HTMLInputElement>("input[aria-label*='etiqueta' i]") ??
+      document.querySelector<HTMLInputElement>("input[aria-label*='tag' i]") ??
+      // Buscar cualquier input no encontrado antes (inputs visibles después del precio)
+      (() => {
+        const inputs = Array.from(
+          document.querySelectorAll<HTMLInputElement>("input[type=text], input:not([type])")
+        ).filter((el) => el.offsetParent !== null && !el.readOnly && !el.disabled);
+        // El campo de etiquetas suele ser el 3ro o 4to input visible
+        return inputs[2] ?? inputs[3] ?? null;
+      })();
 
     if (tagInput) {
       for (const tag of data.tags) {
         tagInput.focus();
+        // Limpiar si tiene contenido previo
+        tagInput.select();
         document.execCommand("insertText", false, tag);
-        await delay(150);
+        await delay(200);
+        // Enter para confirmar la etiqueta
         tagInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true }));
+        await delay(100);
         tagInput.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
-        tagInput.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", keyCode: 13, bubbles: true }));
-        await delay(250);
+        await delay(300);
       }
       r.tags = `${data.tags.length} etiquetas`;
     } else {
-      r.tags = "campo no encontrado";
+      // Diagnóstico: listar todos los inputs visibles
+      const visibleInputs = Array.from(
+        document.querySelectorAll<HTMLInputElement>("input")
+      ).filter((el) => el.offsetParent !== null).map(
+        (el) => el.getAttribute("aria-label") ?? el.placeholder ?? el.type
+      );
+      r.tags = `campo no encontrado (inputs: ${visibleInputs.join(", ")})`;
     }
   } catch (e) { r.tags = String(e); }
 
@@ -256,25 +311,47 @@ async function injectFillAll(data: {
 
   // ─── 7. UBICACIÓN → "Mazatlán" ───────────────────────────────────────────
   try {
-    const locInput = inputNearText("Ubicación") ?? inputNearText("Location");
+    const locInput =
+      inputNearText("Ubicación") ??
+      inputNearText("Location") ??
+      document.querySelector<HTMLInputElement>("input[aria-label*='ubicaci' i]") ??
+      document.querySelector<HTMLInputElement>("input[placeholder*='ubicaci' i]") ??
+      document.querySelector<HTMLInputElement>("input[aria-label*='ocation' i]");
+
     if (locInput) {
-      // Limpiar y escribir
       locInput.focus();
+      // Borrar valor existente
       locInput.select();
+      document.execCommand("delete");
+      await delay(100);
       document.execCommand("insertText", false, "Mazatlán");
-      await delay(800);
-      // Esperar sugerencias de autocompletado y click en Mazatlán
-      const opt = await waitForEl('[role="option"], [role="listitem"]', 3000);
-      if (opt) {
-        const opts = document.querySelectorAll<HTMLElement>('[role="option"], [role="listitem"]');
-        const maz = Array.from(opts).find((o) => o.textContent?.includes("Mazatlán"));
-        ((maz ?? opt) as HTMLElement).click();
-        r.location = "ok";
+      await delay(1200); // Facebook tarda en mostrar sugerencias de ubicación
+
+      // Esperar sugerencias — Facebook las pone en [role="option"] o [role="listitem"]
+      const suggestion = await waitForEl('[role="option"], [role="listitem"], [role="presentation"] li', 3000);
+      if (suggestion) {
+        const allSuggestions = document.querySelectorAll<HTMLElement>(
+          '[role="option"], [role="listitem"], [role="presentation"] li'
+        );
+        const maz = Array.from(allSuggestions).find(
+          (o) => o.textContent?.includes("Mazatlán") || o.textContent?.includes("Mazatlan")
+        );
+        if (maz) { maz.click(); r.location = "ok"; }
+        else {
+          // Click en la primera sugerencia
+          (suggestion as HTMLElement).click();
+          r.location = "ok (primera sugerencia)";
+        }
       } else {
-        r.location = "sugerencias no aparecieron";
+        r.location = "sugerencias no aparecieron (escribe 'Mazatlán' manualmente)";
       }
     } else {
-      r.location = "campo no encontrado";
+      const visibleInputs = Array.from(
+        document.querySelectorAll<HTMLInputElement>("input")
+      ).filter((el) => el.offsetParent !== null).map(
+        (el) => el.getAttribute("aria-label") ?? el.placeholder ?? el.type
+      );
+      r.location = `campo no encontrado (inputs: ${visibleInputs.join(", ")})`;
     }
   } catch (e) { r.location = String(e); }
 
