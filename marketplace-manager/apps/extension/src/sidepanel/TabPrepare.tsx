@@ -337,14 +337,13 @@ async function injectFillAll(data: {
         tagEl.focus();
 
         // execCommand dispara beforeinput + input que React trackea correctamente.
-        // Escribimos el tag + coma de una sola vez. La coma es el separador
-        // que Facebook usa para crear el chip.
-        document.execCommand("insertText", false, tag + ",");
-        await delay(100);
+        document.execCommand("insertText", false, tag);
+        await delay(300);
 
-        // Facebook escucha keyup (data-interactable="|keyup|") para procesar
-        // el contenido del textarea y crear el chip al detectar la coma.
-        tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: ",", keyCode: 188, bubbles: true }));
+        // Enter crea el chip. Facebook escucha keyup (data-interactable="|keyup|").
+        tagEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true }));
+        await delay(100);
+        tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
 
         // Esperar que el chip aparezca en el DOM (máximo 1s)
         const before = chipCount();
