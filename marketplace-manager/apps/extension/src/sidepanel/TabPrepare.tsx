@@ -3,7 +3,7 @@ import type { Product, Draft, Group, PublishResult } from "../types";
 import { confirmListing } from "../api";
 import { IconCopy, IconCheck, IconExternalLink, IconInsert } from "./Icons";
 
-// ─── Generación de etiquetas ────────────────────────────────────────────────
+// ─── Generación de etiquetas y SKU ──────────────────────────────────────────
 
 function generateTags(product: Product, draft: Draft | null): string[] {
   const title = draft?.title ?? product.title;
@@ -22,6 +22,25 @@ function generateTags(product: Product, draft: Draft | null): string[] {
   return [...new Set(tags)].slice(0, 20);
 }
 
+function generateFbSku(product: Product): string {
+  const word =
+    product.title
+      .split(/[\s|,\-\/]+/)
+      .map((w) => w.replace(/[^\wáéíóúñüÁÉÍÓÚÑÜ]/g, ""))
+      .find((w) => w.length >= 3 && !/^\d+$/.test(w)) ?? product.category;
+
+  const text = (product.title + " " + product.description).toLowerCase();
+  let season = "General";
+  if (text.includes("halloween") || text.includes("muertos") || text.includes("catrina"))
+    season = "Halloween";
+  else if (text.includes("navidad") || text.includes("navideño")) season = "Navidad";
+  else if (text.includes("carnaval")) season = "Carnaval";
+  else if (text.includes("primavera")) season = "Primavera";
+  else if (text.includes("verano")) season = "Verano";
+
+  return `${word}-${season}-${new Date().getFullYear()}`;
+}
+
 // ─── Función autocontenida inyectada en la página de Facebook ───────────────
 // IMPORTANTE: no puede referenciar nada del scope externo.
 
@@ -30,6 +49,7 @@ async function injectFillAll(data: {
   price: string;
   description: string;
   tags: string[];
+  sku: string;
 }): Promise<{ ok: boolean; results: Record<string, string> }> {
   const r: Record<string, string> = {};
 
@@ -261,55 +281,67 @@ async function injectFillAll(data: {
 
   await delay(400);
 
-  // ─── 6. ETIQUETAS ────────────────────────────────────────────────────────
+  // ─── 6. SKU (Número de referencia del vendedor) ───────────────────────────
   try {
-    // Facebook muestra el campo de etiquetas como un input de tipo texto
-    // Buscar por texto de label, placeholder o aria-label
-    const tagInput =
-      inputNearText("Etiqueta") ??
-      inputNearText("Etiquetas") ??
-      inputNearText("Tag") ??
-      document.querySelector<HTMLInputElement>("input[placeholder*='etiqueta' i]") ??
-      document.querySelector<HTMLInputElement>("input[placeholder*='tag' i]") ??
-      document.querySelector<HTMLInputElement>("input[aria-label*='etiqueta' i]") ??
-      document.querySelector<HTMLInputElement>("input[aria-label*='tag' i]") ??
-      // Buscar cualquier input no encontrado antes (inputs visibles después del precio)
-      (() => {
-        const inputs = Array.from(
-          document.querySelectorAll<HTMLInputElement>("input[type=text], input:not([type])")
-        ).filter((el) => el.offsetParent !== null && !el.readOnly && !el.disabled);
-        // El campo de etiquetas suele ser el 3ro o 4to input visible
-        return inputs[2] ?? inputs[3] ?? null;
-      })();
+    // El campo SKU en Facebook está en "Más detalles" — buscar por label
+    let skuEl: HTMLInputElement | null = null;
+    for (const label of document.querySelectorAll("label")) {
+      const spans = label.querySelectorAll("span");
+      for (const span of spans) {
+        const t = span.textContent?.trim() ?? "";
+        if (t === "SKU" || t === "Número de referencia del vendedor" || t === "Número de artículo del vendedor") {
+          skuEl = label.querySelector<HTMLInputElement>("input") ?? null;
+          break;
+        }
+      }
+      if (skuEl) break;
+    }
+    skuEl = skuEl ?? inputNearText("SKU") ?? null;
+    if (skuEl) { fill(skuEl, data.sku); r.sku = "ok"; }
+    else r.sku = "campo no visible (abre Más detalles)";
+  } catch (e) { r.sku = String(e); }
 
-    if (tagInput) {
+  await delay(300);
+
+  // ─── 7. ETIQUETAS DE PRODUCTOS ────────────────────────────────────────────
+  try {
+    // El campo "Etiquetas de productos" es un TEXTAREA dentro de un label
+    // que tiene un span con texto exacto "Etiquetas de productos".
+    // Es DIFERENTE del textarea de Descripción.
+    let tagEl: HTMLTextAreaElement | null = null;
+    for (const label of document.querySelectorAll("label")) {
+      for (const span of label.querySelectorAll("span")) {
+        const t = span.textContent?.trim() ?? "";
+        if (t === "Etiquetas de productos" || t === "Product tags") {
+          tagEl = label.querySelector<HTMLTextAreaElement>("textarea") ?? null;
+          break;
+        }
+      }
+      if (tagEl) break;
+    }
+
+    if (tagEl) {
       for (const tag of data.tags) {
-        tagInput.focus();
-        // Limpiar si tiene contenido previo
-        tagInput.select();
+        tagEl.focus();
+        // Asegurarse de que el campo esté vacío antes de cada etiqueta
+        document.execCommand("selectAll", false);
         document.execCommand("insertText", false, tag);
         await delay(200);
-        // Enter para confirmar la etiqueta
-        tagInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true }));
+        // Enter crea el chip de etiqueta
+        tagEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true }));
         await delay(100);
-        tagInput.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
-        await delay(300);
+        tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
+        await delay(400); // esperar que se cree el chip
       }
       r.tags = `${data.tags.length} etiquetas`;
     } else {
-      // Diagnóstico: listar todos los inputs visibles
-      const visibleInputs = Array.from(
-        document.querySelectorAll<HTMLInputElement>("input")
-      ).filter((el) => el.offsetParent !== null).map(
-        (el) => el.getAttribute("aria-label") ?? el.placeholder ?? el.type
-      );
-      r.tags = `campo no encontrado (inputs: ${visibleInputs.join(", ")})`;
+      r.tags = "campo no encontrado (abre Más detalles y vuelve a intentar)";
     }
   } catch (e) { r.tags = String(e); }
 
   await delay(400);
 
-  // ─── 7. UBICACIÓN → "Mazatlán" ───────────────────────────────────────────
+  // ─── 8. UBICACIÓN → "Mazatlán" ───────────────────────────────────────────
   try {
     const locInput =
       inputNearText("Ubicación") ??
@@ -357,7 +389,7 @@ async function injectFillAll(data: {
 
   await delay(500);
 
-  // ─── 8. PREFERENCIAS DE ENTREGA (todos los checks) ───────────────────────
+  // ─── 9. PREFERENCIAS DE ENTREGA (todos los checks) ───────────────────────
   try {
     let checked = 0;
 
@@ -486,6 +518,7 @@ const FIELD_LABELS: Record<string, string> = {
   category: "Categoría",
   condition: "Estado",
   description: "Descripción",
+  sku: "SKU",
   tags: "Etiquetas",
   location: "Ubicación",
   delivery: "Entrega",
@@ -522,6 +555,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
   const draftTitle = selectedDraft?.title ?? product.title;
   const draftDescription = selectedDraft?.description ?? product.description;
   const tags = generateTags(product, selectedDraft);
+  const fbSku = generateFbSku(product);
 
   async function getMarketplaceTab(): Promise<number | null> {
     const tabs = await chrome.tabs.query({
@@ -574,7 +608,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
       const execResults = await chrome.scripting.executeScript({
         target: { tabId },
         func: injectFillAll,
-        args: [{ title: draftTitle, price: String(displayPrice), description: draftDescription, tags }],
+        args: [{ title: draftTitle, price: String(displayPrice), description: draftDescription, tags, sku: fbSku }],
       });
       const result = execResults[0]?.result as { ok: boolean; results: Record<string, string> } | undefined;
       if (result?.results) {
@@ -739,6 +773,12 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
             <FieldActions field="price" value={String(displayPrice)} />
           </div>
           <div className="text-sm bg-white border border-gray-200 rounded-md p-2 font-semibold text-blue-700">${displayPrice}</div>
+        </div>
+
+        {/* SKU Facebook */}
+        <div>
+          <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">SKU Facebook</label>
+          <div className="text-sm bg-white border border-gray-200 rounded-md p-2 font-mono text-gray-700 mt-1">{fbSku}</div>
         </div>
 
         {/* Etiquetas preview */}

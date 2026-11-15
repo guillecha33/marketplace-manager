@@ -28,6 +28,26 @@ const CATEGORIES = [
   "General",
 ];
 
+function autoSku(title: string, description: string, category: string): string {
+  const word =
+    title
+      .split(/[\s|,\-\/]+/)
+      .map((w) => w.replace(/[^\wáéíóúñüÁÉÍÓÚÑÜ]/g, ""))
+      .find((w) => w.length >= 3 && !/^\d+$/.test(w)) ?? category;
+
+  const text = (title + " " + description).toLowerCase();
+  let season = "General";
+  if (text.includes("halloween") || text.includes("terror") || text.includes("muertos") || text.includes("catrina"))
+    season = "Halloween";
+  else if (text.includes("navidad") || text.includes("navideño") || text.includes("christmas"))
+    season = "Navidad";
+  else if (text.includes("carnaval")) season = "Carnaval";
+  else if (text.includes("primavera")) season = "Primavera";
+  else if (text.includes("verano")) season = "Verano";
+
+  return `${word}-${season}-${new Date().getFullYear()}`;
+}
+
 export default function NewProductPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -99,14 +119,29 @@ export default function NewProductPage() {
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="sku">SKU *</Label>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="sku">SKU *</Label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        sku: autoSku(form.title, form.description, form.category),
+                      })
+                    }
+                    className="text-xs text-blue-600 hover:text-blue-800"
+                  >
+                    Auto-generar
+                  </button>
+                </div>
                 <Input
                   id="sku"
-                  placeholder="DIS-001"
+                  placeholder="Catrina-Halloween-2026"
                   value={form.sku}
                   onChange={(e) => setForm({ ...form, sku: e.target.value })}
                   required
                 />
+                <p className="text-xs text-gray-400">Formato: PalabraClave-Temporada-Año</p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="category">Categoría *</Label>
