@@ -120,71 +120,78 @@ async function injectFillAll(data: {
     return null;
   }
 
-  // Abre un combobox de Facebook buscando label[role="combobox"] que contiene el texto dado
-  async function openDropdownNearText(labelText: string): Promise<HTMLElement | null> {
-    // Estrategia 1: label[role="combobox"] que tenga un span con el texto exacto
-    const comboboxes = document.querySelectorAll<HTMLElement>('label[role="combobox"]');
-    for (const cb of comboboxes) {
-      const spans = cb.querySelectorAll("span");
-      for (const span of spans) {
-        if (span.textContent?.trim() === labelText) {
-          cb.click();
-          return cb;
-        }
-      }
-    }
+  // Espera que un elemento cambie un atributo a un valor dado
+  function waitForAttr(el: Element, attr: string, value: string, timeout = 3000): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (el.getAttribute(attr) === value) return resolve(true);
+      const obs = new MutationObserver(() => {
+        if (el.getAttribute(attr) === value) { obs.disconnect(); resolve(true); }
+      });
+      obs.observe(el, { attributes: true, attributeFilter: [attr] });
+      setTimeout(() => { obs.disconnect(); resolve(false); }, timeout);
+    });
+  }
 
-    // Estrategia 2: cualquier elemento con role=combobox o role=button cerca del span
-    for (const span of document.querySelectorAll("span")) {
-      if (span.textContent?.trim() === labelText) {
-        let p: HTMLElement | null = span.parentElement;
-        while (p && p !== document.body) {
-          if (p.getAttribute("role") === "combobox" || p.getAttribute("role") === "button") {
-            p.click();
-            return p;
-          }
-          p = p.parentElement;
-        }
+  // Encuentra el label[role="combobox"] que tiene un span con el texto exacto
+  function findCombobox(labelText: string): HTMLElement | null {
+    for (const cb of document.querySelectorAll<HTMLElement>('[role="combobox"]')) {
+      for (const span of cb.querySelectorAll("span")) {
+        if (span.textContent?.trim() === labelText) return cb;
       }
     }
     return null;
   }
 
-  // Selecciona una opción de un dropdown abierto — busca en todo el documento
+  // Abre el combobox y espera a que esté expandido
+  async function openDropdownNearText(labelText: string): Promise<HTMLElement | null> {
+    const cb = findCombobox(labelText);
+    if (!cb) return null;
+    cb.click();
+    await waitForAttr(cb, "aria-expanded", "true", 2000);
+    return cb;
+  }
+
+  // Selecciona una opción buscando por texto en todo el DOM (sin depender de roles)
   async function pickOption(optionText: string): Promise<boolean> {
-    // Espera que aparezca cualquier listbox/menu en el documento
-    const container = await waitForEl(
-      '[role="listbox"], [role="menu"], [role="dialog"] ul, [role="presentation"] ul',
-      3000
-    );
+    await delay(300); // pequeña espera para que el portal se renderice
 
-    // Buscar en todo el documento (el portal puede estar fuera del contenedor encontrado)
-    const allOptions = document.querySelectorAll<HTMLElement>(
-      '[role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'
-    );
-
-    // Primero coincidencia exacta
-    for (const opt of allOptions) {
-      const text = opt.textContent?.trim() ?? "";
-      if (text === optionText) { opt.click(); return true; }
-    }
-    // Luego startsWith
-    for (const opt of allOptions) {
-      const text = opt.textContent?.trim() ?? "";
-      if (text.startsWith(optionText)) { opt.click(); return true; }
-    }
-    // Luego includes
-    for (const opt of allOptions) {
-      if ((opt.textContent ?? "").includes(optionText)) { (opt as HTMLElement).click(); return true; }
+    // Buscar el elemento hoja (sin hijos) cuyo textContent sea exactamente optionText
+    // Los portales de Facebook suelen ser spans o divs con texto directo
+    function findLeafWithText(text: string): HTMLElement | null {
+      const all = document.querySelectorAll<HTMLElement>("li, [role='option'], [role='menuitem'], [role='menuitemradio']");
+      for (const el of all) {
+        if (el.textContent?.trim() === text) return el;
+      }
+      // Fallback: cualquier elemento cuyo texto directo coincida
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+      let node: HTMLElement | null;
+      while ((node = walker.nextNode() as HTMLElement | null)) {
+        if (
+          node.children.length === 0 &&
+          node.textContent?.trim() === text &&
+          node.offsetParent !== null
+        ) return node;
+      }
+      return null;
     }
 
-    // Si no hubo listbox, puede ser un <ul><li> custom de Facebook
-    if (!container) return false;
-    const liItems = document.querySelectorAll<HTMLElement>("ul li");
-    for (const li of liItems) {
-      if ((li.textContent ?? "").includes(optionText)) { li.click(); return true; }
+    // Esperar hasta 3s que aparezca el elemento con el texto
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline) {
+      const el = findLeafWithText(optionText);
+      if (el) {
+        // Subir al ancestro clickeable si el nodo es muy profundo
+        let target: HTMLElement = el;
+        let p = el.parentElement;
+        while (p && p !== document.body) {
+          if (p.getAttribute("role") === "option" || p.tagName === "LI") { target = p; break; }
+          p = p.parentElement;
+        }
+        target.click();
+        return true;
+      }
+      await delay(200);
     }
-
     return false;
   }
 
