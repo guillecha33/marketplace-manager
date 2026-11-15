@@ -328,17 +328,34 @@ async function injectFillAll(data: {
     }
 
     if (tagEl) {
+      // Limpiar el textarea al inicio por si tiene contenido previo
+      const proto = HTMLTextAreaElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+
+      function clearTagEl() {
+        setter?.call(tagEl!, "");
+        tagEl!.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+
       for (const tag of data.tags) {
+        // Asegurar que el textarea esté vacío antes de cada etiqueta
+        clearTagEl();
+        await delay(50);
+
         tagEl.focus();
-        // NO hacer selectAll — el textarea se vacía solo cuando se crea el chip con Enter.
-        // Solo insertar el texto de la etiqueta actual.
         document.execCommand("insertText", false, tag);
-        await delay(200);
-        // Enter crea el chip y deja el textarea vacío listo para el siguiente
+        await delay(300);
+
+        // Disparar Enter para confirmar el chip
         tagEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true }));
         await delay(100);
         tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
+        await delay(100);
+        tagEl.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", keyCode: 13, bubbles: true }));
         await delay(400);
+
+        // Si el textarea no se vació (chip no se creó), limpiar manualmente
+        if (tagEl.value.trim().length > 0) clearTagEl();
       }
       r.tags = `${data.tags.length} etiquetas`;
     } else {
@@ -350,73 +367,42 @@ async function injectFillAll(data: {
 
   // ─── 8. UBICACIÓN → "Mazatlán" ───────────────────────────────────────────
   try {
-    // El input de ubicación tiene role="combobox" y aria-label="Ubicación"
     const locInput =
       document.querySelector<HTMLInputElement>('input[role="combobox"][aria-label="Ubicación"]') ??
       document.querySelector<HTMLInputElement>('input[role="combobox"][aria-label="Location"]') ??
-      document.querySelector<HTMLInputElement>("input[aria-label*='Ubicaci']") ??
-      inputNearText("Ubicación") ??
-      inputNearText("Location");
+      document.querySelector<HTMLInputElement>("input[aria-label*='Ubicaci']");
 
     if (locInput) {
+      // Limpiar y escribir "Mazatlán"
       locInput.focus();
       locInput.select();
-      document.execCommand("delete");
-      await delay(100);
       document.execCommand("insertText", false, "Mazatlán");
 
-      // Esperar que el combobox se expanda (aria-expanded="true")
+      // Esperar que aria-expanded pase a "true" (dropdown abierto)
       await new Promise<void>((resolve) => {
         if (locInput.getAttribute("aria-expanded") === "true") return resolve();
         const obs = new MutationObserver(() => {
           if (locInput.getAttribute("aria-expanded") === "true") { obs.disconnect(); resolve(); }
         });
         obs.observe(locInput, { attributes: true, attributeFilter: ["aria-expanded"] });
-        setTimeout(() => { obs.disconnect(); resolve(); }, 3000);
+        setTimeout(() => { obs.disconnect(); resolve(); }, 4000);
       });
 
-      await delay(400); // dar tiempo al listbox a renderizarse
+      // Dar tiempo al portal de React para renderizar las opciones
+      await delay(600);
 
-      // El input tiene aria-controls con el ID del listbox de sugerencias
-      const listboxId = locInput.getAttribute("aria-controls");
-      let picked = false;
+      // Navegar con teclado: ArrowDown enfoca la primera opción, Enter la confirma.
+      // Esto funciona independientemente de dónde esté el portal en el DOM.
+      locInput.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", keyCode: 40, bubbles: true }));
+      await delay(200);
+      locInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true }));
+      await delay(200);
+      locInput.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
 
-      if (listboxId) {
-        const listbox = document.getElementById(listboxId);
-        if (listbox) {
-          // Click en el primer elemento clickeable del listbox
-          const firstOption = listbox.querySelector<HTMLElement>(
-            '[role="option"], li, [tabindex]'
-          ) ?? listbox.firstElementChild as HTMLElement | null;
-          if (firstOption) {
-            firstOption.click();
-            picked = true;
-            r.location = "ok";
-          }
-        }
-      }
-
-      // Fallback: buscar cualquier elemento visible que incluya "Mazatlán"
-      if (!picked) {
-        const deadline = Date.now() + 2000;
-        while (Date.now() < deadline) {
-          const candidates = Array.from(document.querySelectorAll<HTMLElement>(
-            '[role="option"], [role="listbox"] *, ul li'
-          )).filter((el) =>
-            el.offsetParent !== null &&
-            (el.textContent ?? "").includes("Mazatlán")
-          );
-          if (candidates.length > 0) {
-            candidates[0].click();
-            picked = true;
-            r.location = "ok";
-            break;
-          }
-          await delay(200);
-        }
-      }
-
-      if (!picked) r.location = "sugerencias no aparecieron (selecciona manualmente)";
+      // Verificar que la alerta desapareció (aria-invalid ya no es "true")
+      await delay(400);
+      const invalid = locInput.getAttribute("aria-invalid") === "true";
+      r.location = invalid ? "seleccionada con teclado (verifica manualmente)" : "ok";
     } else {
       r.location = "campo no encontrado";
     }
