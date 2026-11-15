@@ -328,34 +328,22 @@ async function injectFillAll(data: {
     }
 
     if (tagEl) {
-      // Limpiar el textarea al inicio por si tiene contenido previo
-      const proto = HTMLTextAreaElement.prototype;
-      const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-
-      function clearTagEl() {
-        setter?.call(tagEl!, "");
-        tagEl!.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-
       for (const tag of data.tags) {
-        // Asegurar que el textarea esté vacío antes de cada etiqueta
-        clearTagEl();
-        await delay(50);
-
         tagEl.focus();
+        // Seleccionar todo el contenido existente y reemplazarlo con el nuevo tag.
+        // setSelectionRange + insertText mantiene el estado interno de React coherente,
+        // a diferencia de limpiar con el setter nativo que React no detecta.
+        tagEl.setSelectionRange(0, tagEl.value.length);
         document.execCommand("insertText", false, tag);
         await delay(300);
 
-        // Disparar Enter para confirmar el chip
+        // El textarea tiene data-interactable="|keyup|" — Facebook crea el chip en keyup.
+        // Disparar keydown + keyup de Enter para confirmar el chip.
         tagEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true }));
-        await delay(100);
+        await delay(150);
         tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
-        await delay(100);
-        tagEl.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", keyCode: 13, bubbles: true }));
-        await delay(400);
-
-        // Si el textarea no se vació (chip no se creó), limpiar manualmente
-        if (tagEl.value.trim().length > 0) clearTagEl();
+        // Esperar que Facebook procese el chip y vacíe el textarea
+        await delay(500);
       }
       r.tags = `${data.tags.length} etiquetas`;
     } else {
