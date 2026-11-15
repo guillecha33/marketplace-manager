@@ -332,60 +332,33 @@ async function injectFillAll(data: {
         return document.querySelectorAll('[role="listitem"] [aria-label^="Eliminar"]').length;
       }
 
-      // Buscar el botón "+" que está dentro del mismo label de etiquetas
-      function findPlusButton(): HTMLElement | null {
-        for (const label of document.querySelectorAll("label")) {
-          for (const span of label.querySelectorAll("span")) {
-            if (span.textContent?.trim() === "Etiquetas de productos" || span.textContent?.trim() === "Product tags") {
-              // Buscar botón "+" dentro o inmediatamente después del label
-              const btn =
-                label.querySelector<HTMLElement>('[aria-label*="Agregar"], [aria-label*="Add"], [title*="Agregar"]') ??
-                // Buscar el div/button con texto "+"
-                Array.from(label.querySelectorAll<HTMLElement>('[role="button"], button')).find(
-                  (el) => el.textContent?.trim() === "+"
-                ) ??
-                // Buscar fuera del label pero en el mismo contenedor padre
-                (() => {
-                  let p = label.parentElement;
-                  while (p && p !== document.body) {
-                    const b = Array.from(p.querySelectorAll<HTMLElement>('[role="button"], button')).find(
-                      (el) => el.textContent?.trim() === "+"
-                    );
-                    if (b) return b;
-                    p = p.parentElement;
-                  }
-                  return null;
-                })();
-              if (btn) return btn;
-            }
-          }
-        }
-        return null;
+      // El botón de confirmar tiene aria-label="Haz clic para enviar el valor actual"
+      function findSubmitButton(): HTMLElement | null {
+        return (
+          document.querySelector<HTMLElement>('[aria-label="Haz clic para enviar el valor actual"]') ??
+          document.querySelector<HTMLElement>('[aria-label="Click to submit current value"]') ??
+          null
+        );
       }
 
       for (const tag of data.tags) {
         const before = chipCount();
 
-        // Click en "+" para abrir/enfocar el campo de entrada
-        const plusBtn = findPlusButton();
-        if (plusBtn) {
-          plusBtn.click();
-          await delay(300);
-        } else {
-          tagEl.focus();
-        }
-
-        // Escribir el tag
+        // 1. Escribir el tag en el textarea
+        tagEl.focus();
         document.execCommand("insertText", false, tag);
         await delay(300);
 
-        // Intentar Enter via execCommand (inserta \n real que React detecta)
-        // y también disparar el keyup que Facebook escucha
-        document.execCommand("insertParagraph", false);
-        await delay(100);
-        tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
+        // 2. Click en el botón "enviar valor actual" para crear el chip
+        const submitBtn = findSubmitButton();
+        if (submitBtn) {
+          submitBtn.click();
+        } else {
+          // Fallback: keyup Enter si no aparece el botón
+          tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
+        }
 
-        // Esperar chip (máx 1.5s)
+        // 3. Esperar que el chip aparezca (máx 1.5s)
         const deadline = Date.now() + 1500;
         while (Date.now() < deadline && chipCount() <= before) {
           await delay(100);
