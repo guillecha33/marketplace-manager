@@ -347,11 +347,12 @@ async function injectFillAll(data: {
         // 2. Esperar que React procese el estado (mínimo un frame)
         await delay(400);
 
-        // 3. Ahora que React conoce el valor, disparar keydown + keyup Enter
-        //    Facebook escucha keyup para crear el chip (data-interactable="|keyup|")
-        tagEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+        // 3. Agregar coma al valor para que Facebook cree el chip
+        //    (Facebook separa etiquetas por coma, igual que presionar "," manualmente)
+        nativeSetter?.call(tagEl, tag + ",");
+        tagEl.dispatchEvent(new Event("input", { bubbles: true }));
         await delay(100);
-        tagEl.dispatchEvent(new KeyboardEvent("keyup",  { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+        tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: ",", keyCode: 188, bubbles: true, cancelable: true }));
 
         // 4. Esperar que Facebook cree el chip y vacíe el textarea
         await delay(600);
