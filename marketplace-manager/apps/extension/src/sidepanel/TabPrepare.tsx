@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Product, Draft, Group, PublishResult } from "../types";
 import { confirmListing } from "../api";
-import { IconCopy, IconCheck, IconExternalLink } from "./Icons";
+import { IconCopy, IconCheck, IconExternalLink, IconInsert } from "./Icons";
 
 interface Props {
   product: Product | null;
@@ -10,12 +10,16 @@ interface Props {
   onResultSaved: (result: PublishResult) => void;
 }
 
+type FieldKey = "title" | "price" | "description";
+
 export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
   const [selectedDraft, setSelectedDraft] = useState<Draft | null>(null);
   const [destination, setDestination] = useState<"marketplace" | "group">("marketplace");
   const [selectedGroupId, setSelectedGroupId] = useState("");
   const [fbUrl, setFbUrl] = useState("");
-  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [copiedField, setCopiedField] = useState<FieldKey | null>(null);
+  const [insertedField, setInsertedField] = useState<FieldKey | null>(null);
+  const [insertError, setInsertError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [confirmSuccess, setConfirmSuccess] = useState(false);
@@ -35,10 +39,45 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
   const cover = product.images.find((i) => i.isCover) ?? product.images[0];
   const displayPrice = product.salePrice ?? product.price;
 
-  async function copyText(text: string, field: string) {
+  async function copyText(text: string, field: FieldKey) {
     await navigator.clipboard.writeText(text);
     setCopiedField(field);
     setTimeout(() => setCopiedField(null), 1500);
+  }
+
+  async function insertField(field: FieldKey, value: string) {
+    setInsertError(null);
+
+    // Buscar la pestaña de Facebook Marketplace abierta
+    const tabs = await chrome.tabs.query({
+      url: "https://www.facebook.com/marketplace/create/item*",
+    });
+
+    if (tabs.length === 0 || !tabs[0].id) {
+      setInsertError('Abre "Crear artículo" en Facebook Marketplace primero.');
+      return;
+    }
+
+    const tabId = tabs[0].id;
+
+    try {
+      const response = await chrome.tabs.sendMessage(tabId, {
+        type: "MM_FILL_FIELD",
+        field,
+        value,
+      });
+
+      if (response?.ok) {
+        setInsertedField(field);
+        setTimeout(() => setInsertedField(null), 1500);
+      } else {
+        setInsertError(response?.error ?? "No se pudo insertar el campo.");
+      }
+    } catch {
+      setInsertError(
+        "Sin conexión con la página de Facebook. Recárgala e intenta de nuevo."
+      );
+    }
   }
 
   function openMarketplace() {
@@ -77,7 +116,6 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
         fbUrl: fbUrl.trim(),
       };
 
-      // Guardar en chrome.storage.local
       chrome.storage.local.get("publishResults", (data) => {
         const existing = (data["publishResults"] as PublishResult[] | undefined) ?? [];
         const updated = [result, ...existing].slice(0, 100);
@@ -96,8 +134,36 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
   }
 
   const draftTitle = selectedDraft?.title ?? product.title;
-  const draftDescription =
-    selectedDraft?.description ?? product.description;
+  const draftDescription = selectedDraft?.description ?? product.description;
+
+  /** Botones Copiar + Insertar reutilizables */
+  function FieldActions({ field, value }: { field: FieldKey; value: string }) {
+    return (
+      <div className="flex items-center gap-2">
+        <button
+          onClick={() => copyText(value, field).catch(console.error)}
+          className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800"
+        >
+          {copiedField === field ? (
+            <><IconCheck className="w-3 h-3 text-green-500" /> Copiado</>
+          ) : (
+            <><IconCopy className="w-3 h-3" /> Copiar</>
+          )}
+        </button>
+        <span className="text-gray-300">|</span>
+        <button
+          onClick={() => insertField(field, value).catch(console.error)}
+          className="flex items-center gap-1 text-xs text-purple-600 hover:text-purple-800"
+        >
+          {insertedField === field ? (
+            <><IconCheck className="w-3 h-3 text-green-500" /> Insertado</>
+          ) : (
+            <><IconInsert className="w-3 h-3" /> Insertar</>
+          )}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col h-full overflow-y-auto">
@@ -115,6 +181,19 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
       </div>
 
       <div className="p-3 space-y-4">
+        {/* Error de inserción */}
+        {insertError && (
+          <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-md p-2">
+            {insertError}
+            <button
+              onClick={() => setInsertError(null)}
+              className="ml-2 text-red-400 hover:text-red-600 font-bold"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {/* Selección de borrador */}
         {drafts.length > 0 && (
           <div>
@@ -145,16 +224,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
             <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
               Título
             </label>
-            <button
-              onClick={() => copyText(draftTitle, "title").catch(console.error)}
-              className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800"
-            >
-              {copiedField === "title" ? (
-                <><IconCheck className="w-3 h-3 text-green-500" /> Copiado</>
-              ) : (
-                <><IconCopy className="w-3 h-3" /> Copiar</>
-              )}
-            </button>
+            <FieldActions field="title" value={draftTitle} />
           </div>
           <div className="text-sm bg-white border border-gray-200 rounded-md p-2 text-gray-800">
             {draftTitle}
@@ -167,16 +237,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
             <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
               Descripción
             </label>
-            <button
-              onClick={() => copyText(draftDescription, "desc").catch(console.error)}
-              className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800"
-            >
-              {copiedField === "desc" ? (
-                <><IconCheck className="w-3 h-3 text-green-500" /> Copiado</>
-              ) : (
-                <><IconCopy className="w-3 h-3" /> Copiar</>
-              )}
-            </button>
+            <FieldActions field="description" value={draftDescription} />
           </div>
           <div className="text-sm bg-white border border-gray-200 rounded-md p-2 text-gray-800 max-h-32 overflow-y-auto whitespace-pre-wrap">
             {draftDescription}
@@ -189,21 +250,26 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
             <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
               Precio
             </label>
-            <button
-              onClick={() => copyText(String(displayPrice), "price").catch(console.error)}
-              className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800"
-            >
-              {copiedField === "price" ? (
-                <><IconCheck className="w-3 h-3 text-green-500" /> Copiado</>
-              ) : (
-                <><IconCopy className="w-3 h-3" /> Copiar</>
-              )}
-            </button>
+            <FieldActions field="price" value={String(displayPrice)} />
           </div>
           <div className="text-sm bg-white border border-gray-200 rounded-md p-2 font-semibold text-blue-700">
             ${displayPrice}
           </div>
         </div>
+
+        {/* Botón: insertar todo de una vez */}
+        <button
+          onClick={async () => {
+            setInsertError(null);
+            await insertField("title", draftTitle).catch(() => null);
+            await insertField("price", String(displayPrice)).catch(() => null);
+            await insertField("description", draftDescription).catch(() => null);
+          }}
+          className="w-full flex items-center justify-center gap-2 text-sm bg-purple-600 hover:bg-purple-700 text-white py-2 rounded-md transition-colors"
+        >
+          <IconInsert className="w-4 h-4" />
+          Insertar todo en Facebook
+        </button>
 
         {/* Destino */}
         <div>

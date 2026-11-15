@@ -19,6 +19,13 @@
     "service_worker": "src/background.ts",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": ["https://www.facebook.com/marketplace/create/item*"],
+      "js": ["src/content/marketplace.ts"],
+      "run_at": "document_idle"
+    }
+  ],
   "permissions": [
     "sidePanel",
     "storage",
@@ -26,6 +33,7 @@
     "clipboardWrite"
   ],
   "host_permissions": [
-    "http://localhost:3000/*"
+    "http://localhost:3000/*",
+    "https://www.facebook.com/*"
   ]
 }
