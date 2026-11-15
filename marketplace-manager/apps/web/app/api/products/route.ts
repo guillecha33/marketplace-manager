@@ -1,0 +1,77 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { z } from "zod";
+
+const productSchema = z.object({
+  sku: z.string().min(1),
+  title: z.string().min(1),
+  description: z.string().optional().default(""),
+  price: z.number().positive(),
+  salePrice: z.number().positive().optional().nullable(),
+  category: z.string().min(1),
+  status: z.enum(["ACTIVE", "PAUSED", "SOLD", "OUT_OF_STOCK"]).optional().default("ACTIVE"),
+  stock: z.number().int().min(0).optional().default(0),
+});
+
+function escapeLike(value: string): string {
+  return value.replace(/[%_\\]/g, (c) => `\\${c}`);
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const search = searchParams.get("search") || "";
+    const category = searchParams.get("category") || "";
+    const status = searchParams.get("status") || "";
+
+    const safeSearch = escapeLike(search);
+
+    const products = await db.product.findMany({
+      where: {
+        AND: [
+          safeSearch
+            ? {
+                OR: [
+                  { title: { contains: safeSearch } },
+                  { sku: { contains: safeSearch } },
+                ],
+              }
+            : {},
+          category ? { category } : {},
+          status ? { status } : {},
+        ],
+      },
+      include: {
+        images: { orderBy: { order: "asc" } },
+        variants: true,
+        _count: { select: { listings: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return NextResponse.json(products);
+  } catch (error) {
+    console.error("Error fetching products:", error);
+    return NextResponse.json({ error: "Error al obtener productos" }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const data = productSchema.parse(body);
+
+    const product = await db.product.create({
+      data,
+      include: { images: true, variants: true },
+    });
+
+    return NextResponse.json(product, { status: 201 });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({ error: error.errors }, { status: 400 });
+    }
+    console.error("Error creating product:", error);
+    return NextResponse.json({ error: "Error al crear producto" }, { status: 500 });
+  }
+}

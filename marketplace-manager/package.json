@@ -1,0 +1,16 @@
+{
+  "name": "marketplace-manager",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "start": "pnpm --filter web start",
+    "db:migrate": "pnpm --filter web prisma migrate dev",
+    "db:seed": "pnpm --filter web prisma db seed",
+    "db:studio": "pnpm --filter web prisma studio"
+  },
+  "devDependencies": {
+    "typescript": "^5"
+  }
+}

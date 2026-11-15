@@ -1,0 +1,488 @@
+"use client";
+
+import { useEffect, useState, useCallback, use } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import Image from "next/image";
+import { ArrowLeft, Trash2, Plus, X } from "lucide-react";
+import { useDropzone } from "react-dropzone";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toast } from "@/hooks/use-toast";
+
+const CATEGORIES = [
+  "Disfraces",
+  "Accesorios",
+  "Decoración",
+  "Calzado",
+  "Maquillaje",
+  "Pelucas",
+  "General",
+];
+
+interface ProductVariant {
+  id: string;
+  size?: string | null;
+  color?: string | null;
+  stock: number;
+  sku?: string | null;
+}
+
+interface ProductImage {
+  id: string;
+  url: string;
+  isCover: boolean;
+  order: number;
+}
+
+interface Product {
+  id: string;
+  sku: string;
+  title: string;
+  description: string;
+  price: number;
+  salePrice?: number | null;
+  category: string;
+  status: string;
+  stock: number;
+  images: ProductImage[];
+  variants: ProductVariant[];
+}
+
+export default function EditProductPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = use(params);
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [product, setProduct] = useState<Product | null>(null);
+  const [form, setForm] = useState({
+    sku: "",
+    title: "",
+    description: "",
+    price: "",
+    salePrice: "",
+    category: "Disfraces",
+    status: "ACTIVE",
+    stock: "0",
+  });
+  const [newVariant, setNewVariant] = useState({ size: "", color: "", stock: "0", sku: "" });
+
+  const fetchProduct = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/products/${id}`);
+      const data = await res.json();
+      setProduct(data);
+      setForm({
+        sku: data.sku,
+        title: data.title,
+        description: data.description,
+        price: data.price.toString(),
+        salePrice: data.salePrice?.toString() || "",
+        category: data.category,
+        status: data.status,
+        stock: data.stock.toString(),
+      });
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Error", description: "No se pudo cargar el producto", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    fetchProduct();
+  }, [fetchProduct]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/products/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...form,
+          price: parseFloat(form.price),
+          salePrice: form.salePrice ? parseFloat(form.salePrice) : null,
+          stock: parseInt(form.stock),
+        }),
+      });
+
+      if (!res.ok) throw new Error("Error al guardar");
+      toast({ title: "Guardado", description: "Producto actualizado correctamente" });
+      fetchProduct();
+    } catch {
+      toast({ title: "Error", description: "No se pudo guardar", variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!confirm("¿Eliminar este producto?")) return;
+    try {
+      await fetch(`/api/products/${id}`, { method: "DELETE" });
+      toast({ title: "Eliminado", description: "Producto eliminado" });
+      router.push("/catalog");
+    } catch {
+      toast({ title: "Error", description: "No se pudo eliminar", variant: "destructive" });
+    }
+  };
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    accept: { "image/*": [] },
+    onDrop: async (files) => {
+      setUploading(true);
+      try {
+        const formData = new FormData();
+        files.forEach((f) => formData.append("files", f));
+        const res = await fetch(`/api/products/${id}/images`, {
+          method: "POST",
+          body: formData,
+        });
+        if (!res.ok) throw new Error("Error al subir");
+        toast({ title: "Imágenes subidas" });
+        fetchProduct();
+      } catch {
+        toast({ title: "Error", description: "No se pudieron subir las imágenes", variant: "destructive" });
+      } finally {
+        setUploading(false);
+      }
+    },
+  });
+
+  const handleDeleteImage = async (imageId: string) => {
+    try {
+      await fetch(`/api/products/${id}/images?imageId=${imageId}`, { method: "DELETE" });
+      fetchProduct();
+    } catch {
+      toast({ title: "Error", description: "No se pudo eliminar la imagen", variant: "destructive" });
+    }
+  };
+
+  const handleAddVariant = async () => {
+    try {
+      const res = await fetch(`/api/products/${id}/variants`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...newVariant,
+          stock: parseInt(newVariant.stock),
+        }),
+      });
+      if (!res.ok) throw new Error();
+      setNewVariant({ size: "", color: "", stock: "0", sku: "" });
+      fetchProduct();
+    } catch {
+      toast({ title: "Error", description: "No se pudo agregar variante", variant: "destructive" });
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="p-6 flex items-center justify-center h-48 text-gray-400">
+        Cargando...
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="p-6">
+        <p className="text-gray-500">Producto no encontrado</p>
+        <Link href="/catalog">
+          <Button variant="outline" className="mt-4">
+            Volver al catálogo
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 max-w-3xl mx-auto">
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          <Link href="/catalog">
+            <Button variant="outline" size="icon">
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">{product.title}</h1>
+            <p className="text-gray-400 text-sm">{product.sku}</p>
+          </div>
+        </div>
+        <Button variant="destructive" size="sm" onClick={handleDelete}>
+          <Trash2 className="h-4 w-4 mr-2" />
+          Eliminar
+        </Button>
+      </div>
+
+      <Tabs defaultValue="info">
+        <TabsList className="mb-6">
+          <TabsTrigger value="info">Información</TabsTrigger>
+          <TabsTrigger value="photos">Fotos ({product.images.length})</TabsTrigger>
+          <TabsTrigger value="variants">Variantes ({product.variants.length})</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="info">
+          <form onSubmit={handleSubmit}>
+            <Card>
+              <CardContent className="space-y-4 pt-6">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="sku">SKU</Label>
+                    <Input
+                      id="sku"
+                      value={form.sku}
+                      onChange={(e) => setForm({ ...form, sku: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Categoría</Label>
+                    <Select
+                      value={form.category}
+                      onValueChange={(v) => setForm({ ...form, category: v })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {CATEGORIES.map((cat) => (
+                          <SelectItem key={cat} value={cat}>
+                            {cat}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Nombre</Label>
+                  <Input
+                    value={form.title}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Descripción</Label>
+                  <Textarea
+                    value={form.description}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    rows={4}
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <Label>Precio (MXN)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={form.price}
+                      onChange={(e) => setForm({ ...form, price: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Precio oferta</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={form.salePrice}
+                      onChange={(e) => setForm({ ...form, salePrice: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Stock</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={form.stock}
+                      onChange={(e) => setForm({ ...form, stock: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Estado</Label>
+                  <Select
+                    value={form.status}
+                    onValueChange={(v) => setForm({ ...form, status: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ACTIVE">Activo</SelectItem>
+                      <SelectItem value="PAUSED">Pausado</SelectItem>
+                      <SelectItem value="SOLD">Vendido</SelectItem>
+                      <SelectItem value="OUT_OF_STOCK">Sin stock</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex justify-end pt-2">
+                  <Button type="submit" disabled={saving}>
+                    {saving ? "Guardando..." : "Guardar cambios"}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </form>
+        </TabsContent>
+
+        <TabsContent value="photos">
+          <Card>
+            <CardHeader>
+              <CardTitle>Fotos del producto</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div
+                {...getRootProps()}
+                className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors mb-4 ${
+                  isDragActive ? "border-blue-500 bg-blue-50" : "border-gray-300 hover:border-gray-400"
+                }`}
+              >
+                <input {...getInputProps()} />
+                {uploading ? (
+                  <p className="text-gray-500">Subiendo imágenes...</p>
+                ) : isDragActive ? (
+                  <p className="text-blue-600">Suelta las imágenes aquí</p>
+                ) : (
+                  <div>
+                    <p className="text-gray-500">Arrastra imágenes aquí o haz clic para seleccionar</p>
+                    <p className="text-xs text-gray-400 mt-1">PNG, JPG, WebP</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                {product.images.map((img) => (
+                  <div key={img.id} className="relative group">
+                    <Image
+                      src={img.url}
+                      alt="Producto"
+                      width={200}
+                      height={200}
+                      className="w-full aspect-square object-cover rounded-lg"
+                    />
+                    {img.isCover && (
+                      <span className="absolute top-1 left-1 bg-blue-600 text-white text-xs px-1 py-0.5 rounded">
+                        Portada
+                      </span>
+                    )}
+                    <button
+                      onClick={() => handleDeleteImage(img.id)}
+                      className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="variants">
+          <Card>
+            <CardHeader>
+              <CardTitle>Variantes</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3 mb-6">
+                {product.variants.map((v) => (
+                  <div
+                    key={v.id}
+                    className="flex items-center gap-4 p-3 bg-gray-50 rounded-lg"
+                  >
+                    {v.size && (
+                      <span className="text-sm font-medium">Talla: {v.size}</span>
+                    )}
+                    {v.color && (
+                      <span className="text-sm font-medium">Color: {v.color}</span>
+                    )}
+                    <span className="text-sm text-gray-500">Stock: {v.stock}</span>
+                    {v.sku && (
+                      <span className="text-xs text-gray-400">SKU: {v.sku}</span>
+                    )}
+                  </div>
+                ))}
+                {product.variants.length === 0 && (
+                  <p className="text-gray-400 text-sm text-center py-4">
+                    No hay variantes
+                  </p>
+                )}
+              </div>
+
+              <div className="border-t pt-4">
+                <h3 className="text-sm font-medium mb-3">Agregar variante</h3>
+                <div className="grid grid-cols-4 gap-3">
+                  <div>
+                    <Label className="text-xs">Talla</Label>
+                    <Input
+                      placeholder="S, M, L..."
+                      value={newVariant.size}
+                      onChange={(e) => setNewVariant({ ...newVariant, size: e.target.value })}
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Color</Label>
+                    <Input
+                      placeholder="Negro, Rojo..."
+                      value={newVariant.color}
+                      onChange={(e) => setNewVariant({ ...newVariant, color: e.target.value })}
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Stock</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={newVariant.stock}
+                      onChange={(e) => setNewVariant({ ...newVariant, stock: e.target.value })}
+                      className="mt-1"
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <Button size="sm" onClick={handleAddVariant} className="w-full">
+                      <Plus className="h-4 w-4 mr-1" />
+                      Agregar
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

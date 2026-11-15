@@ -1,0 +1,38 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { z } from "zod";
+
+const templateSchema = z.object({
+  name: z.string().min(1),
+  titleTpl: z.string().min(1),
+  descTpl: z.string().min(1),
+  category: z.string().optional().default("general"),
+});
+
+export async function GET() {
+  try {
+    const templates = await db.template.findMany({
+      orderBy: { createdAt: "desc" },
+    });
+    return NextResponse.json(templates);
+  } catch (error) {
+    console.error("Error fetching templates:", error);
+    return NextResponse.json({ error: "Error al obtener plantillas" }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const data = templateSchema.parse(body);
+
+    const template = await db.template.create({ data });
+    return NextResponse.json(template, { status: 201 });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({ error: error.errors }, { status: 400 });
+    }
+    console.error("Error creating template:", error);
+    return NextResponse.json({ error: "Error al crear plantilla" }, { status: 500 });
+  }
+}

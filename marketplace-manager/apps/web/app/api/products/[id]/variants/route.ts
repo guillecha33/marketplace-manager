@@ -1,0 +1,54 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { z } from "zod";
+
+const variantSchema = z.object({
+  size: z.string().optional().nullable(),
+  color: z.string().optional().nullable(),
+  stock: z.number().int().min(0).optional().default(0),
+  sku: z.string().optional().nullable(),
+});
+
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const body = await request.json();
+    const data = variantSchema.parse(body);
+
+    const variant = await db.productVariant.create({
+      data: { ...data, productId: id },
+    });
+
+    return NextResponse.json(variant, { status: 201 });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({ error: error.errors }, { status: 400 });
+    }
+    console.error("Error creating variant:", error);
+    return NextResponse.json({ error: "Error al crear variante" }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const { searchParams } = new URL(request.url);
+    const variantId = searchParams.get("variantId");
+
+    if (!variantId) {
+      return NextResponse.json({ error: "variantId requerido" }, { status: 400 });
+    }
+
+    await db.productVariant.delete({ where: { id: variantId, productId: id } });
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Error deleting variant:", error);
+    return NextResponse.json({ error: "Error al eliminar variante" }, { status: 500 });
+  }
+}

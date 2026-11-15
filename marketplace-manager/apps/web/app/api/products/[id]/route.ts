@@ -1,0 +1,82 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { z } from "zod";
+
+const updateSchema = z.object({
+  sku: z.string().min(1).optional(),
+  title: z.string().min(1).optional(),
+  description: z.string().optional(),
+  price: z.number().positive().optional(),
+  salePrice: z.number().positive().optional().nullable(),
+  category: z.string().min(1).optional(),
+  status: z.enum(["ACTIVE", "PAUSED", "SOLD", "OUT_OF_STOCK"]).optional(),
+  stock: z.number().int().min(0).optional(),
+});
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const product = await db.product.findUnique({
+      where: { id },
+      include: {
+        images: { orderBy: { order: "asc" } },
+        variants: true,
+        listings: {
+          include: { draft: true },
+          orderBy: { createdAt: "desc" },
+        },
+      },
+    });
+
+    if (!product) {
+      return NextResponse.json({ error: "Producto no encontrado" }, { status: 404 });
+    }
+
+    return NextResponse.json(product);
+  } catch (error) {
+    console.error("Error fetching product:", error);
+    return NextResponse.json({ error: "Error al obtener producto" }, { status: 500 });
+  }
+}
+
+export async function PUT(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const body = await request.json();
+    const data = updateSchema.parse(body);
+
+    const product = await db.product.update({
+      where: { id },
+      data,
+      include: { images: true, variants: true },
+    });
+
+    return NextResponse.json(product);
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({ error: error.errors }, { status: 400 });
+    }
+    console.error("Error updating product:", error);
+    return NextResponse.json({ error: "Error al actualizar producto" }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    await db.product.delete({ where: { id } });
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Error deleting product:", error);
+    return NextResponse.json({ error: "Error al eliminar producto" }, { status: 500 });
+  }
+}
