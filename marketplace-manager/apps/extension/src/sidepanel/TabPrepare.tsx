@@ -12,17 +12,32 @@ function injectFillField(
   value: string
 ): { ok: boolean; error?: string } {
   function setReactValue(el: HTMLInputElement | HTMLTextAreaElement, val: string) {
-    const proto =
-      el instanceof HTMLTextAreaElement
-        ? HTMLTextAreaElement.prototype
-        : HTMLInputElement.prototype;
-    const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-    if (setter) setter.call(el, val);
-    else el.value = val;
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-    // Facebook escucha keyup en su textarea (data-interactable="|keyup|")
-    el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
+    el.focus();
+
+    // Seleccionar todo el contenido existente
+    if (el instanceof HTMLTextAreaElement) {
+      el.setSelectionRange(0, el.value.length);
+    } else {
+      el.select();
+    }
+
+    // execCommand('insertText') dispara beforeinput + input, que es lo que
+    // React de Facebook escucha. Es la forma más compatible.
+    const inserted = document.execCommand("insertText", false, val);
+
+    if (!inserted) {
+      // Fallback: setter nativo + eventos manuales
+      const proto =
+        el instanceof HTMLTextAreaElement
+          ? HTMLTextAreaElement.prototype
+          : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+      if (setter) setter.call(el, val);
+      else el.value = val;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
+    }
   }
 
   function findEl(f: string): Element | null {
@@ -48,14 +63,20 @@ function injectFillField(
       );
     }
     if (f === "description") {
-      // 1. aria-label estándar
+      // 1. data-interactable es el atributo propio de Facebook en su textarea
+      //    de descripción — más estable que clases CSS obfuscadas
+      const byInteractable = document.querySelector<HTMLTextAreaElement>(
+        'textarea[data-interactable]'
+      );
+      if (byInteractable) return byInteractable;
+
+      // 2. aria-label estándar (fallback por si cambia)
       const byAria =
         document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Descripción"]') ||
         document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Description"]');
       if (byAria) return byAria;
 
-      // 2. Buscar el <label> que contenga el texto "Descripción" y obtener su textarea
-      //    (estructura real de Facebook: label > div > ... > textarea)
+      // 3. Label que contenga "Descripción" → textarea dentro
       const labels = Array.from(document.querySelectorAll("label"));
       for (const label of labels) {
         const text = label.textContent ?? "";
@@ -65,26 +86,8 @@ function injectFillField(
         }
       }
 
-      // 3. Buscar span con texto exacto "Descripción" y subir por el DOM
-      const spans = Array.from(document.querySelectorAll("span"));
-      const descSpan = spans.find(
-        (s) => s.textContent?.trim() === "Descripción" || s.textContent?.trim() === "Description"
-      );
-      if (descSpan) {
-        let parent = descSpan.parentElement;
-        while (parent && parent !== document.body) {
-          const ta = parent.querySelector("textarea");
-          if (ta) return ta;
-          parent = parent.parentElement;
-        }
-      }
-
-      // 4. Fallback: textarea con data-interactable (atributo propio de Facebook)
-      return (
-        document.querySelector('textarea[data-interactable]') ||
-        document.querySelector("textarea") ||
-        null
-      );
+      // 4. Último recurso: primer textarea de la página
+      return document.querySelector("textarea") ?? null;
     }
     return null;
   }
