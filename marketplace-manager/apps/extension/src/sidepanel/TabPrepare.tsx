@@ -3,6 +3,84 @@ import type { Product, Draft, Group, PublishResult } from "../types";
 import { confirmListing } from "../api";
 import { IconCopy, IconCheck, IconExternalLink, IconInsert } from "./Icons";
 
+/**
+ * Función autocontenida que se serializa e inyecta en la página de Facebook
+ * via chrome.scripting.executeScript. No puede referenciar variables externas.
+ */
+function injectFillField(
+  field: string,
+  value: string
+): { ok: boolean; error?: string } {
+  function setReactValue(el: HTMLInputElement | HTMLTextAreaElement, val: string) {
+    const proto =
+      el instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+    if (setter) setter.call(el, val);
+    else el.value = val;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function findEl(f: string): Element | null {
+    if (f === "title") {
+      return (
+        document.querySelector('input[aria-label="Título"]') ||
+        document.querySelector('input[aria-label="Title"]') ||
+        document.querySelector('input[placeholder="Título"]') ||
+        // Primer input de texto visible y no de solo lectura
+        (Array.from(document.querySelectorAll<HTMLInputElement>("input[type=text]")).find(
+          (el) => el.offsetParent !== null && !el.readOnly && !el.disabled
+        ) ?? null)
+      );
+    }
+    if (f === "price") {
+      return (
+        document.querySelector('input[aria-label="Precio"]') ||
+        document.querySelector('input[aria-label="Price"]') ||
+        document.querySelector('input[type="number"]') ||
+        (Array.from(document.querySelectorAll<HTMLInputElement>("input")).find(
+          (el) =>
+            (el.getAttribute("aria-label") ?? "").toLowerCase().includes("precio")
+        ) ?? null)
+      );
+    }
+    if (f === "description") {
+      return (
+        document.querySelector('textarea[aria-label="Descripción"]') ||
+        document.querySelector('textarea[aria-label="Description"]') ||
+        document.querySelector('textarea') ||
+        document.querySelector('div[contenteditable="true"][aria-label*="escripci"]') ||
+        document.querySelector('div[contenteditable="true"]') ||
+        null
+      );
+    }
+    return null;
+  }
+
+  const el = findEl(field);
+  if (!el) {
+    return { ok: false, error: `Campo "${field}" no encontrado en el formulario.` };
+  }
+
+  try {
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+      el.focus();
+      setReactValue(el, value);
+    } else {
+      // contenteditable
+      const ce = el as HTMLElement;
+      ce.focus();
+      document.execCommand("selectAll", false);
+      document.execCommand("insertText", false, value);
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error al insertar" };
+  }
+}
+
 interface Props {
   product: Product | null;
   drafts: Draft[];
@@ -61,22 +139,22 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
     const tabId = tabs[0].id;
 
     try {
-      const response = await chrome.tabs.sendMessage(tabId, {
-        type: "MM_FILL_FIELD",
-        field,
-        value,
+      // Inyecta la función directamente en la página — no depende de content script precargado
+      const results = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: injectFillField,
+        args: [field, value],
       });
 
-      if (response?.ok) {
+      const result = results[0]?.result as { ok: boolean; error?: string } | undefined;
+      if (result?.ok) {
         setInsertedField(field);
         setTimeout(() => setInsertedField(null), 1500);
       } else {
-        setInsertError(response?.error ?? "No se pudo insertar el campo.");
+        setInsertError(result?.error ?? "No se pudo insertar el campo.");
       }
-    } catch {
-      setInsertError(
-        "Sin conexión con la página de Facebook. Recárgala e intenta de nuevo."
-      );
+    } catch (err) {
+      setInsertError(err instanceof Error ? err.message : "Error al insertar");
     }
   }
 

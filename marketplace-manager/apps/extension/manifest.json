@@ -30,7 +30,8 @@
     "sidePanel",
     "storage",
     "tabs",
-    "clipboardWrite"
+    "clipboardWrite",
+    "scripting"
   ],
   "host_permissions": [
     "http://localhost:3000/*",
