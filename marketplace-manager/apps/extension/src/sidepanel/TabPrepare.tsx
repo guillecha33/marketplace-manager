@@ -3,37 +3,330 @@ import type { Product, Draft, Group, PublishResult } from "../types";
 import { confirmListing } from "../api";
 import { IconCopy, IconCheck, IconExternalLink, IconInsert } from "./Icons";
 
-/**
- * Función autocontenida que se serializa e inyecta en la página de Facebook
- * via chrome.scripting.executeScript. No puede referenciar variables externas.
- */
+// ─── Generación de etiquetas ────────────────────────────────────────────────
+
+function generateTags(product: Product, draft: Draft | null): string[] {
+  const title = draft?.title ?? product.title;
+  const words = title
+    .split(/[\s|,\-\/🌟✨🎭🎉🚀📦📲💰📏⭐🎪🎨]+/)
+    .map((w) => w.replace(/[^\wáéíóúñüÁÉÍÓÚÑÜ]/g, "").trim())
+    .filter((w) => w.length >= 4 && !/^\d+$/.test(w));
+
+  const tags = [
+    "Disfraces Mary",
+    "Mazatlán",
+    product.category,
+    ...words,
+  ].filter(Boolean) as string[];
+
+  return [...new Set(tags)].slice(0, 20);
+}
+
+// ─── Función autocontenida inyectada en la página de Facebook ───────────────
+// IMPORTANTE: no puede referenciar nada del scope externo.
+
+async function injectFillAll(data: {
+  title: string;
+  price: string;
+  description: string;
+  tags: string[];
+}): Promise<{ ok: boolean; results: Record<string, string> }> {
+  const r: Record<string, string> = {};
+
+  function delay(ms: number) {
+    return new Promise<void>((res) => setTimeout(res, ms));
+  }
+
+  // Llena input/textarea disparando beforeinput+input que React escucha
+  function fill(el: HTMLInputElement | HTMLTextAreaElement, val: string) {
+    el.focus();
+    if (el instanceof HTMLTextAreaElement) el.setSelectionRange(0, el.value.length);
+    else el.select();
+
+    if (!document.execCommand("insertText", false, val)) {
+      const proto =
+        el instanceof HTMLTextAreaElement
+          ? HTMLTextAreaElement.prototype
+          : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+      setter?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
+    }
+  }
+
+  // Espera que aparezca un elemento en el DOM
+  function waitForEl(selector: string, timeout = 3000): Promise<Element | null> {
+    return new Promise((resolve) => {
+      const existing = document.querySelector(selector);
+      if (existing) return resolve(existing);
+      const obs = new MutationObserver(() => {
+        const el = document.querySelector(selector);
+        if (el) { obs.disconnect(); resolve(el); }
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+      setTimeout(() => { obs.disconnect(); resolve(null); }, timeout);
+    });
+  }
+
+  // Busca un input cerca de un texto de etiqueta
+  function inputNearText(text: string): HTMLInputElement | null {
+    // 1. aria-label
+    const byAria = Array.from(document.querySelectorAll<HTMLInputElement>("input")).find(
+      (el) => (el.getAttribute("aria-label") ?? "").toLowerCase().includes(text.toLowerCase())
+    );
+    if (byAria) return byAria;
+
+    // 2. <label> que contenga el texto
+    for (const label of document.querySelectorAll("label")) {
+      if ((label.textContent ?? "").includes(text)) {
+        const inp = label.querySelector("input");
+        if (inp) return inp as HTMLInputElement;
+      }
+    }
+
+    // 3. <span> con texto exacto → subir DOM
+    for (const span of document.querySelectorAll("span")) {
+      if (span.textContent?.trim() === text) {
+        let p = span.parentElement;
+        while (p && p !== document.body) {
+          const inp = p.querySelector("input");
+          if (inp) return inp as HTMLInputElement;
+          p = p.parentElement;
+        }
+      }
+    }
+    return null;
+  }
+
+  // Abre un dropdown buscando su trigger cerca de un texto de etiqueta
+  async function openDropdownNearText(labelText: string): Promise<HTMLElement | null> {
+    // Busca span con el texto, sube DOM buscando role=button o combobox
+    for (const span of document.querySelectorAll("span")) {
+      if (span.textContent?.trim() === labelText) {
+        let p = span.parentElement;
+        while (p && p !== document.body) {
+          const trigger = p.querySelector<HTMLElement>(
+            '[role="combobox"], [role="button"]:not([aria-label="Cerrar"]):not([aria-label="Close"])'
+          );
+          if (trigger && trigger.textContent?.trim() !== labelText) {
+            trigger.click();
+            return trigger;
+          }
+          p = p.parentElement;
+        }
+      }
+    }
+    return null;
+  }
+
+  // Selecciona una opción de un dropdown abierto
+  async function pickOption(optionText: string): Promise<boolean> {
+    // Espera listbox
+    const listbox = await waitForEl('[role="listbox"], [role="menu"]', 2000);
+    if (!listbox) return false;
+
+    const options = listbox.querySelectorAll<HTMLElement>(
+      '[role="option"], [role="menuitem"], [role="menuitemradio"]'
+    );
+    for (const opt of options) {
+      const text = opt.textContent?.trim() ?? "";
+      if (text === optionText || text.startsWith(optionText)) {
+        opt.click();
+        return true;
+      }
+    }
+    // Si no encontró exacto, buscar que contenga
+    for (const opt of options) {
+      if ((opt.textContent ?? "").includes(optionText)) {
+        (opt as HTMLElement).click();
+        return true;
+      }
+    }
+    document.body.click(); // cerrar dropdown
+    return false;
+  }
+
+  // ─── 1. TÍTULO ───────────────────────────────────────────────────────────
+  try {
+    const el =
+      inputNearText("Título") ??
+      Array.from(document.querySelectorAll<HTMLInputElement>("input[type=text]")).find(
+        (el) => el.offsetParent !== null && !el.readOnly && !el.disabled
+      ) ??
+      null;
+    if (el) { fill(el, data.title); r.title = "ok"; }
+    else r.title = "no encontrado";
+  } catch (e) { r.title = String(e); }
+
+  await delay(300);
+
+  // ─── 2. PRECIO ───────────────────────────────────────────────────────────
+  try {
+    const el =
+      inputNearText("Precio") ??
+      document.querySelector<HTMLInputElement>("input[type=number]") ??
+      document.querySelector<HTMLInputElement>("input[inputmode=decimal]") ??
+      document.querySelector<HTMLInputElement>("input[inputmode=numeric]") ??
+      // Segundo input de texto visible (después del título)
+      (() => {
+        const visible = Array.from(
+          document.querySelectorAll<HTMLInputElement>("input[type=text], input:not([type])")
+        ).filter((el) => el.offsetParent !== null && !el.readOnly && !el.disabled);
+        return visible[1] ?? null;
+      })();
+    if (el) { fill(el, data.price); r.price = "ok"; }
+    else r.price = "no encontrado";
+  } catch (e) { r.price = String(e); }
+
+  await delay(400);
+
+  // ─── 3. CATEGORÍA → "Varios" ─────────────────────────────────────────────
+  try {
+    await openDropdownNearText("Categoría");
+    await delay(600);
+    const ok = await pickOption("Varios");
+    r.category = ok ? "ok" : "opción Varios no encontrada";
+  } catch (e) { r.category = String(e); }
+
+  await delay(500);
+
+  // ─── 4. ESTADO → "Nuevo" ─────────────────────────────────────────────────
+  try {
+    await openDropdownNearText("Estado");
+    await delay(600);
+    const ok = await pickOption("Nuevo");
+    r.condition = ok ? "ok" : "opción Nuevo no encontrada";
+  } catch (e) { r.condition = String(e); }
+
+  await delay(500);
+
+  // ─── 5. DESCRIPCIÓN (auto-abre "Más detalles" si es necesario) ───────────
+  try {
+    let descEl = document.querySelector<HTMLTextAreaElement>("textarea[data-interactable]");
+
+    if (!descEl || descEl.offsetParent === null) {
+      // Buscar y hacer click en "Más detalles"
+      const btns = document.querySelectorAll<HTMLElement>(
+        'div[role="button"], button, [tabindex="0"]'
+      );
+      for (const btn of btns) {
+        const t = btn.textContent?.trim() ?? "";
+        if (t === "Más detalles" || t === "More details" || t.includes("Más detalles")) {
+          btn.click();
+          break;
+        }
+      }
+      await delay(700);
+      descEl = document.querySelector<HTMLTextAreaElement>("textarea[data-interactable]");
+    }
+
+    if (descEl) { fill(descEl, data.description); r.description = "ok"; }
+    else r.description = "no encontrado (abre Más detalles manualmente)";
+  } catch (e) { r.description = String(e); }
+
+  await delay(400);
+
+  // ─── 6. ETIQUETAS ────────────────────────────────────────────────────────
+  try {
+    const tagInput =
+      inputNearText("Etiqueta") ??
+      inputNearText("Tag") ??
+      document.querySelector<HTMLInputElement>("input[placeholder*='etiqueta' i]") ??
+      document.querySelector<HTMLInputElement>("input[placeholder*='tag' i]");
+
+    if (tagInput) {
+      for (const tag of data.tags) {
+        tagInput.focus();
+        document.execCommand("insertText", false, tag);
+        await delay(150);
+        tagInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true }));
+        tagInput.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
+        tagInput.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", keyCode: 13, bubbles: true }));
+        await delay(250);
+      }
+      r.tags = `${data.tags.length} etiquetas`;
+    } else {
+      r.tags = "campo no encontrado";
+    }
+  } catch (e) { r.tags = String(e); }
+
+  await delay(400);
+
+  // ─── 7. UBICACIÓN → "Mazatlán" ───────────────────────────────────────────
+  try {
+    const locInput = inputNearText("Ubicación") ?? inputNearText("Location");
+    if (locInput) {
+      // Limpiar y escribir
+      locInput.focus();
+      locInput.select();
+      document.execCommand("insertText", false, "Mazatlán");
+      await delay(800);
+      // Esperar sugerencias de autocompletado y click en Mazatlán
+      const opt = await waitForEl('[role="option"], [role="listitem"]', 3000);
+      if (opt) {
+        const opts = document.querySelectorAll<HTMLElement>('[role="option"], [role="listitem"]');
+        const maz = Array.from(opts).find((o) => o.textContent?.includes("Mazatlán"));
+        ((maz ?? opt) as HTMLElement).click();
+        r.location = "ok";
+      } else {
+        r.location = "sugerencias no aparecieron";
+      }
+    } else {
+      r.location = "campo no encontrado";
+    }
+  } catch (e) { r.location = String(e); }
+
+  await delay(500);
+
+  // ─── 8. PREFERENCIAS DE ENTREGA (todos los checks) ───────────────────────
+  try {
+    let checked = 0;
+
+    // Checkboxes nativos
+    const checkboxes = document.querySelectorAll<HTMLInputElement>("input[type=checkbox]");
+    for (const cb of checkboxes) {
+      if (!cb.checked) {
+        cb.click();
+        checked++;
+        await delay(100);
+      }
+    }
+
+    // div[role="checkbox"] (Facebook custom)
+    const divCbs = document.querySelectorAll<HTMLElement>('[role="checkbox"]');
+    for (const cb of divCbs) {
+      if (cb.getAttribute("aria-checked") !== "true") {
+        cb.click();
+        checked++;
+        await delay(100);
+      }
+    }
+
+    r.delivery = checked > 0 ? `${checked} opciones marcadas` : "no encontrado";
+  } catch (e) { r.delivery = String(e); }
+
+  return { ok: true, results: r };
+}
+
+// ─── Función para campos individuales (Título, Descripción, Precio) ─────────
+
 function injectFillField(
   field: string,
   value: string
 ): { ok: boolean; error?: string } {
   function setReactValue(el: HTMLInputElement | HTMLTextAreaElement, val: string) {
     el.focus();
-
-    // Seleccionar todo el contenido existente
-    if (el instanceof HTMLTextAreaElement) {
-      el.setSelectionRange(0, el.value.length);
-    } else {
-      el.select();
-    }
-
-    // execCommand('insertText') dispara beforeinput + input, que es lo que
-    // React de Facebook escucha. Es la forma más compatible.
-    const inserted = document.execCommand("insertText", false, val);
-
-    if (!inserted) {
-      // Fallback: setter nativo + eventos manuales
+    if (el instanceof HTMLTextAreaElement) el.setSelectionRange(0, el.value.length);
+    else el.select();
+    if (!document.execCommand("insertText", false, val)) {
       const proto =
         el instanceof HTMLTextAreaElement
           ? HTMLTextAreaElement.prototype
           : HTMLInputElement.prototype;
       const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-      if (setter) setter.call(el, val);
-      else el.value = val;
+      setter?.call(el, val);
       el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
       el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
@@ -43,66 +336,51 @@ function injectFillField(
   function findEl(f: string): Element | null {
     if (f === "title") {
       return (
-        document.querySelector('input[aria-label="Título"]') ||
-        document.querySelector('input[aria-label="Title"]') ||
-        document.querySelector('input[placeholder="Título"]') ||
-        (Array.from(document.querySelectorAll<HTMLInputElement>("input[type=text]")).find(
+        Array.from(document.querySelectorAll<HTMLInputElement>("input")).find(
+          (el) => (el.getAttribute("aria-label") ?? "").toLowerCase().includes("título")
+        ) ??
+        Array.from(document.querySelectorAll<HTMLInputElement>("input[type=text]")).find(
           (el) => el.offsetParent !== null && !el.readOnly && !el.disabled
-        ) ?? null)
+        ) ??
+        null
       );
     }
     if (f === "price") {
       return (
-        document.querySelector('input[aria-label="Precio"]') ||
-        document.querySelector('input[aria-label="Price"]') ||
-        document.querySelector('input[type="number"]') ||
-        (Array.from(document.querySelectorAll<HTMLInputElement>("input")).find(
-          (el) =>
-            (el.getAttribute("aria-label") ?? "").toLowerCase().includes("precio")
-        ) ?? null)
+        Array.from(document.querySelectorAll<HTMLInputElement>("input")).find(
+          (el) => (el.getAttribute("aria-label") ?? "").toLowerCase().includes("precio")
+        ) ??
+        document.querySelector("input[type=number]") ??
+        document.querySelector("input[inputmode=decimal]") ??
+        (() => {
+          const visible = Array.from(
+            document.querySelectorAll<HTMLInputElement>("input[type=text], input:not([type])")
+          ).filter((el) => el.offsetParent !== null && !el.readOnly && !el.disabled);
+          return visible[1] ?? null;
+        })()
       );
     }
     if (f === "description") {
-      // 1. data-interactable es el atributo propio de Facebook en su textarea
-      //    de descripción — más estable que clases CSS obfuscadas
-      const byInteractable = document.querySelector<HTMLTextAreaElement>(
-        'textarea[data-interactable]'
+      return (
+        document.querySelector("textarea[data-interactable]") ??
+        document.querySelector('textarea[aria-label*="escripci" i]') ??
+        Array.from(document.querySelectorAll("label")).find((l) =>
+          l.textContent?.includes("Descripción")
+        )?.querySelector("textarea") ??
+        document.querySelector("textarea") ??
+        null
       );
-      if (byInteractable) return byInteractable;
-
-      // 2. aria-label estándar (fallback por si cambia)
-      const byAria =
-        document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Descripción"]') ||
-        document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Description"]');
-      if (byAria) return byAria;
-
-      // 3. Label que contenga "Descripción" → textarea dentro
-      const labels = Array.from(document.querySelectorAll("label"));
-      for (const label of labels) {
-        const text = label.textContent ?? "";
-        if (text.includes("Descripción") || text.includes("Description")) {
-          const ta = label.querySelector("textarea");
-          if (ta) return ta;
-        }
-      }
-
-      // 4. Último recurso: primer textarea de la página
-      return document.querySelector("textarea") ?? null;
     }
     return null;
   }
 
   const el = findEl(field);
-  if (!el) {
-    return { ok: false, error: `Campo "${field}" no encontrado en el formulario.` };
-  }
+  if (!el) return { ok: false, error: `Campo "${field}" no encontrado en el formulario.` };
 
   try {
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-      el.focus();
       setReactValue(el, value);
     } else {
-      // contenteditable
       const ce = el as HTMLElement;
       ce.focus();
       document.execCommand("selectAll", false);
@@ -114,6 +392,8 @@ function injectFillField(
   }
 }
 
+// ─── Componente ─────────────────────────────────────────────────────────────
+
 interface Props {
   product: Product | null;
   drafts: Draft[];
@@ -123,6 +403,17 @@ interface Props {
 
 type FieldKey = "title" | "price" | "description";
 
+const FIELD_LABELS: Record<string, string> = {
+  title: "Título",
+  price: "Precio",
+  category: "Categoría",
+  condition: "Estado",
+  description: "Descripción",
+  tags: "Etiquetas",
+  location: "Ubicación",
+  delivery: "Entrega",
+};
+
 export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
   const [selectedDraft, setSelectedDraft] = useState<Draft | null>(null);
   const [destination, setDestination] = useState<"marketplace" | "group">("marketplace");
@@ -131,6 +422,8 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
   const [copiedField, setCopiedField] = useState<FieldKey | null>(null);
   const [insertedField, setInsertedField] = useState<FieldKey | null>(null);
   const [insertError, setInsertError] = useState<string | null>(null);
+  const [insertAllResults, setInsertAllResults] = useState<Record<string, string> | null>(null);
+  const [insertingAll, setInsertingAll] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [confirmSuccess, setConfirmSuccess] = useState(false);
@@ -149,6 +442,16 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
 
   const cover = product.images.find((i) => i.isCover) ?? product.images[0];
   const displayPrice = product.salePrice ?? product.price;
+  const draftTitle = selectedDraft?.title ?? product.title;
+  const draftDescription = selectedDraft?.description ?? product.description;
+  const tags = generateTags(product, selectedDraft);
+
+  async function getMarketplaceTab(): Promise<number | null> {
+    const tabs = await chrome.tabs.query({
+      url: "https://www.facebook.com/marketplace/create/item*",
+    });
+    return tabs[0]?.id ?? null;
+  }
 
   async function copyText(text: string, field: FieldKey) {
     await navigator.clipboard.writeText(text);
@@ -158,27 +461,17 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
 
   async function insertField(field: FieldKey, value: string) {
     setInsertError(null);
-
-    // Buscar la pestaña de Facebook Marketplace abierta
-    const tabs = await chrome.tabs.query({
-      url: "https://www.facebook.com/marketplace/create/item*",
-    });
-
-    if (tabs.length === 0 || !tabs[0].id) {
+    const tabId = await getMarketplaceTab();
+    if (!tabId) {
       setInsertError('Abre "Crear artículo" en Facebook Marketplace primero.');
       return;
     }
-
-    const tabId = tabs[0].id;
-
     try {
-      // Inyecta la función directamente en la página — no depende de content script precargado
       const results = await chrome.scripting.executeScript({
         target: { tabId },
         func: injectFillField,
         args: [field, value],
       });
-
       const result = results[0]?.result as { ok: boolean; error?: string } | undefined;
       if (result?.ok) {
         setInsertedField(field);
@@ -188,6 +481,32 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
       }
     } catch (err) {
       setInsertError(err instanceof Error ? err.message : "Error al insertar");
+    }
+  }
+
+  async function insertAll() {
+    setInsertError(null);
+    setInsertAllResults(null);
+    const tabId = await getMarketplaceTab();
+    if (!tabId) {
+      setInsertError('Abre "Crear artículo" en Facebook Marketplace primero.');
+      return;
+    }
+    setInsertingAll(true);
+    try {
+      const execResults = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: injectFillAll,
+        args: [{ title: draftTitle, price: String(displayPrice), description: draftDescription, tags }],
+      });
+      const result = execResults[0]?.result as { ok: boolean; results: Record<string, string> } | undefined;
+      if (result?.results) {
+        setInsertAllResults(result.results);
+      }
+    } catch (err) {
+      setInsertError(err instanceof Error ? err.message : "Error al insertar todo");
+    } finally {
+      setInsertingAll(false);
     }
   }
 
@@ -244,10 +563,6 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
     }
   }
 
-  const draftTitle = selectedDraft?.title ?? product.title;
-  const draftDescription = selectedDraft?.description ?? product.description;
-
-  /** Botones Copiar + Insertar reutilizables */
   function FieldActions({ field, value }: { field: FieldKey; value: string }) {
     return (
       <div className="flex items-center gap-2">
@@ -292,25 +607,18 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
       </div>
 
       <div className="p-3 space-y-4">
-        {/* Error de inserción */}
+        {/* Error */}
         {insertError && (
-          <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-md p-2">
-            {insertError}
-            <button
-              onClick={() => setInsertError(null)}
-              className="ml-2 text-red-400 hover:text-red-600 font-bold"
-            >
-              ✕
-            </button>
+          <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-md p-2 flex items-start justify-between gap-2">
+            <span>{insertError}</span>
+            <button onClick={() => setInsertError(null)} className="text-red-400 hover:text-red-600 font-bold shrink-0">✕</button>
           </div>
         )}
 
-        {/* Selección de borrador */}
+        {/* Borrador */}
         {drafts.length > 0 && (
           <div>
-            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-              Borrador
-            </label>
+            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Borrador</label>
             <select
               className="mt-1 w-full text-sm border border-gray-300 rounded-md py-1.5 px-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
               value={selectedDraft?.id ?? ""}
@@ -321,9 +629,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
             >
               <option value="">— Usar datos del producto —</option>
               {drafts.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.title}
-                </option>
+                <option key={d.id} value={d.id}>{d.title}</option>
               ))}
             </select>
           </div>
@@ -332,25 +638,19 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
         {/* Título */}
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-              Título
-            </label>
+            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Título</label>
             <FieldActions field="title" value={draftTitle} />
           </div>
-          <div className="text-sm bg-white border border-gray-200 rounded-md p-2 text-gray-800">
-            {draftTitle}
-          </div>
+          <div className="text-sm bg-white border border-gray-200 rounded-md p-2 text-gray-800">{draftTitle}</div>
         </div>
 
         {/* Descripción */}
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-              Descripción
-            </label>
+            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Descripción</label>
             <FieldActions field="description" value={draftDescription} />
           </div>
-          <div className="text-sm bg-white border border-gray-200 rounded-md p-2 text-gray-800 max-h-32 overflow-y-auto whitespace-pre-wrap">
+          <div className="text-sm bg-white border border-gray-200 rounded-md p-2 text-gray-800 max-h-24 overflow-y-auto whitespace-pre-wrap">
             {draftDescription}
           </div>
         </div>
@@ -358,35 +658,55 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
         {/* Precio */}
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-              Precio
-            </label>
+            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Precio</label>
             <FieldActions field="price" value={String(displayPrice)} />
           </div>
-          <div className="text-sm bg-white border border-gray-200 rounded-md p-2 font-semibold text-blue-700">
-            ${displayPrice}
+          <div className="text-sm bg-white border border-gray-200 rounded-md p-2 font-semibold text-blue-700">${displayPrice}</div>
+        </div>
+
+        {/* Etiquetas preview */}
+        <div>
+          <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Etiquetas generadas</label>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {tags.map((tag) => (
+              <span key={tag} className="text-xs bg-gray-100 text-gray-700 px-2 py-0.5 rounded-full border border-gray-200">
+                {tag}
+              </span>
+            ))}
           </div>
         </div>
 
-        {/* Botón: insertar todo de una vez */}
+        {/* Insertar todo */}
         <button
-          onClick={async () => {
-            setInsertError(null);
-            await insertField("title", draftTitle).catch(() => null);
-            await insertField("price", String(displayPrice)).catch(() => null);
-            await insertField("description", draftDescription).catch(() => null);
-          }}
-          className="w-full flex items-center justify-center gap-2 text-sm bg-purple-600 hover:bg-purple-700 text-white py-2 rounded-md transition-colors"
+          onClick={() => insertAll().catch(console.error)}
+          disabled={insertingAll}
+          className="w-full flex items-center justify-center gap-2 text-sm bg-purple-600 hover:bg-purple-700 disabled:bg-purple-300 text-white py-2 rounded-md transition-colors"
         >
           <IconInsert className="w-4 h-4" />
-          Insertar todo en Facebook
+          {insertingAll ? "Insertando..." : "Insertar todo en Facebook"}
         </button>
+
+        {/* Resultados del insertar todo */}
+        {insertAllResults && (
+          <div className="bg-gray-50 border border-gray-200 rounded-md p-2 space-y-1">
+            <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1">Resultados</p>
+            {Object.entries(insertAllResults).map(([key, value]) => (
+              <div key={key} className="flex items-center gap-2 text-xs">
+                <span className={value === "ok" || value.includes("ok") || value.includes("marcadas") || value.includes("etiquetas") ? "text-green-600" : "text-red-500"}>
+                  {value === "ok" || value.includes("ok") || value.includes("marcadas") || value.includes("etiquetas") ? "✓" : "✗"}
+                </span>
+                <span className="text-gray-600 font-medium w-20 shrink-0">{FIELD_LABELS[key] ?? key}</span>
+                <span className={`${value === "ok" ? "text-green-600" : "text-gray-500"} truncate`}>
+                  {value === "ok" ? "insertado" : value}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Destino */}
         <div>
-          <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-            Destino
-          </label>
+          <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Destino</label>
           <div className="mt-1 flex gap-2">
             <button
               onClick={() => setDestination("marketplace")}
@@ -414,9 +734,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
         {/* Selector de grupo */}
         {destination === "group" && groups.length > 0 && (
           <div>
-            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-              Grupo
-            </label>
+            <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Grupo</label>
             <select
               className="mt-1 w-full text-sm border border-gray-300 rounded-md py-1.5 px-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
               value={selectedGroupId}
@@ -424,9 +742,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
             >
               <option value="">— Seleccionar grupo —</option>
               {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name} ({g.city})
-                </option>
+                <option key={g.id} value={g.id}>{g.name} ({g.city})</option>
               ))}
             </select>
             {selectedGroupId && (
@@ -456,12 +772,8 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
 
         {/* Confirmar publicación */}
         <div className="border-t border-gray-200 pt-3">
-          <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-            Confirmar publicación
-          </label>
-          <p className="text-xs text-gray-400 mt-0.5">
-            Pega aquí la URL del anuncio que creaste manualmente en Facebook.
-          </p>
+          <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Confirmar publicación</label>
+          <p className="text-xs text-gray-400 mt-0.5">Pega aquí la URL del anuncio que creaste en Facebook.</p>
           <input
             type="url"
             placeholder="https://www.facebook.com/marketplace/item/..."
@@ -469,9 +781,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
             onChange={(e) => setFbUrl(e.target.value)}
             className="mt-2 w-full text-sm border border-gray-300 rounded-md py-1.5 px-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
-          {confirmError && (
-            <p className="text-xs text-red-600 mt-1">{confirmError}</p>
-          )}
+          {confirmError && <p className="text-xs text-red-600 mt-1">{confirmError}</p>}
           {confirmSuccess && (
             <p className="text-xs text-green-600 mt-1 flex items-center gap-1">
               <IconCheck className="w-3 h-3" /> Publicación confirmada y guardada
