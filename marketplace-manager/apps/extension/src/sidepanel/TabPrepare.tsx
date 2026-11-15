@@ -328,40 +328,35 @@ async function injectFillAll(data: {
     }
 
     if (tagEl) {
-      // Función para escribir un tag y confirmar con Enter
-      // Usa el setter nativo + evento input para que React sincronice su estado,
-      // luego espera un microtask antes de disparar Enter.
-      const nativeSetter = Object.getOwnPropertyDescriptor(
-        HTMLTextAreaElement.prototype, "value"
-      )?.set;
-
-      async function addTag(tag: string) {
-        if (!tagEl) return;
-        tagEl.focus();
-
-        // 1. Escribir el valor via setter nativo + evento input
-        //    (React detecta el input event y actualiza su estado interno)
-        nativeSetter?.call(tagEl, tag);
-        tagEl.dispatchEvent(new Event("input", { bubbles: true }));
-
-        // 2. Esperar que React procese el estado (mínimo un frame)
-        await delay(400);
-
-        // 3. Agregar coma al valor para que Facebook cree el chip
-        //    (Facebook separa etiquetas por coma, igual que presionar "," manualmente)
-        nativeSetter?.call(tagEl, tag + ",");
-        tagEl.dispatchEvent(new Event("input", { bubbles: true }));
-        await delay(100);
-        tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: ",", keyCode: 188, bubbles: true, cancelable: true }));
-
-        // 4. Esperar que Facebook cree el chip y vacíe el textarea
-        await delay(600);
+      // Contamos los chips existentes para verificar que se crean
+      function chipCount() {
+        return document.querySelectorAll('[role="listitem"] [aria-label^="Eliminar"]').length;
       }
 
       for (const tag of data.tags) {
-        await addTag(tag);
+        tagEl.focus();
+
+        // execCommand dispara beforeinput + input que React trackea correctamente.
+        // Escribimos el tag + coma de una sola vez. La coma es el separador
+        // que Facebook usa para crear el chip.
+        document.execCommand("insertText", false, tag + ",");
+        await delay(100);
+
+        // Facebook escucha keyup (data-interactable="|keyup|") para procesar
+        // el contenido del textarea y crear el chip al detectar la coma.
+        tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: ",", keyCode: 188, bubbles: true }));
+
+        // Esperar que el chip aparezca en el DOM (máximo 1s)
+        const before = chipCount();
+        const deadline = Date.now() + 1000;
+        while (Date.now() < deadline && chipCount() <= before) {
+          await delay(100);
+        }
+        // Pequeña pausa extra antes del siguiente tag
+        await delay(200);
       }
-      r.tags = `${data.tags.length} etiquetas`;
+
+      r.tags = `${chipCount()} etiquetas creadas`;
     } else {
       r.tags = "campo no encontrado (abre Más detalles y vuelve a intentar)";
     }
