@@ -350,12 +350,13 @@ async function injectFillAll(data: {
 
   // ─── 8. UBICACIÓN → "Mazatlán" ───────────────────────────────────────────
   try {
+    // El input de ubicación tiene role="combobox" y aria-label="Ubicación"
     const locInput =
+      document.querySelector<HTMLInputElement>('input[role="combobox"][aria-label="Ubicación"]') ??
+      document.querySelector<HTMLInputElement>('input[role="combobox"][aria-label="Location"]') ??
+      document.querySelector<HTMLInputElement>("input[aria-label*='Ubicaci']") ??
       inputNearText("Ubicación") ??
-      inputNearText("Location") ??
-      document.querySelector<HTMLInputElement>("input[aria-label*='ubicaci' i]") ??
-      document.querySelector<HTMLInputElement>("input[placeholder*='ubicaci' i]") ??
-      document.querySelector<HTMLInputElement>("input[aria-label*='ocation' i]");
+      inputNearText("Location");
 
     if (locInput) {
       locInput.focus();
@@ -363,26 +364,58 @@ async function injectFillAll(data: {
       document.execCommand("delete");
       await delay(100);
       document.execCommand("insertText", false, "Mazatlán");
-      await delay(1500);
 
-      // Esperar y hacer click en la primera sugerencia visible
-      const deadline = Date.now() + 3000;
+      // Esperar que el combobox se expanda (aria-expanded="true")
+      await new Promise<void>((resolve) => {
+        if (locInput.getAttribute("aria-expanded") === "true") return resolve();
+        const obs = new MutationObserver(() => {
+          if (locInput.getAttribute("aria-expanded") === "true") { obs.disconnect(); resolve(); }
+        });
+        obs.observe(locInput, { attributes: true, attributeFilter: ["aria-expanded"] });
+        setTimeout(() => { obs.disconnect(); resolve(); }, 3000);
+      });
+
+      await delay(400); // dar tiempo al listbox a renderizarse
+
+      // El input tiene aria-controls con el ID del listbox de sugerencias
+      const listboxId = locInput.getAttribute("aria-controls");
       let picked = false;
-      while (Date.now() < deadline) {
-        const candidates = Array.from(document.querySelectorAll<HTMLElement>(
-          '[role="option"], [role="listitem"], ul li, [role="listbox"] *'
-        )).filter((el) =>
-          el.offsetParent !== null &&
-          (el.textContent ?? "").includes("Mazatlán")
-        );
-        if (candidates.length > 0) {
-          candidates[0].click();
-          picked = true;
-          r.location = "ok";
-          break;
+
+      if (listboxId) {
+        const listbox = document.getElementById(listboxId);
+        if (listbox) {
+          // Click en el primer elemento clickeable del listbox
+          const firstOption = listbox.querySelector<HTMLElement>(
+            '[role="option"], li, [tabindex]'
+          ) ?? listbox.firstElementChild as HTMLElement | null;
+          if (firstOption) {
+            firstOption.click();
+            picked = true;
+            r.location = "ok";
+          }
         }
-        await delay(200);
       }
+
+      // Fallback: buscar cualquier elemento visible que incluya "Mazatlán"
+      if (!picked) {
+        const deadline = Date.now() + 2000;
+        while (Date.now() < deadline) {
+          const candidates = Array.from(document.querySelectorAll<HTMLElement>(
+            '[role="option"], [role="listbox"] *, ul li'
+          )).filter((el) =>
+            el.offsetParent !== null &&
+            (el.textContent ?? "").includes("Mazatlán")
+          );
+          if (candidates.length > 0) {
+            candidates[0].click();
+            picked = true;
+            r.location = "ok";
+            break;
+          }
+          await delay(200);
+        }
+      }
+
       if (!picked) r.location = "sugerencias no aparecieron (selecciona manualmente)";
     } else {
       r.location = "campo no encontrado";
