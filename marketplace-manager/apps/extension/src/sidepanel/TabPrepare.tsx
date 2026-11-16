@@ -792,6 +792,19 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
     }
   }
 
+  async function showPhotosOnFacebook() {
+    const tabId = await getMarketplaceTab();
+    if (!tabId) {
+      setInsertError('Abre "Crear artículo" en Facebook Marketplace primero.');
+      return;
+    }
+    await chrome.tabs.sendMessage(tabId, {
+      type: "MM_SHOW_PHOTOS",
+      images: product.images,
+      productTitle: product.title,
+    });
+  }
+
   async function downloadAll() {
     if (!product) return;
     setDownloadingAll(true);
@@ -928,15 +941,24 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
               <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
                 Fotografías ({product.images.length})
               </label>
-              {product.images.length > 1 && (
+              <div className="flex items-center gap-2">
                 <button
-                  onClick={() => downloadAll().catch(console.error)}
-                  disabled={downloadingAll}
-                  className="text-xs text-blue-600 hover:text-blue-800 disabled:text-gray-400"
+                  onClick={() => showPhotosOnFacebook().catch(console.error)}
+                  className="text-xs text-green-700 hover:text-green-900 font-medium"
+                  title="Muestra las fotos en un panel flotante en Facebook para arrastrarlas al formulario"
                 >
-                  {downloadingAll ? "Descargando..." : "Descargar todas"}
+                  Panel en FB
                 </button>
-              )}
+                {product.images.length > 1 && (
+                  <button
+                    onClick={() => downloadAll().catch(console.error)}
+                    disabled={downloadingAll}
+                    className="text-xs text-blue-600 hover:text-blue-800 disabled:text-gray-400"
+                  >
+                    {downloadingAll ? "..." : "Descargar todas"}
+                  </button>
+                )}
+              </div>
             </div>
             <div className="flex gap-2 overflow-x-auto pb-1">
               {[...product.images]
@@ -976,7 +998,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
                 ))}
             </div>
             <p className="text-xs text-gray-400 mt-1">
-              Arrastra las fotos al formulario de Facebook en el orden mostrado
+              Haz clic en "Panel en FB" para abrir las fotos dentro de Facebook y arrastrarlas al formulario
             </p>
           </div>
         )}
