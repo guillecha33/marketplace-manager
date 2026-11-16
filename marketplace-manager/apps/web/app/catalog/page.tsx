@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Plus, Search, Upload, Package } from "lucide-react";
+import { Plus, Search, Upload, Package, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -78,6 +78,12 @@ export default function CatalogPage() {
             <Button variant="outline" size="sm">
               <Upload className="h-4 w-4 mr-2" />
               Importar CSV
+            </Button>
+          </Link>
+          <Link href="/catalog/quick-add">
+            <Button variant="outline" size="sm" className="border-amber-400 text-amber-700 hover:bg-amber-50">
+              <Smartphone className="h-4 w-4 mr-2" />
+              Registrar producto
             </Button>
           </Link>
           <Link href="/catalog/new">
