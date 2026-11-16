@@ -1,0 +1,116 @@
+// apps/web/lib/product-service.ts
+/**
+ * Servicio central de creación de productos.
+ * Usado por todos los adaptadores: Web, Telegram (futuro), WhatsApp (futuro).
+ * No depende de Next.js ni de HTTP — solo de Prisma y lógica de negocio.
+ */
+import { db } from "@/lib/db";
+import { z } from "zod";
+
+// ─── Esquema de entrada ────────────────────────────────────────────────────────
+
+export const quickProductSchema = z.object({
+  title: z.string().min(1, "El nombre es requerido"),
+  audience: z.enum(["baby", "child", "adult"]).default("adult"),
+  sizes: z.array(z.string()).min(1, "Selecciona al menos una talla"),
+  price: z.number().positive("El precio debe ser mayor a 0"),
+  stock: z.number().int().min(0).default(1),
+  condition: z.enum(["new", "used"]).default("new"),
+  description: z.string().optional().default(""),
+  category: z.string().default("Disfraces"),
+  status: z.enum(["ACTIVE", "DRAFT"]).default("DRAFT"),
+});
+
+export type QuickProductInput = z.infer<typeof quickProductSchema>;
+
+export interface CreateProductResult {
+  productId: string;
+  sku: string;
+  title: string;
+  variantIds: string[];
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const AUDIENCE_LABEL: Record<string, string> = {
+  baby: "Bebé",
+  child: "Niño",
+  adult: "Adulto",
+};
+
+function buildSku(title: string, description: string, category: string): string {
+  const word =
+    title
+      .split(/[\s|,\-\/]+/)
+      .map((w) => w.replace(/[^\wáéíóúñüÁÉÍÓÚÑÜ]/g, ""))
+      .find((w) => w.length >= 3 && !/^\d+$/.test(w)) ?? category;
+
+  const text = (title + " " + description).toLowerCase();
+  let season = "General";
+  if (["halloween", "terror", "muertos", "catrina"].some((k) => text.includes(k))) season = "Halloween";
+  else if (["navidad", "navideño", "christmas"].some((k) => text.includes(k))) season = "Navidad";
+  else if (text.includes("carnaval")) season = "Carnaval";
+  else if (text.includes("primavera")) season = "Primavera";
+  else if (text.includes("verano")) season = "Verano";
+
+  return `${word}-${season}-${new Date().getFullYear()}`;
+}
+
+async function uniqueSku(base: string): Promise<string> {
+  let sku = base;
+  let n = 1;
+  while (await db.product.findUnique({ where: { sku } })) {
+    sku = `${base}-${n++}`;
+  }
+  return sku;
+}
+
+// ─── Servicio principal ────────────────────────────────────────────────────────
+
+export async function createQuickProduct(input: QuickProductInput): Promise<CreateProductResult> {
+  const data = quickProductSchema.parse(input);
+
+  const audienceLabel = AUDIENCE_LABEL[data.audience] ?? "Adulto";
+  const baseSku = buildSku(data.title, data.description ?? "", data.category);
+  const sku = await uniqueSku(baseSku);
+
+  const product = await db.product.create({
+    data: {
+      sku,
+      title: data.title,
+      description: data.description ?? "",
+      price: data.price,
+      category: data.category,
+      status: data.status,
+      stock: data.stock,
+    },
+  });
+
+  // Crear variantes: una por talla × audiencia
+  const variantIds: string[] = [];
+  for (const size of data.sizes) {
+    const variant = await db.productVariant.create({
+      data: {
+        productId: product.id,
+        size: `${size} (${audienceLabel})`,
+        stock: data.stock,
+        sku: `${sku}-${size}`,
+      },
+    });
+    variantIds.push(variant.id);
+  }
+
+  return { productId: product.id, sku, title: product.title, variantIds };
+}
+
+export async function attachImageToProduct(
+  productId: string,
+  url: string,
+  order: number,
+  isCover: boolean
+): Promise<string> {
+  const img = await db.productImage.create({
+    data: { productId, url, order, isCover },
+  });
+  return img.id;
+}
