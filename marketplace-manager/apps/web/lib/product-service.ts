@@ -13,10 +13,14 @@ export const quickProductSchema = z.object({
   title: z.string().min(1, "El nombre es requerido"),
   audience: z.enum(["baby", "child", "adult"]).default("adult"),
   sizes: z.array(z.string()).min(1, "Selecciona al menos una talla"),
-  price: z.number().positive("El precio debe ser mayor a 0"),
+  /** 0 = precio pendiente → fuerza DRAFT */
+  price: z.number().min(0, "El precio no puede ser negativo"),
   stock: z.number().int().min(0).default(1),
   condition: z.enum(["new", "used"]).default("new"),
   description: z.string().optional().default(""),
+  tags: z.string().optional().default(""),
+  /** SKU sugerido por el cliente; si ya existe se añade sufijo numérico */
+  sku: z.string().optional(),
   category: z.string().default("Disfraces"),
   status: z.enum(["ACTIVE", "DRAFT"]).default("DRAFT"),
 });
@@ -71,8 +75,13 @@ export async function createQuickProduct(input: QuickProductInput): Promise<Crea
   const data = quickProductSchema.parse(input);
 
   const audienceLabel = AUDIENCE_LABEL[data.audience] ?? "Adulto";
-  const baseSku = buildSku(data.title, data.description ?? "", data.category);
-  const sku = await uniqueSku(baseSku);
+
+  // Usar SKU sugerido por el cliente o generarlo desde el título
+  const skuBase = data.sku ?? buildSku(data.title, data.description ?? "", data.category);
+  const sku = await uniqueSku(skuBase);
+
+  // Precio 0 = pendiente → siempre DRAFT
+  const finalStatus = data.price === 0 ? "DRAFT" : data.status;
 
   const product = await db.product.create({
     data: {
@@ -81,8 +90,9 @@ export async function createQuickProduct(input: QuickProductInput): Promise<Crea
       description: data.description ?? "",
       price: data.price,
       category: data.category,
-      status: data.status,
+      status: finalStatus,
       stock: data.stock,
+      tags: data.tags ?? "",
     },
   });
 

@@ -1,16 +1,50 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
-// ─── Mock del servicio ────────────────────────────────────────────────────────
+// ─── Mock del servicio y DB ───────────────────────────────────────────────────
 const mockCreateQuickProduct = vi.fn();
+const mockFindUnique = vi.fn();
+
 vi.mock("../lib/product-service", () => ({
   quickProductSchema: {
-    parse: (x: unknown) => x, // pass-through; la validación real se prueba en product-service.test.ts
+    parse: (x: unknown) => x,
   },
   createQuickProduct: mockCreateQuickProduct,
 }));
 
-const { POST } = await import("../app/api/quick-add/route");
+vi.mock("@/lib/db", () => ({
+  db: { product: { findUnique: mockFindUnique } },
+}));
+
+const { GET, POST } = await import("../app/api/quick-add/route");
+
+describe("GET /api/quick-add?sku=X", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("retorna available:true cuando el SKU no existe", async () => {
+    mockFindUnique.mockResolvedValue(null);
+    const req = new NextRequest("http://localhost:3000/api/quick-add?sku=PIRATA-HALLOWEEN-2026");
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.available).toBe(true);
+  });
+
+  it("retorna available:false cuando el SKU ya existe", async () => {
+    mockFindUnique.mockResolvedValue({ id: "existing" });
+    const req = new NextRequest("http://localhost:3000/api/quick-add?sku=BRUJA-GENERAL-2026");
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.available).toBe(false);
+  });
+
+  it("retorna 400 si no se pasa sku", async () => {
+    const req = new NextRequest("http://localhost:3000/api/quick-add");
+    const res = await GET(req);
+    expect(res.status).toBe(400);
+  });
+});
 
 describe("POST /api/quick-add", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -33,6 +67,7 @@ describe("POST /api/quick-add", () => {
         stock: 1,
         condition: "new",
         description: "",
+        tags: "halloween, adulto",
         category: "Disfraces",
         status: "DRAFT",
       }),
@@ -62,16 +97,13 @@ describe("POST /api/quick-add", () => {
   });
 
   it("retorna 400 si el body es inválido (ZodError)", async () => {
-    // Re-importar con validación Zod real
     vi.resetModules();
-    const { ZodError, z } = await import("zod");
+    const { ZodError } = await import("zod");
     const zodErr = new ZodError([
       { code: "too_small", minimum: 1, type: "string", inclusive: true, message: "Requerido", path: ["title"] },
     ]);
     mockCreateQuickProduct.mockRejectedValue(zodErr);
 
-    // Para este test usamos un mock que arroja ZodError desde createQuickProduct
-    // (la ruta captura z.ZodError y devuelve 400)
     const req = new NextRequest("http://localhost:3000/api/quick-add", {
       method: "POST",
       body: JSON.stringify({ title: "", sizes: ["M"], price: 100 }),
@@ -79,8 +111,6 @@ describe("POST /api/quick-add", () => {
     });
 
     const res = await POST(req);
-    // 500 porque mockCreateQuickProduct es el mock previo — recargamos el módulo
-    // Este test verifica la rama de error genérico cuando la validación ya está en el servicio
     expect([400, 500]).toContain(res.status);
   });
 });

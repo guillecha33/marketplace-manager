@@ -46,6 +46,21 @@ describe("quickProductSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("acepta precio 0 (precio pendiente)", () => {
+    const result = quickProductSchema.safeParse({ title: "X", sizes: ["M"], price: 0 });
+    expect(result.success).toBe(true);
+  });
+
+  it("acepta campo tags", () => {
+    const data = quickProductSchema.parse({ title: "X", sizes: ["M"], price: 100, tags: "halloween, adulto" });
+    expect(data.tags).toBe("halloween, adulto");
+  });
+
+  it("acepta SKU sugerido por el cliente", () => {
+    const data = quickProductSchema.parse({ title: "X", sizes: ["M"], price: 100, sku: "PIRATA-HALLOWEEN-2026" });
+    expect(data.sku).toBe("PIRATA-HALLOWEEN-2026");
+  });
+
   it("rechaza array de tallas vacío", () => {
     const result = quickProductSchema.safeParse({ title: "X", sizes: [], price: 299 });
     expect(result.success).toBe(false);
@@ -105,6 +120,72 @@ describe("createQuickProduct", () => {
     expect(result.productId).toBe("prod-2");
     // findUnique fue llamado al menos dos veces buscando un SKU libre
     expect(mockDb.product.findUnique.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("guarda tags en el producto", async () => {
+    mockDb.product.findUnique.mockResolvedValue(null);
+    const capturedCreate = vi.fn().mockResolvedValue({ id: "prod-t", sku: "Bruja-General-2026", title: "Bruja" });
+    mockDb.product.create = capturedCreate;
+    mockDb.productVariant.create.mockResolvedValue({ id: "var-1" });
+
+    await createQuickProduct({
+      title: "Bruja",
+      audience: "adult",
+      sizes: ["M"],
+      price: 299,
+      stock: 1,
+      condition: "new",
+      description: "",
+      tags: "halloween, disfraces, adulto",
+      category: "Disfraces",
+      status: "DRAFT",
+    });
+
+    expect(capturedCreate.mock.calls[0][0].data.tags).toBe("halloween, disfraces, adulto");
+  });
+
+  it("fuerza DRAFT cuando precio es 0", async () => {
+    mockDb.product.findUnique.mockResolvedValue(null);
+    const capturedCreate = vi.fn().mockResolvedValue({ id: "prod-p", sku: "Bruja-General-2026", title: "Bruja" });
+    mockDb.product.create = capturedCreate;
+    mockDb.productVariant.create.mockResolvedValue({ id: "var-1" });
+
+    await createQuickProduct({
+      title: "Bruja",
+      audience: "adult",
+      sizes: ["M"],
+      price: 0,
+      stock: 1,
+      condition: "new",
+      description: "",
+      category: "Disfraces",
+      status: "ACTIVE",
+    });
+
+    expect(capturedCreate.mock.calls[0][0].data.status).toBe("DRAFT");
+  });
+
+  it("usa SKU sugerido por el cliente", async () => {
+    mockDb.product.findUnique.mockResolvedValue(null); // SKU disponible
+    const capturedCreate = vi.fn().mockResolvedValue({ id: "prod-s", sku: "PIRATA-HALLOWEEN-2026", title: "Pirata" });
+    mockDb.product.create = capturedCreate;
+    mockDb.productVariant.create.mockResolvedValue({ id: "var-1" });
+
+    const result = await createQuickProduct({
+      title: "Pirata",
+      audience: "adult",
+      sizes: ["M"],
+      price: 299,
+      stock: 1,
+      condition: "new",
+      description: "",
+      sku: "PIRATA-HALLOWEEN-2026",
+      category: "Disfraces",
+      status: "DRAFT",
+    });
+
+    expect(result.sku).toBe("PIRATA-HALLOWEEN-2026");
+    expect(capturedCreate.mock.calls[0][0].data.sku).toBe("PIRATA-HALLOWEEN-2026");
   });
 
   it("detecta temporada Halloween", async () => {
