@@ -308,9 +308,14 @@ chrome.runtime.onMessage.addListener(
 
 // ─── Inyección directa de fotos al input de Facebook ─────────────────────────
 
+// ─── Inyección directa de fotos al input de Facebook ─────────────────────────
+// Los bytes vienen ya descargados desde el sidepanel (que tiene host_permissions
+// para localhost:3000 sin restricciones CORS). El content script solo crea los
+// File objects y los asigna al <input type="file"> de Facebook.
+
 type InjectPhotosMessage = {
   type: "MM_INJECT_PHOTOS";
-  images: { url: string; order: number; isCover: boolean }[];
+  imageData: { buffer: ArrayBuffer; type: string; filename: string }[];
 };
 
 type InjectPhotosResponse = {
@@ -319,59 +324,47 @@ type InjectPhotosResponse = {
   error?: string;
 };
 
-async function injectPhotosToInput(
-  images: InjectPhotosMessage["images"]
-): Promise<InjectPhotosResponse> {
-  // Buscar el input de archivo de Facebook (suele estar oculto pero accesible)
-  const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
+function injectPhotosToInput(
+  imageData: InjectPhotosMessage["imageData"]
+): InjectPhotosResponse {
+  // Facebook puede tener varios file inputs (distintos momentos del flujo).
+  // Tomamos el primero que encontremos, visible o no.
+  const fileInputs = document.querySelectorAll<HTMLInputElement>('input[type="file"]');
+  const fileInput = fileInputs[0] ?? null;
+
   if (!fileInput) {
     return {
       ok: false,
       count: 0,
-      error: "No se encontró el campo de subida de imágenes. Asegúrate de que el formulario de Marketplace esté abierto.",
+      error:
+        'No se encontró el campo de subida. ' +
+        'Asegúrate de estar en la página de crear artículo de Marketplace. ' +
+        'NO abras el diálogo de fotos de Facebook — haz clic en "Subir a FB" ' +
+        'antes de tocar cualquier botón de fotos en Facebook.',
     };
   }
 
-  const sorted = [...images].sort((a, b) => a.order - b.order);
   const dt = new DataTransfer();
-  let count = 0;
-
-  for (const imgData of sorted) {
-    const fullUrl = `http://localhost:3000${imgData.url}`;
-    try {
-      let blob = blobCache.get(fullUrl);
-      if (!blob) {
-        const res = await fetch(fullUrl);
-        if (!res.ok) continue;
-        blob = await res.blob();
-        blobCache.set(fullUrl, blob);
-      }
-      const filename = decodeURIComponent(fullUrl.split("/").pop() ?? `foto-${count + 1}.jpg`);
-      dt.items.add(new File([blob], filename, { type: blob.type }));
-      count++;
-    } catch {
-      // ignorar imágenes que fallen
-    }
+  for (const { buffer, type, filename } of imageData) {
+    const blob = new Blob([buffer], { type });
+    dt.items.add(new File([blob], filename, { type }));
   }
 
-  if (count === 0) {
-    return { ok: false, count: 0, error: "No se pudieron descargar las imágenes desde localhost:3000." };
-  }
-
-  // Asignar files al input y disparar cambio
   fileInput.files = dt.files;
   fileInput.dispatchEvent(new Event("change", { bubbles: true }));
   fileInput.dispatchEvent(new Event("input", { bubbles: true }));
 
-  return { ok: true, count };
+  return { ok: true, count: dt.files.length };
 }
 
 chrome.runtime.onMessage.addListener(
   (message: InjectPhotosMessage, _sender, sendResponse) => {
     if (message.type !== "MM_INJECT_PHOTOS") return false;
-    injectPhotosToInput(message.images)
-      .then(sendResponse)
-      .catch((err) => sendResponse({ ok: false, count: 0, error: String(err) }));
+    try {
+      sendResponse(injectPhotosToInput(message.imageData));
+    } catch (err) {
+      sendResponse({ ok: false, count: 0, error: String(err) });
+    }
     return true;
   }
 );

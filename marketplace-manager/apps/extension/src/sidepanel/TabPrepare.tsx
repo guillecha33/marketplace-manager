@@ -803,13 +803,33 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
     setInjectingPhotos(true);
     setInjectPhotoResult(null);
     try {
+      // El sidepanel descarga los bytes (tiene host_permissions para localhost:3000,
+      // sin restricciones CORS). El content script solo recibe los datos listos.
+      const sorted = [...product.images].sort((a, b) => a.order - b.order);
+      const imageData: { buffer: ArrayBuffer; type: string; filename: string }[] = [];
+
+      for (const img of sorted) {
+        const url = `http://localhost:3000${img.url}`;
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const buffer = await res.arrayBuffer();
+        const type = res.headers.get("content-type") ?? "image/jpeg";
+        const filename = decodeURIComponent(url.split("/").pop() ?? "foto.jpg");
+        imageData.push({ buffer, type, filename });
+      }
+
+      if (imageData.length === 0) {
+        setInjectPhotoResult("✗ No se pudieron cargar las imágenes desde el servidor");
+        return;
+      }
+
       const response = await chrome.tabs.sendMessage(tabId, {
         type: "MM_INJECT_PHOTOS",
-        images: product.images,
+        imageData,
       }) as { ok: boolean; count: number; error?: string };
 
       if (response.ok) {
-        setInjectPhotoResult(`✓ ${response.count} foto${response.count !== 1 ? "s" : ""} enviada${response.count !== 1 ? "s" : ""} a Facebook`);
+        setInjectPhotoResult(`✓ ${response.count} foto${response.count !== 1 ? "s" : ""} enviada${response.count !== 1 ? "s" : ""} al formulario`);
       } else {
         setInjectPhotoResult(`✗ ${response.error ?? "No se pudo subir"}`);
       }
@@ -817,7 +837,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
       setInjectPhotoResult(`✗ ${err instanceof Error ? err.message : "Error al comunicarse con Facebook"}`);
     } finally {
       setInjectingPhotos(false);
-      setTimeout(() => setInjectPhotoResult(null), 5000);
+      setTimeout(() => setInjectPhotoResult(null), 6000);
     }
   }
 
@@ -1019,7 +1039,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
             )}
             {!injectPhotoResult && (
               <p className="text-xs text-gray-400 mt-1">
-                "Subir a FB" inyecta las fotos al formulario · "Descargar" las guarda en tu carpeta
+                Haz clic en <strong>"Subir a FB"</strong> <em>antes</em> de tocar el área de fotos en Facebook
               </p>
             )}
           </div>
