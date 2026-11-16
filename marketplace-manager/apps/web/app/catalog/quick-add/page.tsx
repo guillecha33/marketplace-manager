@@ -453,11 +453,15 @@ export default function QuickAddPage() {
 
       const product = await res.json();
 
-      // Subir fotos
-      for (let i = 0; i < photos.length; i++) {
+      // Subir fotos — una sola petición con clave "files" (lo que espera la API)
+      // La portada va primero para que la API la marque como cover automáticamente
+      if (photos.length > 0) {
         const fd = new FormData();
-        fd.append("file", photos[i].file);
-        fd.append("isCover", String(i === coverIndex));
+        const ordered = [
+          photos[coverIndex],
+          ...photos.filter((_, i) => i !== coverIndex),
+        ];
+        ordered.forEach((p) => fd.append("files", p.file));
         await fetch(`/api/products/${product.productId}/images`, {
           method: "POST", body: fd,
         }).catch(() => {});
