@@ -25,7 +25,7 @@ export const quickProductSchema = z.object({
   status: z.enum(["ACTIVE", "DRAFT"]).default("DRAFT"),
 });
 
-export type QuickProductInput = z.infer<typeof quickProductSchema>;
+export type QuickProductInput = z.input<typeof quickProductSchema>;
 
 export interface CreateProductResult {
   productId: string;

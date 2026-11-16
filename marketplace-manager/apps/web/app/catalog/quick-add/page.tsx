@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { buildSkuPreview, generateTags, detectSeason } from "@/lib/tags";
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
@@ -49,26 +50,35 @@ function Stepper({ current }: { current: Step }) {
         <div key={key} className="flex items-center gap-1 flex-shrink-0">
           <div
             className={cls(
-              "w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0",
+              "w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 transition-all",
               i < idx
-                ? "bg-green-500 text-white"
+                ? "bg-dm-gold text-dm-dark"
                 : i === idx
-                ? "bg-blue-500 text-white ring-4 ring-blue-100"
-                : "bg-gray-700 text-gray-400"
+                ? "bg-dm-gold text-dm-dark ring-4 ring-dm-gold/25"
+                : "bg-dm-dark-2 text-dm-gold/40 border border-dm-gold/20"
             )}
           >
             {i < idx ? "✓" : i + 1}
           </div>
           <span
             className={cls(
-              "text-xs whitespace-nowrap",
-              i === idx ? "font-semibold text-blue-300" : i < idx ? "text-green-400" : "text-gray-500"
+              "text-xs whitespace-nowrap font-medium",
+              i === idx
+                ? "text-dm-gold"
+                : i < idx
+                ? "text-dm-gold/70"
+                : "text-dm-gold/30"
             )}
           >
             {STEP_LABELS[i]}
           </span>
           {i < STEP_KEYS.length - 1 && (
-            <div className={cls("h-px flex-1 min-w-[8px] mx-1", i < idx ? "bg-green-400" : "bg-gray-600")} />
+            <div
+              className={cls(
+                "h-px flex-1 min-w-[8px] mx-1",
+                i < idx ? "bg-dm-gold/50" : "bg-dm-gold/15"
+              )}
+            />
           )}
         </div>
       ))}
@@ -76,28 +86,58 @@ function Stepper({ current }: { current: Step }) {
   );
 }
 
-// ─── Header ───────────────────────────────────────────────────────────────────
+// ─── Header de marca ──────────────────────────────────────────────────────────
 
 function Header({ current }: { current: Step }) {
   return (
-    <div className="bg-gray-900 text-white sticky top-0 z-20">
+    <div className="bg-dm-dark text-white sticky top-0 z-20 shadow-lg shadow-dm-dark/50">
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
-        <div className="flex items-center gap-2">
-          <span className="text-lg">🛍️</span>
+        <div className="flex items-center gap-3">
+          {/* Monograma DM */}
+          <div className="relative w-10 h-10 flex-shrink-0">
+            <Image
+              src="/logo-dm.png"
+              alt="Disfraces Mary"
+              fill
+              className="object-contain"
+              onError={() => {}}
+            />
+          </div>
           <div>
-            <p className="font-bold text-sm leading-tight">Disfraces Mary</p>
-            <p className="text-xs text-gray-400">Marketplace Manager</p>
+            <p
+              className="font-bold text-sm leading-tight text-dm-gold"
+              style={{ fontFamily: "Georgia, serif", letterSpacing: "0.02em" }}
+            >
+              Disfraces Mary
+            </p>
+            <p className="text-[10px] text-dm-gold/50 tracking-widest uppercase">
+              Marketplace Manager
+            </p>
           </div>
         </div>
-        <Link href="/catalog" className="text-xs bg-gray-700 px-3 py-1.5 rounded-lg text-gray-200">
+        <Link
+          href="/catalog"
+          className="text-xs bg-dm-gold/15 border border-dm-gold/30 text-dm-gold px-3 py-1.5 rounded-lg hover:bg-dm-gold/25 transition-colors"
+        >
           Alta rápida
         </Link>
       </div>
-      <div className="px-4 pb-1">
-        <p className="text-xs text-gray-400">REGISTRAR PRODUCTO</p>
-        <p className="text-xl font-bold">Nuevo disfraz</p>
+      {/* Línea decorativa dorada */}
+      <div className="mx-4 h-px bg-gradient-to-r from-transparent via-dm-gold/40 to-transparent" />
+      <div className="px-4 pt-2 pb-1">
+        <p className="text-[10px] text-dm-gold/40 tracking-widest uppercase">
+          Registrar producto
+        </p>
+        <p
+          className="text-xl font-bold text-white"
+          style={{ fontFamily: "Georgia, serif" }}
+        >
+          Nuevo disfraz
+        </p>
       </div>
       <Stepper current={current} />
+      {/* Línea inferior decorativa */}
+      <div className="h-px bg-gradient-to-r from-transparent via-dm-gold/30 to-transparent" />
     </div>
   );
 }
@@ -105,10 +145,114 @@ function Header({ current }: { current: Step }) {
 // ─── Indicador de estado de generación ────────────────────────────────────────
 
 function StateIcon({ state }: { state: GenState }) {
-  if (state === "loading") return <span className="inline-block w-4 h-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />;
-  if (state === "done") return <span className="text-green-500 text-sm">✅</span>;
-  if (state === "error") return <span className="text-red-500 text-sm">❌</span>;
+  if (state === "loading")
+    return (
+      <span className="inline-block w-4 h-4 border-2 border-dm-gold/60 border-t-dm-gold rounded-full animate-spin flex-shrink-0" />
+    );
+  if (state === "done")
+    return <span className="text-green-500 text-sm flex-shrink-0">✅</span>;
+  if (state === "error")
+    return <span className="text-red-500 text-sm flex-shrink-0">❌</span>;
   return null;
+}
+
+// ─── Botón primario dorado ─────────────────────────────────────────────────────
+
+function GoldButton({
+  onClick,
+  disabled,
+  children,
+  className,
+}: {
+  onClick?: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cls(
+        "w-full py-5 rounded-2xl text-lg font-bold transition-all",
+        "bg-gradient-to-r from-dm-gold to-dm-gold-light text-dm-dark",
+        "shadow-md shadow-dm-gold/20",
+        "disabled:opacity-50 disabled:cursor-not-allowed",
+        "active:scale-[0.98]",
+        className
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+// ─── Botón secundario ─────────────────────────────────────────────────────────
+
+function BackButton({ onClick, label = "← Volver" }: { onClick: () => void; label?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full text-dm-gold/60 py-2 text-sm hover:text-dm-gold transition-colors"
+    >
+      {label}
+    </button>
+  );
+}
+
+// ─── Card con borde dorado ────────────────────────────────────────────────────
+
+function GoldCard({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cls(
+        "bg-white rounded-2xl border border-dm-gold/20 shadow-sm",
+        className
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+// ─── Input con foco dorado ─────────────────────────────────────────────────────
+
+const inputCls =
+  "w-full border border-dm-gold/25 rounded-2xl px-4 py-4 text-base bg-white text-dm-dark focus:outline-none focus:ring-2 focus:ring-dm-gold/50 placeholder:text-gray-300";
+
+const textareaCls =
+  "w-full border border-dm-gold/25 rounded-2xl px-4 py-3 text-sm bg-white text-dm-dark focus:outline-none focus:ring-2 focus:ring-dm-gold/50 resize-none placeholder:text-gray-300";
+
+// ─── Título de sección ────────────────────────────────────────────────────────
+
+function SectionTitle({
+  title,
+  subtitle,
+}: {
+  title: string;
+  subtitle?: string;
+}) {
+  return (
+    <div className="mb-1">
+      <h2
+        className="text-xl font-bold text-dm-dark"
+        style={{ fontFamily: "Georgia, serif" }}
+      >
+        {title}
+      </h2>
+      {subtitle && (
+        <p className="text-sm text-dm-gold mt-0.5">{subtitle}</p>
+      )}
+    </div>
+  );
 }
 
 // ─── Componente principal ─────────────────────────────────────────────────────
@@ -119,6 +263,8 @@ export default function QuickAddPage() {
   const [offerSave, setOfferSave] = useState(true);
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
+  // Rastrea todas las URLs creadas para limpiarlas al desmontar (pr-lessons: cleanup listeners)
+  const createdUrlsRef = useRef<string[]>([]);
 
   // ── Datos ──
   const [title, setTitle] = useState("");
@@ -130,7 +276,7 @@ export default function QuickAddPage() {
   const [season, setSeason] = useState("General");
   const [seasonManual, setSeasonManual] = useState(false);
 
-  // ── Opciones de generación (checkboxes) ──
+  // ── Opciones de generación ──
   const [genDesc, setGenDesc] = useState(true);
   const [genTags, setGenTags] = useState(true);
   const [genSku, setGenSku] = useState(true);
@@ -140,13 +286,13 @@ export default function QuickAddPage() {
   const [tagsState, setTagsState] = useState<GenState>("idle");
   const [skuState, setSkuState] = useState<GenState>("idle");
 
-  // ── Resultados (editables) ──
+  // ── Resultados editables ──
   const [aiTitle, setAiTitle] = useState("");
   const [aiDesc, setAiDesc] = useState("");
   const [aiTags, setAiTags] = useState("");
   const [aiSku, setAiSku] = useState("");
 
-  // ── Rastrea si el usuario editó un campo generado ──
+  // ── Rastrea ediciones manuales (para confirmar antes de regenerar) ──
   const [aiTitleEdited, setAiTitleEdited] = useState(false);
   const [aiDescEdited, setAiDescEdited] = useState(false);
   const [aiTagsEdited, setAiTagsEdited] = useState(false);
@@ -161,7 +307,14 @@ export default function QuickAddPage() {
   const [savedProductId, setSavedProductId] = useState<string | null>(null);
   const [savedSku, setSavedSku] = useState<string | null>(null);
 
-  // Auto-detectar temporada desde el título (solo si no fue cambiada manualmente)
+  // Limpieza de Object URLs al desmontar (pr-lessons: cleanup object URLs)
+  useEffect(() => {
+    return () => {
+      createdUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, []);
+
+  // Auto-detectar temporada desde el título
   useEffect(() => {
     if (!seasonManual && title.trim()) {
       setSeason(detectSeason(title));
@@ -172,11 +325,11 @@ export default function QuickAddPage() {
 
   const addFiles = useCallback((files: FileList | null) => {
     if (!files) return;
-    const newPhotos: PhotoItem[] = Array.from(files).map((f) => ({
-      id: `${Date.now()}-${Math.random()}`,
-      file: f,
-      previewUrl: URL.createObjectURL(f),
-    }));
+    const newPhotos: PhotoItem[] = Array.from(files).map((f) => {
+      const url = URL.createObjectURL(f);
+      createdUrlsRef.current.push(url);
+      return { id: `${Date.now()}-${Math.random()}`, file: f, previewUrl: url };
+    });
     setPhotos((prev) => [...prev, ...newPhotos].slice(0, 10));
   }, []);
 
@@ -218,12 +371,17 @@ export default function QuickAddPage() {
 
   async function handleGenerate() {
     const anyEdited =
-      (aiTitleEdited || aiDescEdited) && genDesc ||
-      aiTagsEdited && genTags ||
-      aiSkuEdited && genSku;
+      ((aiTitleEdited || aiDescEdited) && genDesc) ||
+      (aiTagsEdited && genTags) ||
+      (aiSkuEdited && genSku);
 
     if (anyEdited && generated) {
-      if (!window.confirm("¿Regenerar? Los cambios manuales en los campos marcados se perderán.")) return;
+      if (
+        !window.confirm(
+          "¿Regenerar? Los cambios manuales en los campos marcados se perderán."
+        )
+      )
+        return;
     }
 
     setGenerating(true);
@@ -277,7 +435,12 @@ export default function QuickAddPage() {
 
     if (genSku) {
       setSkuState("loading");
-      const skuBase = buildSkuPreview(title, "", "Disfraces", season).toUpperCase();
+      const skuBase = buildSkuPreview(
+        title,
+        "",
+        "Disfraces",
+        season
+      ).toUpperCase();
       tasks.push(
         fetch(`/api/quick-add?sku=${encodeURIComponent(skuBase)}`)
           .then(async (res) => {
@@ -330,7 +493,11 @@ export default function QuickAddPage() {
         throw new Error(err.error ?? "Error al crear producto");
       }
 
-      const created = await res.json() as { productId: string; sku: string; title: string };
+      const created = (await res.json()) as {
+        productId: string;
+        sku: string;
+        title: string;
+      };
       setSavedProductId(created.productId);
       setSavedSku(created.sku);
 
@@ -384,7 +551,7 @@ export default function QuickAddPage() {
     setSavedSku(null);
   }
 
-  // ─── Validación para paso de revisión ─────────────────────────────────────
+  // ─── Validación para revisión ──────────────────────────────────────────────
 
   const priceNum = parseFloat(price) || 0;
   const validations = [
@@ -393,7 +560,11 @@ export default function QuickAddPage() {
     { label: "Precio válido", ok: priceNum > 0, required: false },
     { label: "Al menos una fotografía", ok: photos.length > 0, required: false },
     { label: "Existencias disponibles", ok: parseInt(stock) > 0, required: false },
-    { label: "SKU informado (unicidad pendiente)", ok: Boolean(aiSku), required: false },
+    {
+      label: "SKU informado (unicidad pendiente)",
+      ok: Boolean(aiSku),
+      required: false,
+    },
   ];
   const canSave = validations.filter((v) => v.required).every((v) => v.ok);
 
@@ -401,32 +572,53 @@ export default function QuickAddPage() {
 
   if (step === "done" && savedProductId) {
     return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 gap-5 text-center">
-        <div className="text-6xl">✅</div>
+      <div className="min-h-screen bg-dm-cream flex flex-col items-center justify-center p-6 gap-6 text-center">
+        {/* Decoración superior */}
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-20 h-20 rounded-full bg-dm-gold/10 border-2 border-dm-gold/30 flex items-center justify-center">
+            <span className="text-4xl">✅</span>
+          </div>
+          <div className="h-px w-32 bg-gradient-to-r from-transparent via-dm-gold/40 to-transparent" />
+        </div>
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">¡Producto guardado!</h1>
-          <p className="text-sm text-gray-500 mt-1 font-mono">{savedSku}</p>
-          <p className="text-sm text-yellow-700 bg-yellow-50 rounded-xl p-3 mt-3">
-            Guardado como <strong>borrador</strong>. Ábrelo en el catálogo para publicar.
+          <h1
+            className="text-2xl font-bold text-dm-dark"
+            style={{ fontFamily: "Georgia, serif" }}
+          >
+            ¡Producto guardado!
+          </h1>
+          <p className="text-sm text-dm-gold/80 mt-1 font-mono tracking-wider">
+            {savedSku}
           </p>
+          <div className="mt-3 bg-dm-gold/10 border border-dm-gold/25 rounded-xl p-3">
+            <p className="text-sm text-dm-dark/70">
+              Guardado como{" "}
+              <strong className="text-dm-gold">borrador</strong>. Ábrelo en el
+              catálogo para publicar.
+            </p>
+          </div>
           {offerSave && photos.length > 0 && (
-            <p className="text-xs text-gray-400 mt-2">
-              Las fotos se descargaron. Si no aparecen en Galería, búscalas en Descargas.
+            <p className="text-xs text-dm-dark/40 mt-2">
+              Las fotos se descargaron. Si no aparecen en Galería, búscalas en
+              Descargas.
             </p>
           )}
         </div>
         <div className="flex flex-col gap-3 w-full max-w-xs">
           <a
             href={`/catalog/${savedProductId}`}
-            className="block bg-blue-600 text-white text-center py-4 rounded-2xl text-lg font-semibold"
+            className="block bg-gradient-to-r from-dm-gold to-dm-gold-light text-dm-dark text-center py-4 rounded-2xl text-lg font-bold shadow-md shadow-dm-gold/20"
           >
             Ver producto
           </a>
           <button
-            onClick={() => { resetAll(); setStep("photos"); }}
-            className="bg-gray-100 text-gray-700 py-4 rounded-2xl text-lg font-semibold"
+            onClick={() => {
+              resetAll();
+              setStep("photos");
+            }}
+            className="bg-dm-dark text-dm-gold py-4 rounded-2xl text-lg font-semibold border border-dm-gold/20"
           >
-            Agregar otro
+            ✦ Agregar otro disfraz
           </button>
         </div>
       </div>
@@ -435,9 +627,15 @@ export default function QuickAddPage() {
 
   if (step === "saving") {
     return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-4">
-        <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
-        <p className="text-gray-600">Guardando producto...</p>
+      <div className="min-h-screen bg-dm-cream flex flex-col items-center justify-center gap-5">
+        <div className="w-16 h-16 rounded-full border-4 border-dm-gold/20 border-t-dm-gold animate-spin" />
+        <p
+          className="text-dm-dark/60 font-medium"
+          style={{ fontFamily: "Georgia, serif" }}
+        >
+          Guardando producto...
+        </p>
+        <div className="h-px w-24 bg-gradient-to-r from-transparent via-dm-gold/30 to-transparent" />
       </div>
     );
   }
@@ -446,53 +644,90 @@ export default function QuickAddPage() {
 
   if (step === "photos") {
     return (
-      <div className="min-h-screen bg-gray-50 pb-10">
+      <div className="min-h-screen bg-dm-cream pb-10">
         <Header current="photos" />
-        <div className="p-4 space-y-4">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">Fotografías del producto</h2>
-            <p className="text-sm text-blue-600 mt-1">
-              Toma fotografías con tu celular o selecciona las que ya tengas guardadas.
-            </p>
-          </div>
 
-          <input ref={cameraRef} type="file" accept="image/*" capture="environment" multiple className="hidden"
-            onChange={(e) => addFiles(e.target.files)} />
-          <input ref={galleryRef} type="file" accept="image/*" multiple className="hidden"
-            onChange={(e) => addFiles(e.target.files)} />
+        <div className="p-4 space-y-4">
+          <SectionTitle
+            title="Fotografías del producto"
+            subtitle="Toma fotografías con tu celular o selecciona las que ya tengas guardadas."
+          />
+
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            multiple
+            className="hidden"
+            onChange={(e) => addFiles(e.target.files)}
+          />
+          <input
+            ref={galleryRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            onChange={(e) => addFiles(e.target.files)}
+          />
 
           {photos.length === 0 ? (
-            <div className="bg-white rounded-2xl border-2 border-dashed border-gray-200 py-16 flex flex-col items-center gap-3">
-              <div className="text-5xl text-gray-300">📷</div>
-              <p className="font-semibold text-gray-700">Sin fotografías</p>
-              <p className="text-sm text-gray-400 text-center">
+            <GoldCard className="py-14 flex flex-col items-center gap-3">
+              <div className="w-16 h-16 rounded-full bg-dm-gold/10 flex items-center justify-center border border-dm-gold/20">
+                <span className="text-3xl text-dm-gold/50">📷</span>
+              </div>
+              <p className="font-semibold text-dm-dark">Sin fotografías</p>
+              <p className="text-sm text-dm-dark/40 text-center px-6">
                 Agrega una vista de frente, espalda y detalles del disfraz.
               </p>
-            </div>
+            </GoldCard>
           ) : (
             <div className="flex gap-2 overflow-x-auto pb-1">
               {photos.map((p, idx) => (
                 <div key={p.id} className="relative flex-shrink-0">
-                  <img src={p.previewUrl} alt=""
-                    className={cls("w-24 h-24 object-cover rounded-xl",
-                      idx === 0 ? "ring-2 ring-blue-500" : "ring-1 ring-gray-200")} />
+                  <img
+                    src={p.previewUrl}
+                    alt=""
+                    className={cls(
+                      "w-24 h-24 object-cover rounded-xl",
+                      idx === 0
+                        ? "ring-2 ring-dm-gold"
+                        : "ring-1 ring-dm-gold/20"
+                    )}
+                  />
                   {idx === 0 && (
-                    <span className="absolute top-1 left-1 bg-blue-500 text-white text-[9px] px-1 rounded">Portada</span>
+                    <span className="absolute top-1 left-1 bg-dm-gold text-dm-dark text-[9px] px-1.5 rounded font-bold">
+                      Portada
+                    </span>
                   )}
-                  <button onClick={() => removePhoto(p.id)}
-                    className="absolute -top-1 -right-1 bg-red-500 text-white w-5 h-5 rounded-full text-xs flex items-center justify-center">
+                  <button
+                    onClick={() => removePhoto(p.id)}
+                    className="absolute -top-1 -right-1 bg-red-500 text-white w-5 h-5 rounded-full text-xs flex items-center justify-center"
+                  >
                     ✕
                   </button>
                   <div className="flex gap-1 mt-1">
-                    <button onClick={() => movePhoto(p.id, -1)} disabled={idx === 0}
-                      className="flex-1 bg-gray-100 rounded text-xs py-0.5 disabled:opacity-30">←</button>
-                    <button onClick={() => movePhoto(p.id, 1)} disabled={idx === photos.length - 1}
-                      className="flex-1 bg-gray-100 rounded text-xs py-0.5 disabled:opacity-30">→</button>
+                    <button
+                      onClick={() => movePhoto(p.id, -1)}
+                      disabled={idx === 0}
+                      className="flex-1 bg-dm-gold/10 rounded text-xs py-0.5 text-dm-dark disabled:opacity-30"
+                    >
+                      ←
+                    </button>
+                    <button
+                      onClick={() => movePhoto(p.id, 1)}
+                      disabled={idx === photos.length - 1}
+                      className="flex-1 bg-dm-gold/10 rounded text-xs py-0.5 text-dm-dark disabled:opacity-30"
+                    >
+                      →
+                    </button>
                   </div>
                 </div>
               ))}
-              <button onClick={() => galleryRef.current?.click()}
-                className="w-24 h-24 bg-gray-100 rounded-xl flex flex-col items-center justify-center text-gray-400 flex-shrink-0">
+              <button
+                onClick={() => galleryRef.current?.click()}
+                className="w-24 h-24 bg-dm-gold/5 border border-dashed border-dm-gold/30 rounded-xl flex flex-col items-center justify-center text-dm-gold/50 flex-shrink-0"
+              >
                 <span className="text-2xl">+</span>
                 <span className="text-xs">Agregar</span>
               </button>
@@ -500,37 +735,60 @@ export default function QuickAddPage() {
           )}
 
           <div className="flex gap-3">
-            <button onClick={() => cameraRef.current?.click()}
-              className="flex-1 bg-white border border-gray-200 py-4 rounded-2xl flex flex-col items-center gap-1">
-              <span className="text-xl">📷</span>
-              <span className="text-sm font-semibold text-gray-800">Tomar foto</span>
-              <span className="text-xs text-gray-400">Cámara del celular</span>
+            <button
+              onClick={() => cameraRef.current?.click()}
+              className="flex-1 bg-white border border-dm-gold/25 py-4 rounded-2xl flex flex-col items-center gap-1 shadow-sm"
+            >
+              <span className="text-2xl">📷</span>
+              <span className="text-sm font-semibold text-dm-dark">
+                Tomar foto
+              </span>
+              <span className="text-xs text-dm-dark/40">Cámara del celular</span>
             </button>
-            <button onClick={() => galleryRef.current?.click()}
-              className="flex-1 bg-white border border-gray-200 py-4 rounded-2xl flex flex-col items-center gap-1">
-              <span className="text-xl">🖼️</span>
-              <span className="text-sm font-semibold text-gray-800">Galería</span>
-              <span className="text-xs text-gray-400">Elegir archivos</span>
+            <button
+              onClick={() => galleryRef.current?.click()}
+              className="flex-1 bg-white border border-dm-gold/25 py-4 rounded-2xl flex flex-col items-center gap-1 shadow-sm"
+            >
+              <span className="text-2xl">🖼️</span>
+              <span className="text-sm font-semibold text-dm-dark">Galería</span>
+              <span className="text-xs text-dm-dark/40">Elegir archivos</span>
             </button>
           </div>
 
-          <label className="flex items-start gap-3 bg-white rounded-2xl p-4 border border-gray-100 cursor-pointer">
-            <input type="checkbox" checked={offerSave} onChange={(e) => setOfferSave(e.target.checked)}
-              className="mt-0.5 w-5 h-5 accent-gray-900 flex-shrink-0" />
+          <label className="flex items-start gap-3 bg-white rounded-2xl p-4 border border-dm-gold/20 shadow-sm cursor-pointer">
+            <div
+              className={cls(
+                "mt-0.5 w-6 h-6 rounded-lg flex-shrink-0 flex items-center justify-center border-2 transition-all",
+                offerSave
+                  ? "bg-dm-gold border-dm-gold"
+                  : "border-dm-gold/30 bg-white"
+              )}
+              onClick={() => setOfferSave((v) => !v)}
+            >
+              {offerSave && (
+                <span className="text-dm-dark text-xs font-bold">✓</span>
+              )}
+            </div>
+            <input
+              type="checkbox"
+              checked={offerSave}
+              onChange={(e) => setOfferSave(e.target.checked)}
+              className="sr-only"
+            />
             <div>
-              <p className="font-semibold text-sm text-gray-900">
+              <p className="font-semibold text-sm text-dm-dark">
                 Guardar también las fotos en mi dispositivo
               </p>
-              <p className="text-xs text-gray-400 mt-0.5">
-                Solicitar guardar una copia local sin tomar nuevamente la fotografía.
+              <p className="text-xs text-dm-dark/40 mt-0.5">
+                Solicitar guardar una copia local sin tomar nuevamente la
+                fotografía.
               </p>
             </div>
           </label>
 
-          <button onClick={() => setStep("data")}
-            className="w-full bg-gray-900 text-white py-5 rounded-2xl text-lg font-bold">
+          <GoldButton onClick={() => setStep("data")}>
             Continuar →
-          </button>
+          </GoldButton>
         </div>
       </div>
     );
@@ -540,41 +798,57 @@ export default function QuickAddPage() {
 
   if (step === "data") {
     return (
-      <div className="min-h-screen bg-gray-50 pb-10">
+      <div className="min-h-screen bg-dm-cream pb-10">
         <Header current="data" />
         <div className="p-4 space-y-5">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">Datos del disfraz</h2>
-            <p className="text-sm text-blue-600 mt-1">
-              Completa la información básica. El precio puede quedar pendiente si guardas un borrador.
-            </p>
-          </div>
+          <SectionTitle
+            title="Datos del disfraz"
+            subtitle="Completa la información básica. El precio puede quedar pendiente si guardas un borrador."
+          />
 
           {/* Nombre */}
           <div>
-            <label className="text-sm font-semibold text-gray-700 block mb-2">Nombre del producto *</label>
+            <label className="text-sm font-semibold text-dm-dark block mb-2">
+              Nombre del producto{" "}
+              <span className="text-dm-gold">*</span>
+            </label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Disfraz de Catrina"
-              className="w-full border border-gray-200 rounded-2xl px-4 py-4 text-base bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className={inputCls}
               autoComplete="off"
             />
           </div>
 
           {/* Público */}
           <div>
-            <p className="text-sm font-semibold text-gray-700 mb-2">¿Para quién es?</p>
+            <p className="text-sm font-semibold text-dm-dark mb-2">
+              ¿Para quién es?
+            </p>
             <div className="flex gap-2">
               {(["baby", "child", "adult"] as Audience[]).map((a) => (
                 <label key={a} className="flex-1 cursor-pointer">
-                  <input type="radio" name="audience" value={a} checked={audience === a}
-                    onChange={() => { setAudience(a); setSelectedSizes([]); }} className="sr-only" />
-                  <div className={cls(
-                    "py-3 rounded-2xl text-sm font-semibold text-center transition-colors",
-                    audience === a ? "bg-gray-900 text-white" : "bg-white border border-gray-200 text-gray-700"
-                  )}>
+                  <input
+                    type="radio"
+                    name="audience"
+                    value={a}
+                    checked={audience === a}
+                    onChange={() => {
+                      setAudience(a);
+                      setSelectedSizes([]);
+                    }}
+                    className="sr-only"
+                  />
+                  <div
+                    className={cls(
+                      "py-3 rounded-2xl text-sm font-semibold text-center transition-all",
+                      audience === a
+                        ? "bg-dm-dark text-dm-gold border border-dm-gold/30"
+                        : "bg-white border border-dm-gold/20 text-dm-dark"
+                    )}
+                  >
                     {AUDIENCE_LABELS[a]}
                   </div>
                 </label>
@@ -584,29 +858,37 @@ export default function QuickAddPage() {
 
           {/* Tallas */}
           <div>
-            <p className="text-sm font-semibold text-gray-700 mb-2">Tallas disponibles *</p>
+            <p className="text-sm font-semibold text-dm-dark mb-2">
+              Tallas disponibles <span className="text-dm-gold">*</span>
+            </p>
             <div className="flex flex-wrap gap-2">
               {AUDIENCE_SIZES[audience].map((size) => (
-                <button key={size} type="button" onClick={() => toggleSize(size)}
+                <button
+                  key={size}
+                  type="button"
+                  onClick={() => toggleSize(size)}
                   className={cls(
-                    "px-4 py-2.5 rounded-2xl text-sm font-semibold transition-colors min-w-[52px]",
+                    "px-4 py-2.5 rounded-2xl text-sm font-semibold transition-all min-w-[52px]",
                     selectedSizes.includes(size)
-                      ? "bg-gray-900 text-white"
-                      : "bg-white border border-gray-200 text-gray-700"
-                  )}>
+                      ? "bg-dm-dark text-dm-gold border border-dm-gold/30"
+                      : "bg-white border border-dm-gold/20 text-dm-dark"
+                  )}
+                >
                   {size}
                 </button>
               ))}
             </div>
-            <p className="text-xs text-gray-400 mt-2">
-              Selecciona una o varias tallas. En la versión real podrán tener precio y existencias independientes.
+            <p className="text-xs text-dm-dark/40 mt-2">
+              Selecciona una o varias tallas.
             </p>
           </div>
 
           {/* Precio + Existencias */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-sm font-semibold text-gray-700 block mb-2">Precio (MXN)</label>
+              <label className="text-sm font-semibold text-dm-dark block mb-2">
+                Precio (MXN)
+              </label>
               <input
                 type="number"
                 inputMode="decimal"
@@ -614,58 +896,84 @@ export default function QuickAddPage() {
                 onChange={(e) => setPrice(e.target.value)}
                 placeholder="Pendiente"
                 min="0"
-                className="w-full border border-gray-200 rounded-2xl px-4 py-4 text-base bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className={inputCls}
               />
             </div>
             <div>
-              <label className="text-sm font-semibold text-gray-700 block mb-2">Existencias *</label>
+              <label className="text-sm font-semibold text-dm-dark block mb-2">
+                Existencias <span className="text-dm-gold">*</span>
+              </label>
               <input
                 type="number"
                 inputMode="numeric"
                 value={stock}
                 onChange={(e) => setStock(e.target.value)}
                 min="0"
-                className="w-full border border-gray-200 rounded-2xl px-4 py-4 text-base bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className={inputCls}
               />
             </div>
           </div>
 
           {!price && (
-            <div className="bg-blue-50 rounded-xl p-3 -mt-3 flex gap-2">
-              <span className="text-blue-500 flex-shrink-0">ℹ️</span>
-              <p className="text-xs text-blue-700">
-                El precio es obligatorio para publicar, pero puedes registrar el disfraz como borrador.
+            <div className="bg-dm-gold/8 border border-dm-gold/20 rounded-xl p-3 -mt-3 flex gap-2">
+              <span className="text-dm-gold flex-shrink-0">✦</span>
+              <p className="text-xs text-dm-dark/60">
+                El precio es obligatorio para publicar, pero puedes registrar el
+                disfraz como borrador.
               </p>
             </div>
           )}
 
           {/* Temporada */}
           <div>
-            <label className="text-sm font-semibold text-gray-700 block mb-2">Temporada</label>
+            <label className="text-sm font-semibold text-dm-dark block mb-2">
+              Temporada
+            </label>
             <div className="relative">
               <select
                 value={season}
-                onChange={(e) => { setSeason(e.target.value); setSeasonManual(true); }}
-                className="w-full border border-gray-200 rounded-2xl px-4 py-4 text-base bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none pr-10"
+                onChange={(e) => {
+                  setSeason(e.target.value);
+                  setSeasonManual(true);
+                }}
+                className={cls(inputCls, "appearance-none pr-10 cursor-pointer")}
               >
-                {SEASONS.map((s) => <option key={s} value={s}>{s}</option>)}
+                {SEASONS.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
               </select>
-              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">▾</span>
+              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-dm-gold/60 pointer-events-none">
+                ▾
+              </span>
             </div>
           </div>
 
           {/* Condición */}
           <div>
-            <p className="text-sm font-semibold text-gray-700 mb-2">Condición</p>
+            <p className="text-sm font-semibold text-dm-dark mb-2">
+              Condición
+            </p>
             <div className="flex gap-2">
               {(["new", "used"] as const).map((c) => (
                 <label key={c} className="flex-1 cursor-pointer">
-                  <input type="radio" name="condition" value={c} checked={condition === c}
-                    onChange={() => setCondition(c)} className="sr-only" />
-                  <div className={cls(
-                    "py-3 rounded-2xl text-sm font-semibold text-center",
-                    condition === c ? "bg-gray-900 text-white" : "bg-white border border-gray-200 text-gray-700"
-                  )}>
+                  <input
+                    type="radio"
+                    name="condition"
+                    value={c}
+                    checked={condition === c}
+                    onChange={() => setCondition(c)}
+                    className="sr-only"
+                  />
+                  <div
+                    className={cls(
+                      "py-3 rounded-2xl text-sm font-semibold text-center transition-all",
+                      condition === c
+                        ? "bg-dm-dark text-dm-gold border border-dm-gold/30"
+                        : "bg-white border border-dm-gold/20 text-dm-dark"
+                    )}
+                  >
                     {c === "new" ? "Nuevo" : "Usado"}
                   </div>
                 </label>
@@ -674,23 +982,25 @@ export default function QuickAddPage() {
           </div>
 
           {error && (
-            <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-red-700 text-sm">{error}</div>
+            <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-red-700 text-sm">
+              {error}
+            </div>
           )}
 
-          <button
+          <GoldButton
             onClick={() => {
               const err = validateData();
-              if (err) { setError(err); return; }
+              if (err) {
+                setError(err);
+                return;
+              }
               setError(null);
               setStep("content");
             }}
-            className="w-full bg-gray-900 text-white py-5 rounded-2xl text-lg font-bold"
           >
             Continuar →
-          </button>
-          <button onClick={() => setStep("photos")} className="w-full text-gray-500 py-2 text-sm">
-            ← Volver a Fotos
-          </button>
+          </GoldButton>
+          <BackButton onClick={() => setStep("photos")} label="← Volver a Fotos" />
         </div>
       </div>
     );
@@ -700,33 +1010,33 @@ export default function QuickAddPage() {
 
   if (step === "content") {
     const noneChecked = !genDesc && !genTags && !genSku;
-
-    // Muestra sección si: checkbox desmarcado (manual) O ya se inició generación
     const showDesc = !genDesc || descState !== "idle";
     const showTags = !genTags || tagsState !== "idle";
     const showSku = !genSku || skuState !== "idle";
 
     return (
-      <div className="min-h-screen bg-gray-50 pb-10">
+      <div className="min-h-screen bg-dm-cream pb-10">
         <Header current="content" />
         <div className="p-4 space-y-4">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">Generación de contenido</h2>
-            <p className="text-sm text-blue-600 mt-1">
-              Decide qué campos quieres que se generen automáticamente. Puedes editar todos los resultados.
-            </p>
-          </div>
+          <SectionTitle
+            title="Generación de contenido"
+            subtitle="Decide qué campos quieres que se generen automáticamente. Puedes editar todos los resultados."
+          />
 
           {/* Resumen del producto */}
-          <div className="bg-white rounded-2xl p-4 border border-gray-100">
-            <p className="font-semibold text-gray-900">{title || "Sin nombre"}</p>
-            <p className="text-sm text-blue-500 mt-1">
-              {AUDIENCE_LABELS[audience]} · {selectedSizes.join(", ") || "—"} · {price ? `$${price} MXN` : "Precio pendiente"}
+          <GoldCard className="p-4">
+            <p className="font-bold text-dm-dark" style={{ fontFamily: "Georgia, serif" }}>
+              {title || "Sin nombre"}
             </p>
-          </div>
+            <p className="text-sm text-dm-gold mt-1">
+              {AUDIENCE_LABELS[audience]} ·{" "}
+              {selectedSizes.join(", ") || "—"} ·{" "}
+              {price ? `$${price} MXN` : "Precio pendiente"}
+            </p>
+          </GoldCard>
 
-          {/* Checkboxes */}
-          <div className="bg-white rounded-2xl divide-y divide-gray-100 border border-gray-100">
+          {/* Checkboxes de opciones */}
+          <GoldCard className="divide-y divide-dm-gold/10">
             {[
               {
                 key: "desc" as const,
@@ -753,32 +1063,53 @@ export default function QuickAddPage() {
                 state: skuState,
               },
             ].map(({ key, checked, setChecked, label, sub, state }) => (
-              <label key={key} className="flex items-start gap-3 p-4 cursor-pointer select-none">
-                <div className={cls(
-                  "w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center mt-0.5",
-                  checked ? "bg-gray-900" : "border-2 border-gray-300"
-                )}>
-                  {checked && <span className="text-white text-xs font-bold">✓</span>}
+              <label
+                key={key}
+                className="flex items-start gap-3 p-4 cursor-pointer select-none"
+              >
+                <div
+                  className={cls(
+                    "w-6 h-6 rounded-full flex-shrink-0 flex items-center justify-center mt-0.5 transition-all border-2",
+                    checked
+                      ? "bg-dm-gold border-dm-gold"
+                      : "border-dm-gold/30 bg-white"
+                  )}
+                >
+                  {checked && (
+                    <span className="text-dm-dark text-xs font-bold">✓</span>
+                  )}
                 </div>
-                <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="sr-only" />
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={(e) => setChecked(e.target.checked)}
+                  className="sr-only"
+                />
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-sm text-gray-900">{label}</p>
-                  <p className="text-xs text-gray-400 mt-0.5">{sub}</p>
+                  <p className="font-semibold text-sm text-dm-dark">{label}</p>
+                  <p className="text-xs text-dm-dark/40 mt-0.5">{sub}</p>
                 </div>
                 <StateIcon state={state} />
               </label>
             ))}
-          </div>
+          </GoldCard>
 
           {/* Botón generar */}
           <button
+            type="button"
             onClick={handleGenerate}
             disabled={generating || noneChecked}
-            className="w-full bg-gray-900 text-white py-4 rounded-2xl text-base font-bold disabled:opacity-50 flex items-center justify-center gap-2"
+            className={cls(
+              "w-full py-4 rounded-2xl text-base font-bold transition-all",
+              "bg-gradient-to-r from-dm-gold to-dm-gold-light text-dm-dark",
+              "shadow-md shadow-dm-gold/20",
+              "disabled:opacity-50 disabled:cursor-not-allowed",
+              "flex items-center justify-center gap-2"
+            )}
           >
             {generating ? (
               <>
-                <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin inline-block" />
+                <span className="w-5 h-5 border-2 border-dm-dark/30 border-t-dm-dark rounded-full animate-spin inline-block" />
                 Generando...
               </>
             ) : (
@@ -787,55 +1118,78 @@ export default function QuickAddPage() {
           </button>
 
           {noneChecked && (
-            <p className="text-xs text-center text-gray-400">
-              Desmarca todas las opciones solo si prefieres rellenar los campos manualmente.
+            <p className="text-xs text-center text-dm-dark/40">
+              Desmarca todas las opciones solo si prefieres rellenar los campos
+              manualmente.
             </p>
           )}
 
           {/* Resultados / campos manuales */}
           {(showDesc || showTags || showSku) && (
             <div className="space-y-4">
-              {/* Título para Marketplace */}
               {showDesc && (
                 <>
                   <div>
-                    <label className="text-sm font-semibold text-gray-700 block mb-2 flex items-center gap-2">
-                      Título para Marketplace
-                      {genDesc && <StateIcon state={descState} />}
-                      {!genDesc && <span className="text-gray-400 font-normal text-xs">(manual)</span>}
+                    <label className="text-sm font-semibold text-dm-dark block mb-2">
+                      <span className="flex items-center gap-2">
+                        Título para Marketplace
+                        {genDesc && <StateIcon state={descState} />}
+                        {!genDesc && (
+                          <span className="text-dm-dark/40 font-normal text-xs">
+                            (manual)
+                          </span>
+                        )}
+                      </span>
                     </label>
                     {descState === "loading" ? (
-                      <div className="h-12 bg-gray-100 rounded-2xl animate-pulse" />
+                      <div className="h-12 bg-dm-gold/10 rounded-2xl animate-pulse" />
                     ) : (
                       <input
                         type="text"
                         value={aiTitle}
-                        onChange={(e) => { setAiTitle(e.target.value); setAiTitleEdited(true); }}
-                        placeholder={genDesc ? "" : "Título del anuncio en Facebook..."}
-                        className="w-full border border-gray-200 rounded-2xl px-4 py-3 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        onChange={(e) => {
+                          setAiTitle(e.target.value);
+                          setAiTitleEdited(true);
+                        }}
+                        placeholder={
+                          genDesc ? "" : "Título del anuncio en Facebook..."
+                        }
+                        className={inputCls}
                       />
                     )}
                   </div>
 
-                  {/* Descripción */}
                   <div>
-                    <label className="text-sm font-semibold text-gray-700 block mb-2 flex items-center gap-2">
-                      Descripción
-                      {descState === "error" && (
-                        <span className="text-red-500 text-xs">Error — edita manualmente</span>
-                      )}
+                    <label className="text-sm font-semibold text-dm-dark block mb-2">
+                      <span className="flex items-center gap-2">
+                        Descripción
+                        {descState === "error" && (
+                          <span className="text-red-500 text-xs">
+                            Error — edita manualmente
+                          </span>
+                        )}
+                      </span>
                     </label>
                     {descState === "loading" ? (
-                      <div className="h-24 bg-gray-100 rounded-2xl animate-pulse" />
+                      <div className="h-24 bg-dm-gold/10 rounded-2xl animate-pulse" />
                     ) : (
                       <textarea
                         value={aiDesc}
-                        onChange={(e) => { setAiDesc(e.target.value); setAiDescEdited(true); }}
+                        onChange={(e) => {
+                          setAiDesc(e.target.value);
+                          setAiDescEdited(true);
+                        }}
                         rows={4}
-                        placeholder={genDesc ? (descState === "error" ? "Escribe la descripción..." : "") : "Escribe la descripción..."}
+                        placeholder={
+                          genDesc
+                            ? descState === "error"
+                              ? "Escribe la descripción..."
+                              : ""
+                            : "Escribe la descripción..."
+                        }
                         className={cls(
-                          "w-full border rounded-2xl px-4 py-3 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none",
-                          descState === "error" ? "border-red-200" : "border-gray-200"
+                          textareaCls,
+                          descState === "error" && "border-red-200"
                         )}
                       />
                     )}
@@ -843,62 +1197,86 @@ export default function QuickAddPage() {
                 </>
               )}
 
-              {/* Etiquetas */}
               {showTags && (
                 <div>
-                  <label className="text-sm font-semibold text-gray-700 block mb-2 flex items-center gap-2">
-                    Etiquetas del producto
-                    {genTags && <StateIcon state={tagsState} />}
-                    {!genTags && <span className="text-gray-400 font-normal text-xs">(manual)</span>}
+                  <label className="text-sm font-semibold text-dm-dark block mb-2">
+                    <span className="flex items-center gap-2">
+                      Etiquetas del producto
+                      {genTags && <StateIcon state={tagsState} />}
+                      {!genTags && (
+                        <span className="text-dm-dark/40 font-normal text-xs">
+                          (manual)
+                        </span>
+                      )}
+                    </span>
                   </label>
                   {tagsState === "loading" ? (
-                    <div className="h-12 bg-gray-100 rounded-2xl animate-pulse" />
+                    <div className="h-12 bg-dm-gold/10 rounded-2xl animate-pulse" />
                   ) : (
                     <input
                       type="text"
                       value={aiTags}
-                      onChange={(e) => { setAiTags(e.target.value); setAiTagsEdited(true); }}
+                      onChange={(e) => {
+                        setAiTags(e.target.value);
+                        setAiTagsEdited(true);
+                      }}
                       placeholder="disfraz, halloween, adulto..."
-                      className="w-full border border-gray-200 rounded-2xl px-4 py-3 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className={inputCls}
                     />
                   )}
-                  <p className="text-xs text-gray-400 mt-1">
-                    Separa las etiquetas mediante comas. La extensión las adaptará a los campos disponibles.
+                  <p className="text-xs text-dm-dark/40 mt-1">
+                    Separa las etiquetas mediante comas. La extensión las adaptará a
+                    los campos disponibles.
                   </p>
                 </div>
               )}
 
-              {/* SKU */}
               {showSku && (
                 <div>
-                  <label className="text-sm font-semibold text-gray-700 block mb-2 flex items-center gap-2">
-                    SKU propuesto
-                    {genSku && <StateIcon state={skuState} />}
-                    {!genSku && <span className="text-gray-400 font-normal text-xs">(manual)</span>}
+                  <label className="text-sm font-semibold text-dm-dark block mb-2">
+                    <span className="flex items-center gap-2">
+                      SKU propuesto
+                      {genSku && <StateIcon state={skuState} />}
+                      {!genSku && (
+                        <span className="text-dm-dark/40 font-normal text-xs">
+                          (manual)
+                        </span>
+                      )}
+                    </span>
                   </label>
                   {skuState === "loading" ? (
-                    <div className="h-12 bg-gray-100 rounded-2xl animate-pulse" />
+                    <div className="h-12 bg-dm-gold/10 rounded-2xl animate-pulse" />
                   ) : (
                     <div className="flex gap-2">
                       <input
                         type="text"
                         value={aiSku}
-                        onChange={(e) => { setAiSku(e.target.value.toUpperCase()); setAiSkuEdited(true); }}
+                        onChange={(e) => {
+                          setAiSku(e.target.value.toUpperCase());
+                          setAiSkuEdited(true);
+                        }}
                         placeholder="NOMBRE-TEMPORADA-AÑO"
-                        className="flex-1 border border-gray-200 rounded-2xl px-4 py-3 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
+                        className={cls(
+                          inputCls,
+                          "font-mono tracking-wider"
+                        )}
                       />
                       <button
-                        onClick={() => aiSku && navigator.clipboard.writeText(aiSku)}
+                        type="button"
+                        onClick={() =>
+                          aiSku && navigator.clipboard.writeText(aiSku)
+                        }
                         disabled={!aiSku}
-                        className="bg-gray-100 px-3 rounded-2xl text-gray-500 text-sm disabled:opacity-40"
+                        className="bg-dm-gold/10 border border-dm-gold/25 px-3 rounded-2xl text-dm-gold disabled:opacity-40 hover:bg-dm-gold/20 transition-colors"
                         title="Copiar SKU"
                       >
                         📋
                       </button>
                     </div>
                   )}
-                  <p className="text-xs text-gray-400 mt-1">
-                    La aplicación verificará que el SKU sea único antes de guardarlo.
+                  <p className="text-xs text-dm-dark/40 mt-1">
+                    La aplicación verificará que el SKU sea único antes de
+                    guardarlo.
                   </p>
                 </div>
               )}
@@ -906,18 +1284,15 @@ export default function QuickAddPage() {
           )}
 
           {error && (
-            <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-red-700 text-sm">{error}</div>
+            <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-red-700 text-sm">
+              {error}
+            </div>
           )}
 
-          <button
-            onClick={() => setStep("review")}
-            className="w-full bg-gray-900 text-white py-5 rounded-2xl text-lg font-bold"
-          >
+          <GoldButton onClick={() => setStep("review")}>
             Revisar producto →
-          </button>
-          <button onClick={() => setStep("data")} className="w-full text-gray-500 py-2 text-sm">
-            ← Volver a Datos
-          </button>
+          </GoldButton>
+          <BackButton onClick={() => setStep("data")} label="← Volver a Datos" />
         </div>
       </div>
     );
@@ -926,69 +1301,101 @@ export default function QuickAddPage() {
   // ─── PASO 4: Revisar ──────────────────────────────────────────────────────
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-10">
+    <div className="min-h-screen bg-dm-cream pb-10">
       <Header current="review" />
       <div className="p-4 space-y-4">
-        <div>
-          <h2 className="text-xl font-bold text-gray-900">Revisar producto</h2>
-          <p className="text-sm text-blue-600 mt-1">
-            Comprueba todos los datos antes de guardar el borrador en tu catálogo.
-          </p>
-        </div>
+        <SectionTitle
+          title="Revisar producto"
+          subtitle="Comprueba todos los datos antes de guardar el borrador en tu catálogo."
+        />
 
         {/* Tarjeta de producto */}
-        <div className="bg-white rounded-2xl overflow-hidden border border-gray-100">
+        <div className="bg-white rounded-2xl overflow-hidden border border-dm-gold/20 shadow-sm">
           {photos.length > 0 ? (
-            <img src={photos[0].previewUrl} alt="" className="w-full h-48 object-cover" />
+            <img
+              src={photos[0].previewUrl}
+              alt=""
+              className="w-full h-48 object-cover"
+            />
           ) : (
-            <div className="w-full h-32 bg-gray-100 flex flex-col items-center justify-center text-gray-300">
+            <div className="w-full h-32 bg-dm-gold/5 flex flex-col items-center justify-center text-dm-gold/30 border-b border-dm-gold/10">
               <span className="text-4xl">🖼️</span>
-              <span className="text-sm mt-1 text-gray-400">Fotografía pendiente</span>
+              <span className="text-sm mt-1 text-dm-dark/30">
+                Fotografía pendiente
+              </span>
             </div>
           )}
           <div className="p-4">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs bg-yellow-100 text-yellow-700 font-semibold px-2 py-0.5 rounded-full">
+              <span className="text-xs bg-dm-gold/15 text-dm-gold-dark border border-dm-gold/30 font-bold px-2.5 py-0.5 rounded-full">
                 Borrador
               </span>
-              <span className="text-xs text-gray-400">{photos.length} foto{photos.length !== 1 ? "s" : ""}</span>
+              <span className="text-xs text-dm-dark/40">
+                {photos.length} foto{photos.length !== 1 ? "s" : ""}
+              </span>
             </div>
-            <p className="font-bold text-gray-900 text-lg leading-tight">{aiTitle || title}</p>
-            <p className={cls("text-xl font-bold mt-1", price ? "text-blue-600" : "text-gray-400")}>
+            <p
+              className="font-bold text-dm-dark text-lg leading-tight"
+              style={{ fontFamily: "Georgia, serif" }}
+            >
+              {aiTitle || title}
+            </p>
+            <p
+              className={cls(
+                "text-xl font-bold mt-1",
+                price ? "text-dm-gold" : "text-dm-dark/30"
+              )}
+            >
               {price ? `$${price} MXN` : "Precio pendiente"}
             </p>
-            <p className="text-sm text-gray-500 mt-1">
-              {AUDIENCE_LABELS[audience]} · {selectedSizes.join(", ")} · {condition === "new" ? "Nuevo" : "Usado"}
+            <p className="text-sm text-dm-dark/50 mt-1">
+              {AUDIENCE_LABELS[audience]} · {selectedSizes.join(", ")} ·{" "}
+              {condition === "new" ? "Nuevo" : "Usado"}
             </p>
             {aiDesc && (
-              <p className="text-sm text-gray-600 mt-2 line-clamp-3">{aiDesc}</p>
+              <p className="text-sm text-dm-dark/60 mt-2 line-clamp-3">
+                {aiDesc}
+              </p>
             )}
-            <div className="mt-3 pt-3 border-t border-gray-100 space-y-1.5 text-sm">
+            <div className="mt-3 pt-3 border-t border-dm-gold/10 space-y-1.5 text-sm">
               <div className="flex justify-between">
-                <span className="text-gray-400">SKU</span>
-                <span className="font-mono font-semibold text-gray-900">{aiSku || "—"}</span>
+                <span className="text-dm-dark/40">SKU</span>
+                <span className="font-mono font-bold text-dm-dark tracking-wider text-xs">
+                  {aiSku || "—"}
+                </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-400">Existencias</span>
-                <span className="font-semibold text-blue-600">{stock}</span>
+                <span className="text-dm-dark/40">Existencias</span>
+                <span className="font-bold text-dm-gold">{stock}</span>
               </div>
               {aiTags && (
                 <div className="flex justify-between gap-4">
-                  <span className="text-gray-400 flex-shrink-0">Etiquetas</span>
-                  <span className="text-gray-600 text-xs text-right truncate">{aiTags}</span>
+                  <span className="text-dm-dark/40 flex-shrink-0">
+                    Etiquetas
+                  </span>
+                  <span className="text-dm-dark/50 text-xs text-right truncate">
+                    {aiTags}
+                  </span>
                 </div>
               )}
               <div className="flex justify-between">
-                <span className="text-gray-400">Guardar copia de fotos</span>
-                <span className="text-gray-600">{offerSave ? "Solicitado" : "No"}</span>
+                <span className="text-dm-dark/40">Guardar copia de fotos</span>
+                <span className="text-dm-dark/60">
+                  {offerSave ? "Solicitado" : "No"}
+                </span>
               </div>
             </div>
           </div>
         </div>
 
         {/* Checklist de validación */}
-        <div className="bg-white rounded-2xl p-4 border border-gray-100">
-          <p className="font-semibold text-gray-900 mb-3">Validación antes de publicar</p>
+        <GoldCard className="p-4">
+          <p
+            className="font-bold text-dm-dark mb-3"
+            style={{ fontFamily: "Georgia, serif" }}
+          >
+            Validación antes de publicar
+          </p>
           <div className="space-y-2">
             {validations.map(({ label, ok, required }) => {
               const isWarn = !ok && !required;
@@ -998,36 +1405,62 @@ export default function QuickAddPage() {
                   <span className="text-base flex-shrink-0">
                     {ok ? "✅" : isWarn ? "⚠️" : "❌"}
                   </span>
-                  <span className={cls("text-gray-700", isError && "text-red-600 font-semibold")}>
+                  <span
+                    className={cls(
+                      isError
+                        ? "text-red-600 font-semibold"
+                        : isWarn
+                        ? "text-dm-dark/50"
+                        : "text-dm-dark"
+                    )}
+                  >
                     {label}
                   </span>
-                  {isWarn && <span className="text-yellow-500 text-xs">(pendiente)</span>}
+                  {isWarn && (
+                    <span className="text-dm-gold/60 text-xs">(pendiente)</span>
+                  )}
                 </div>
               );
             })}
           </div>
-        </div>
+        </GoldCard>
 
         {error && (
-          <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-red-700 text-sm">{error}</div>
+          <div className="bg-red-50 border border-red-200 rounded-2xl p-4 text-red-700 text-sm">
+            {error}
+          </div>
         )}
 
         <button
+          type="button"
           onClick={handleSave}
           disabled={!canSave}
-          className="w-full bg-gray-900 text-white py-5 rounded-2xl text-lg font-bold disabled:opacity-50 flex items-center justify-center gap-2"
+          className={cls(
+            "w-full py-5 rounded-2xl text-lg font-bold transition-all",
+            "bg-gradient-to-r from-dm-gold to-dm-gold-light text-dm-dark",
+            "shadow-md shadow-dm-gold/20",
+            "disabled:opacity-50 disabled:cursor-not-allowed",
+            "flex items-center justify-center gap-2"
+          )}
         >
           💾 Guardar borrador
         </button>
 
         <div className="flex gap-3">
-          <button onClick={() => setStep("content")}
-            className="flex-1 bg-gray-100 text-gray-700 py-3 rounded-2xl text-sm font-semibold">
+          <button
+            type="button"
+            onClick={() => setStep("content")}
+            className="flex-1 bg-white border border-dm-gold/20 text-dm-dark py-3 rounded-2xl text-sm font-semibold"
+          >
             ← Atrás
           </button>
           <button
-            onClick={() => { resetAll(); setStep("photos"); }}
-            className="flex-1 bg-gray-100 text-gray-700 py-3 rounded-2xl text-sm font-semibold"
+            type="button"
+            onClick={() => {
+              resetAll();
+              setStep("photos");
+            }}
+            className="flex-1 bg-white border border-dm-gold/20 text-dm-dark py-3 rounded-2xl text-sm font-semibold"
           >
             ↺ Revisar desde inicio
           </button>

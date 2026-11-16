@@ -17,6 +17,17 @@ const config: Config = {
     },
     extend: {
       colors: {
+        /** Paleta de marca Disfraces Mary */
+        dm: {
+          gold:        "#C9A227",
+          "gold-light":"#E8C040",
+          "gold-dark": "#9C7A14",
+          "gold-pale": "#F5E8B0",
+          dark:        "#1C0A00",
+          "dark-2":    "#2D1600",
+          cream:       "#FDF8F0",
+          "cream-2":   "#F5EDD8",
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
