@@ -822,26 +822,34 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
         return;
       }
 
-      // 2. Ejecutar en world: "MAIN" para que los File objects sean legibles
-      //    por el JavaScript de Facebook (mismo contexto, sin barrera de mundos)
+      // 2. Convertir ArrayBuffers a base64 (executeScript args deben ser JSON-serializable)
+      const imageDataB64 = imageData.map(({ buffer, type, filename }) => {
+        const bytes = new Uint8Array(buffer);
+        let binary = "";
+        for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+        return { b64: btoa(binary), type, filename };
+      });
+
+      // 3. Ejecutar en world: "MAIN" — mismo contexto JS de Facebook, sin barrera de mundos
       const execResults = await chrome.scripting.executeScript({
         target: { tabId },
         world: "MAIN",
-        func: (data: { buffer: ArrayBuffer; type: string; filename: string }[]) => {
+        func: (data: { b64: string; type: string; filename: string }[]) => {
           const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
           if (!fileInput) {
             return {
               ok: false,
               count: 0,
-              error:
-                'No se encontró el campo de subida. ' +
-                'Haz clic en "Subir a FB" antes de tocar el área de fotos de Facebook.',
+              error: 'No se encontró el campo de subida. Haz clic en "Subir a FB" antes de tocar el área de fotos de Facebook.',
             };
           }
 
           const dt = new DataTransfer();
-          for (const { buffer, type, filename } of data) {
-            const blob = new Blob([buffer], { type });
+          for (const { b64, type, filename } of data) {
+            const binary = atob(b64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            const blob = new Blob([bytes], { type });
             dt.items.add(new File([blob], filename, { type }));
           }
 
@@ -851,7 +859,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
 
           return { ok: true, count: dt.files.length };
         },
-        args: [imageData],
+        args: [imageDataB64],
       });
 
       const result = execResults[0]?.result as
