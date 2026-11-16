@@ -639,6 +639,8 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [confirmSuccess, setConfirmSuccess] = useState(false);
   const [downloadingAll, setDownloadingAll] = useState(false);
+  const [injectingPhotos, setInjectingPhotos] = useState(false);
+  const [injectPhotoResult, setInjectPhotoResult] = useState<string | null>(null);
 
   if (!product) {
     return (
@@ -792,17 +794,31 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
     }
   }
 
-  async function showPhotosOnFacebook() {
+  async function injectPhotosToFacebook() {
     const tabId = await getMarketplaceTab();
     if (!tabId) {
       setInsertError('Abre "Crear artículo" en Facebook Marketplace primero.');
       return;
     }
-    await chrome.tabs.sendMessage(tabId, {
-      type: "MM_SHOW_PHOTOS",
-      images: product.images,
-      productTitle: product.title,
-    });
+    setInjectingPhotos(true);
+    setInjectPhotoResult(null);
+    try {
+      const response = await chrome.tabs.sendMessage(tabId, {
+        type: "MM_INJECT_PHOTOS",
+        images: product.images,
+      }) as { ok: boolean; count: number; error?: string };
+
+      if (response.ok) {
+        setInjectPhotoResult(`✓ ${response.count} foto${response.count !== 1 ? "s" : ""} enviada${response.count !== 1 ? "s" : ""} a Facebook`);
+      } else {
+        setInjectPhotoResult(`✗ ${response.error ?? "No se pudo subir"}`);
+      }
+    } catch (err) {
+      setInjectPhotoResult(`✗ ${err instanceof Error ? err.message : "Error al comunicarse con Facebook"}`);
+    } finally {
+      setInjectingPhotos(false);
+      setTimeout(() => setInjectPhotoResult(null), 5000);
+    }
   }
 
   async function downloadAll() {
@@ -943,21 +959,20 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
               </label>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => showPhotosOnFacebook().catch(console.error)}
-                  className="text-xs text-green-700 hover:text-green-900 font-medium"
-                  title="Muestra las fotos en un panel flotante en Facebook para arrastrarlas al formulario"
+                  onClick={() => injectPhotosToFacebook().catch(console.error)}
+                  disabled={injectingPhotos}
+                  className="text-xs text-green-700 hover:text-green-900 font-medium disabled:text-gray-400"
+                  title="Envía las fotos directamente al formulario de Facebook"
                 >
-                  Panel en FB
+                  {injectingPhotos ? "Enviando..." : "Subir a FB"}
                 </button>
-                {product.images.length > 1 && (
-                  <button
-                    onClick={() => downloadAll().catch(console.error)}
-                    disabled={downloadingAll}
-                    className="text-xs text-blue-600 hover:text-blue-800 disabled:text-gray-400"
-                  >
-                    {downloadingAll ? "..." : "Descargar todas"}
-                  </button>
-                )}
+                <button
+                  onClick={() => downloadAll().catch(console.error)}
+                  disabled={downloadingAll}
+                  className="text-xs text-blue-600 hover:text-blue-800 disabled:text-gray-400"
+                >
+                  {downloadingAll ? "..." : "Descargar"}
+                </button>
               </div>
             </div>
             <div className="flex gap-2 overflow-x-auto pb-1">
@@ -997,9 +1012,16 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
                   </div>
                 ))}
             </div>
-            <p className="text-xs text-gray-400 mt-1">
-              Haz clic en "Panel en FB" para abrir las fotos dentro de Facebook y arrastrarlas al formulario
-            </p>
+            {injectPhotoResult && (
+              <p className={`text-xs mt-1 ${injectPhotoResult.startsWith("✓") ? "text-green-600" : "text-red-500"}`}>
+                {injectPhotoResult}
+              </p>
+            )}
+            {!injectPhotoResult && (
+              <p className="text-xs text-gray-400 mt-1">
+                "Subir a FB" inyecta las fotos al formulario · "Descargar" las guarda en tu carpeta
+              </p>
+            )}
           </div>
         )}
 

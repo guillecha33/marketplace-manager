@@ -297,11 +297,81 @@ chrome.runtime.onMessage.addListener(
     const panel = createPhotoPanel(images, productTitle);
     document.body.appendChild(panel);
 
-    // Pre-cargar blobs en segundo plano para que el drag funcione
+    // Pre-cargar blobs en segundo plano
     const urls = images.map((img) => `http://localhost:3000${img.url}`);
     prefetchImages(urls).catch(console.error);
 
     sendResponse({ ok: true });
+    return true;
+  }
+);
+
+// ─── Inyección directa de fotos al input de Facebook ─────────────────────────
+
+type InjectPhotosMessage = {
+  type: "MM_INJECT_PHOTOS";
+  images: { url: string; order: number; isCover: boolean }[];
+};
+
+type InjectPhotosResponse = {
+  ok: boolean;
+  count: number;
+  error?: string;
+};
+
+async function injectPhotosToInput(
+  images: InjectPhotosMessage["images"]
+): Promise<InjectPhotosResponse> {
+  // Buscar el input de archivo de Facebook (suele estar oculto pero accesible)
+  const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
+  if (!fileInput) {
+    return {
+      ok: false,
+      count: 0,
+      error: "No se encontró el campo de subida de imágenes. Asegúrate de que el formulario de Marketplace esté abierto.",
+    };
+  }
+
+  const sorted = [...images].sort((a, b) => a.order - b.order);
+  const dt = new DataTransfer();
+  let count = 0;
+
+  for (const imgData of sorted) {
+    const fullUrl = `http://localhost:3000${imgData.url}`;
+    try {
+      let blob = blobCache.get(fullUrl);
+      if (!blob) {
+        const res = await fetch(fullUrl);
+        if (!res.ok) continue;
+        blob = await res.blob();
+        blobCache.set(fullUrl, blob);
+      }
+      const filename = decodeURIComponent(fullUrl.split("/").pop() ?? `foto-${count + 1}.jpg`);
+      dt.items.add(new File([blob], filename, { type: blob.type }));
+      count++;
+    } catch {
+      // ignorar imágenes que fallen
+    }
+  }
+
+  if (count === 0) {
+    return { ok: false, count: 0, error: "No se pudieron descargar las imágenes desde localhost:3000." };
+  }
+
+  // Asignar files al input y disparar cambio
+  fileInput.files = dt.files;
+  fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+  fileInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+  return { ok: true, count };
+}
+
+chrome.runtime.onMessage.addListener(
+  (message: InjectPhotosMessage, _sender, sendResponse) => {
+    if (message.type !== "MM_INJECT_PHOTOS") return false;
+    injectPhotosToInput(message.images)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, count: 0, error: String(err) }));
     return true;
   }
 );
