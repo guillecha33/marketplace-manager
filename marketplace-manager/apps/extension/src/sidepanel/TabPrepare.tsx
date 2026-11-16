@@ -803,8 +803,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
     setInjectingPhotos(true);
     setInjectPhotoResult(null);
     try {
-      // El sidepanel descarga los bytes (tiene host_permissions para localhost:3000,
-      // sin restricciones CORS). El content script solo recibe los datos listos.
+      // 1. Descargar bytes desde el sidepanel (tiene host_permissions, sin CORS)
       const sorted = [...product.images].sort((a, b) => a.order - b.order);
       const imageData: { buffer: ArrayBuffer; type: string; filename: string }[] = [];
 
@@ -823,18 +822,49 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
         return;
       }
 
-      const response = await chrome.tabs.sendMessage(tabId, {
-        type: "MM_INJECT_PHOTOS",
-        imageData,
-      }) as { ok: boolean; count: number; error?: string };
+      // 2. Ejecutar en world: "MAIN" para que los File objects sean legibles
+      //    por el JavaScript de Facebook (mismo contexto, sin barrera de mundos)
+      const execResults = await chrome.scripting.executeScript({
+        target: { tabId },
+        world: "MAIN",
+        func: (data: { buffer: ArrayBuffer; type: string; filename: string }[]) => {
+          const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
+          if (!fileInput) {
+            return {
+              ok: false,
+              count: 0,
+              error:
+                'No se encontró el campo de subida. ' +
+                'Haz clic en "Subir a FB" antes de tocar el área de fotos de Facebook.',
+            };
+          }
 
-      if (response.ok) {
-        setInjectPhotoResult(`✓ ${response.count} foto${response.count !== 1 ? "s" : ""} enviada${response.count !== 1 ? "s" : ""} al formulario`);
+          const dt = new DataTransfer();
+          for (const { buffer, type, filename } of data) {
+            const blob = new Blob([buffer], { type });
+            dt.items.add(new File([blob], filename, { type }));
+          }
+
+          fileInput.files = dt.files;
+          fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+          fileInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+          return { ok: true, count: dt.files.length };
+        },
+        args: [imageData],
+      });
+
+      const result = execResults[0]?.result as
+        | { ok: boolean; count: number; error?: string }
+        | undefined;
+
+      if (result?.ok) {
+        setInjectPhotoResult(`✓ ${result.count} foto${result.count !== 1 ? "s" : ""} enviada${result.count !== 1 ? "s" : ""} al formulario`);
       } else {
-        setInjectPhotoResult(`✗ ${response.error ?? "No se pudo subir"}`);
+        setInjectPhotoResult(`✗ ${result?.error ?? "No se pudo subir"}`);
       }
     } catch (err) {
-      setInjectPhotoResult(`✗ ${err instanceof Error ? err.message : "Error al comunicarse con Facebook"}`);
+      setInjectPhotoResult(`✗ ${err instanceof Error ? err.message : "Error"}`);
     } finally {
       setInjectingPhotos(false);
       setTimeout(() => setInjectPhotoResult(null), 6000);
