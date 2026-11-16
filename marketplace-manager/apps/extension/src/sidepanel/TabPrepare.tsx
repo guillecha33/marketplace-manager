@@ -48,10 +48,9 @@ async function injectFillAll(data: {
   title: string;
   price: string;
   description: string;
-  tags: string[];
   sku: string;
-}): Promise<{ ok: boolean; results: Record<string, string> }> {
-  const r: Record<string, string> = {};
+}): Promise<{ ok: boolean; results: Record<string, string> & { tagCoords?: { x: number; y: number } } }> {
+  const r: Record<string, string> & { tagCoords?: { x: number; y: number } } = {};
 
   function delay(ms: number) {
     return new Promise<void>((res) => setTimeout(res, ms));
@@ -310,11 +309,8 @@ async function injectFillAll(data: {
 
   await delay(300);
 
-  // ─── 7. ETIQUETAS DE PRODUCTOS ────────────────────────────────────────────
+  // ─── 7. ETIQUETAS — se hace en paso separado vía CDP trusted click ───────────
   try {
-    // El campo "Etiquetas de productos" es un TEXTAREA dentro de un label
-    // que tiene un span con texto exacto "Etiquetas de productos".
-    // Es DIFERENTE del textarea de Descripción.
     let tagEl: HTMLTextAreaElement | null = null;
     for (const label of document.querySelectorAll("label")) {
       for (const span of label.querySelectorAll("span")) {
@@ -326,61 +322,12 @@ async function injectFillAll(data: {
       }
       if (tagEl) break;
     }
-
     if (tagEl) {
-      function chipCount() {
-        return document.querySelectorAll('[role="listitem"] [aria-label^="Eliminar"]').length;
-      }
-
-      // El botón de confirmar tiene aria-label="Haz clic para enviar el valor actual"
-      function findSubmitButton(): HTMLElement | null {
-        return (
-          document.querySelector<HTMLElement>('[aria-label="Haz clic para enviar el valor actual"]') ??
-          document.querySelector<HTMLElement>('[aria-label="Click to submit current value"]') ??
-          null
-        );
-      }
-
-      // Simular click real con MouseEvents para que Facebook active el campo
-      // (click() nativo no dispara los handlers de React que activan el textarea)
       const rect = tagEl.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const mouseOpts = { bubbles: true, cancelable: true, clientX: cx, clientY: cy };
-      tagEl.dispatchEvent(new MouseEvent("mousedown", mouseOpts));
-      tagEl.dispatchEvent(new MouseEvent("mouseup",   mouseOpts));
-      tagEl.dispatchEvent(new MouseEvent("click",     mouseOpts));
-      tagEl.focus();
-      await delay(600);
-
-      for (const tag of data.tags) {
-        const before = chipCount();
-
-        // 1. Escribir el tag en el textarea
-        tagEl.focus();
-        document.execCommand("insertText", false, tag);
-        await delay(300);
-
-        // 2. Click en el botón "enviar valor actual" para crear el chip
-        const submitBtn = findSubmitButton();
-        if (submitBtn) {
-          submitBtn.click();
-        } else {
-          // Fallback: keyup Enter si no aparece el botón
-          tagEl.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true }));
-        }
-
-        // 3. Esperar que el chip aparezca (máx 1.5s)
-        const deadline = Date.now() + 1500;
-        while (Date.now() < deadline && chipCount() <= before) {
-          await delay(100);
-        }
-        await delay(200);
-      }
-
-      r.tags = `${chipCount()} etiquetas creadas`;
+      r.tags = "pendiente";
+      (r as any).tagCoords = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     } else {
-      r.tags = "campo no encontrado (abre Más detalles y vuelve a intentar)";
+      r.tags = "campo no encontrado";
     }
   } catch (e) { r.tags = String(e); }
 
@@ -485,6 +432,76 @@ async function injectFillAll(data: {
   } catch (e) { r.promo = String(e); }
 
   return { ok: true, results: r };
+}
+
+// ─── Función autocontenida para insertar tags (requiere focus previo vía CDP) ──
+// IMPORTANTE: no puede referenciar nada del scope externo.
+
+async function injectInsertTags(
+  tags: string[]
+): Promise<{ ok: boolean; count: number }> {
+  function delay(ms: number) {
+    return new Promise<void>((res) => setTimeout(res, ms));
+  }
+
+  function chipCount() {
+    return document.querySelectorAll('[role="listitem"] [aria-label^="Eliminar"]').length;
+  }
+
+  function findSubmitButton(): HTMLElement | null {
+    return (
+      document.querySelector<HTMLElement>('[aria-label="Haz clic para enviar el valor actual"]') ??
+      document.querySelector<HTMLElement>('[aria-label="Click to submit current value"]') ??
+      null
+    );
+  }
+
+  // Buscar el textarea de etiquetas (ya debería tener el focus por CDP click)
+  let tagEl: HTMLTextAreaElement | null = null;
+  for (const label of document.querySelectorAll("label")) {
+    for (const span of label.querySelectorAll("span")) {
+      const t = span.textContent?.trim() ?? "";
+      if (t === "Etiquetas de productos" || t === "Product tags") {
+        tagEl = label.querySelector<HTMLTextAreaElement>("textarea") ?? null;
+        break;
+      }
+    }
+    if (tagEl) break;
+  }
+
+  if (!tagEl) return { ok: false, count: 0 };
+
+  let inserted = 0;
+
+  for (const tag of tags) {
+    const before = chipCount();
+
+    // 1. Escribir el tag (el campo ya tiene focus por CDP click previo)
+    document.execCommand("insertText", false, tag);
+    await delay(300);
+
+    // 2. Click en el botón "enviar valor actual" para crear el chip
+    const submitBtn = findSubmitButton();
+    if (submitBtn) {
+      submitBtn.click();
+    } else {
+      // Fallback: keyup Enter si no aparece el botón
+      tagEl.dispatchEvent(
+        new KeyboardEvent("keyup", { key: "Enter", keyCode: 13, bubbles: true })
+      );
+    }
+
+    // 3. Esperar que el chip aparezca (máx 1.5s)
+    const deadline = Date.now() + 1500;
+    while (Date.now() < deadline && chipCount() <= before) {
+      await delay(100);
+    }
+
+    if (chipCount() > before) inserted++;
+    await delay(200);
+  }
+
+  return { ok: true, count: inserted };
 }
 
 // ─── Función para campos individuales (Título, Descripción, Precio) ─────────
@@ -674,14 +691,50 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
     }
     setInsertingAll(true);
     try {
+      // Paso 1: llenar todos los campos excepto etiquetas
       const execResults = await chrome.scripting.executeScript({
         target: { tabId },
         func: injectFillAll,
-        args: [{ title: draftTitle, price: String(displayPrice), description: draftDescription, tags, sku: fbSku }],
+        args: [{ title: draftTitle, price: String(displayPrice), description: draftDescription, sku: fbSku }],
       });
-      const result = execResults[0]?.result as { ok: boolean; results: Record<string, string> } | undefined;
-      if (result?.results) {
-        setInsertAllResults(result.results);
+      const result = execResults[0]?.result as
+        | { ok: boolean; results: Record<string, string> & { tagCoords?: { x: number; y: number } } }
+        | undefined;
+
+      const displayResults: Record<string, string> = { ...(result?.results ?? {}) };
+      delete (displayResults as any).tagCoords;
+
+      // Paso 2: si hay coordenadas del textarea de etiquetas, hacer CDP click y luego insertar tags
+      const tagCoords = (result?.results as any)?.tagCoords as { x: number; y: number } | undefined;
+      if (tagCoords && tags.length > 0) {
+        // Enviar mensaje al background para que haga el click CDP (isTrusted: true)
+        chrome.runtime.sendMessage({
+          type: "MM_TRUSTED_CLICK",
+          tabId,
+          x: tagCoords.x,
+          y: tagCoords.y,
+        });
+
+        // Esperar a que el click CDP active el campo
+        await new Promise<void>((res) => setTimeout(res, 600));
+
+        // Paso 3: insertar tags con el campo ya activo
+        const tagExecResults = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: injectInsertTags,
+          args: [tags],
+        });
+        const tagResult = tagExecResults[0]?.result as { ok: boolean; count: number } | undefined;
+
+        if (tagResult?.ok) {
+          displayResults.tags = `${tagResult.count} etiquetas insertadas`;
+        } else {
+          displayResults.tags = "error al insertar etiquetas";
+        }
+      }
+
+      if (Object.keys(displayResults).length > 0) {
+        setInsertAllResults(displayResults);
       }
     } catch (err) {
       setInsertError(err instanceof Error ? err.message : "Error al insertar todo");
