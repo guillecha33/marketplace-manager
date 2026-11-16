@@ -4,56 +4,65 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
-    --radius: 0.5rem;
-  }
+    /* ── Tokens shadcn (reapuntados a la paleta DM) ── */
+    --background:   40 33% 98%;       /* #FAF9F6 */
+    --foreground:   0 0% 14%;         /* #242424 */
 
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 224.3 76.3% 48%;
+    --card:         0 0% 100%;
+    --card-foreground: 0 0% 14%;
+
+    --popover:      0 0% 100%;
+    --popover-foreground: 0 0% 14%;
+
+    --primary:      35 47% 48%;       /* #B88A44 dorado */
+    --primary-foreground: 0 0% 100%;
+
+    --secondary:    35 47% 94%;       /* #F4EADC dorado suave */
+    --secondary-foreground: 35 47% 36%; /* #8C682F */
+
+    --muted:        35 20% 94%;
+    --muted-foreground: 25 10% 47%;   /* #78716C */
+
+    --accent:       35 47% 94%;
+    --accent-foreground: 35 47% 36%;
+
+    --destructive:  0 56% 54%;        /* #C44B4B */
+    --destructive-foreground: 0 0% 100%;
+
+    --border:       35 20% 90%;       /* #EAE5DD */
+    --input:        35 20% 90%;
+    --ring:         35 47% 48%;       /* dorado */
+
+    --radius: 0.625rem;               /* 10px */
   }
 }
 
 @layer base {
-  * {
-    @apply border-border;
-  }
+  * { @apply border-border; }
+
+  html { font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; }
+
   body {
-    @apply bg-background text-foreground;
+    @apply bg-dm-bg text-dm-text antialiased;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Scrollbar sutil */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { @apply bg-dm-border rounded-full; }
+  ::-webkit-scrollbar-thumb:hover { @apply bg-dm-border-strong; }
+}
+
+@layer utilities {
+  .page-padding { @apply px-4 py-5 md:px-6 md:py-6; }
+  .card-base { @apply bg-dm-surface border border-dm-border rounded-xl shadow-dm-sm; }
+  .text-label { @apply text-xs font-medium uppercase tracking-wider text-dm-text-muted; }
+  .text-price { @apply text-base font-bold text-dm-text; }
+  .input-base {
+    @apply border-dm-border bg-dm-surface text-dm-text rounded-lg
+           placeholder:text-dm-text-muted/60
+           focus:border-dm-gold focus:ring-2 focus:ring-dm-gold/15 focus:outline-none
+           transition-colors;
   }
 }

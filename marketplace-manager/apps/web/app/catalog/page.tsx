@@ -4,9 +4,8 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Plus, Search, Upload, Package, Smartphone } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -14,11 +13,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  PRODUCT_STATUS_LABELS,
-  PRODUCT_STATUS_COLORS,
-  formatPrice,
-} from "@/lib/utils";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
+import { EmptyState } from "@/components/empty-state";
+import { ProductCardSkeleton } from "@/components/loading-skeleton";
+import { PRODUCT_STATUS_LABELS, formatPrice } from "@/lib/utils";
 
 interface Product {
   id: string;
@@ -47,10 +46,8 @@ export default function CatalogPage() {
       if (search) params.set("search", search);
       if (category && category !== "all") params.set("category", category);
       if (status && status !== "all") params.set("status", status);
-
       const res = await fetch(`/api/products?${params}`);
-      const data = await res.json();
-      setProducts(data);
+      setProducts(await res.json());
     } catch (err) {
       console.error("Error fetching products:", err);
     } finally {
@@ -58,140 +55,131 @@ export default function CatalogPage() {
     }
   }, [search, category, status]);
 
-  useEffect(() => {
-    fetchProducts();
-  }, [fetchProducts]);
+  useEffect(() => { fetchProducts(); }, [fetchProducts]);
 
   const categories = [...new Set(products.map((p) => p.category))];
 
   return (
-    <div className="p-6">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Catálogo</h1>
-          <p className="text-gray-500 text-sm mt-1">
-            {products.length} producto{products.length !== 1 ? "s" : ""}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Link href="/catalog/import">
-            <Button variant="outline" size="sm">
-              <Upload className="h-4 w-4 mr-2" />
-              Importar CSV
-            </Button>
-          </Link>
-          <Link href="/catalog/quick-add">
-            <Button variant="outline" size="sm" className="border-amber-400 text-amber-700 hover:bg-amber-50">
-              <Smartphone className="h-4 w-4 mr-2" />
-              Registrar producto
-            </Button>
-          </Link>
-          <Link href="/catalog/new">
-            <Button size="sm">
-              <Plus className="h-4 w-4 mr-2" />
-              Nuevo producto
-            </Button>
-          </Link>
-        </div>
-      </div>
+    <div className="page-padding max-w-screen-xl mx-auto">
+      <PageHeader
+        title="Catálogo"
+        subtitle={loading ? undefined : `${products.length} producto${products.length !== 1 ? "s" : ""}`}
+        actions={
+          <>
+            <Link href="/catalog/import">
+              <Button variant="outline" size="sm" className="border-dm-border text-dm-text-muted hover:text-dm-text">
+                <Upload className="h-4 w-4 mr-1.5" />
+                Importar
+              </Button>
+            </Link>
+            <Link href="/catalog/quick-add">
+              <Button size="sm" className="bg-dm-gold hover:bg-dm-gold-dark text-white border-0 shadow-dm-sm">
+                <Smartphone className="h-4 w-4 mr-1.5" />
+                Registrar
+              </Button>
+            </Link>
+            <Link href="/catalog/new">
+              <Button size="sm" variant="outline" className="border-dm-border">
+                <Plus className="h-4 w-4 mr-1.5" />
+                Nuevo
+              </Button>
+            </Link>
+          </>
+        }
+      />
 
-      {/* Filters */}
-      <div className="flex gap-3 mb-6">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+      {/* Filtros */}
+      <div className="flex flex-wrap gap-2 mb-5">
+        <div className="relative flex-1 min-w-[200px] max-w-xs">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-dm-text-muted" />
           <Input
-            placeholder="Buscar por nombre o SKU..."
+            placeholder="Buscar por nombre o SKU…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
+            className="pl-9 input-base h-9"
           />
         </div>
         <Select value={category} onValueChange={setCategory}>
-          <SelectTrigger className="w-40">
+          <SelectTrigger className="w-36 h-9 border-dm-border text-sm">
             <SelectValue placeholder="Categoría" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas</SelectItem>
             {categories.map((cat) => (
-              <SelectItem key={cat} value={cat}>
-                {cat}
-              </SelectItem>
+              <SelectItem key={cat} value={cat}>{cat}</SelectItem>
             ))}
           </SelectContent>
         </Select>
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="w-40">
+          <SelectTrigger className="w-32 h-9 border-dm-border text-sm">
             <SelectValue placeholder="Estado" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos</SelectItem>
             {Object.entries(PRODUCT_STATUS_LABELS).map(([value, label]) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
+              <SelectItem key={value} value={value}>{label}</SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
 
-      {/* Product Grid */}
+      {/* Grid */}
       {loading ? (
-        <div className="flex items-center justify-center h-48 text-gray-400">
-          Cargando...
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+          {Array.from({ length: 10 }).map((_, i) => <ProductCardSkeleton key={i} />)}
         </div>
       ) : products.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-48 text-gray-400">
-          <Package className="h-12 w-12 mb-3 opacity-50" />
-          <p>No hay productos</p>
-          <Link href="/catalog/new" className="mt-3">
-            <Button size="sm">Crear primer producto</Button>
-          </Link>
-        </div>
+        <EmptyState
+          icon={Package}
+          title="No hay productos"
+          description="Registra tu primer producto para comenzar."
+          action={
+            <Link href="/catalog/quick-add">
+              <Button size="sm" className="bg-dm-gold hover:bg-dm-gold-dark text-white border-0">
+                <Plus className="h-4 w-4 mr-1.5" />
+                Registrar producto
+              </Button>
+            </Link>
+          }
+        />
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
           {products.map((product) => {
-            const coverImage = product.images.find((img) => img.isCover);
+            const cover = product.images.find((i) => i.isCover);
             return (
               <Link key={product.id} href={`/catalog/${product.id}`}>
-                <Card className="cursor-pointer hover:shadow-md transition-shadow">
-                  <div className="aspect-square bg-gray-100 rounded-t-lg overflow-hidden">
-                    {coverImage ? (
+                <article className="card-base overflow-hidden hover:shadow-dm-md transition-shadow group cursor-pointer">
+                  <div className="aspect-square bg-dm-bg overflow-hidden">
+                    {cover ? (
                       <Image
-                        src={coverImage.url}
+                        src={cover.url}
                         alt={product.title}
                         width={200}
                         height={200}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center">
-                        <Package className="h-8 w-8 text-gray-300" />
+                        <Package className="h-8 w-8 text-dm-border-strong" />
                       </div>
                     )}
                   </div>
-                  <CardContent className="p-3">
-                    <p className="text-xs text-gray-400 mb-1">{product.sku}</p>
-                    <p className="text-sm font-medium text-gray-900 line-clamp-2 mb-2">
+                  <div className="p-3">
+                    <p className="text-[10px] font-mono text-dm-text-muted mb-1 truncate">{product.sku}</p>
+                    <p className="text-sm font-medium text-dm-text line-clamp-2 leading-snug mb-2">
                       {product.title}
                     </p>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-bold text-blue-600">
-                        {formatPrice(product.price)}
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-price text-sm">
+                        {product.price > 0 ? formatPrice(product.price) : <span className="text-dm-text-muted text-xs">Sin precio</span>}
                       </span>
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                          PRODUCT_STATUS_COLORS[product.status] ||
-                          "bg-gray-100 text-gray-700"
-                        }`}
-                      >
-                        {PRODUCT_STATUS_LABELS[product.status] || product.status}
-                      </span>
+                      <StatusBadge status={product.status} />
                     </div>
-                    <p className="text-xs text-gray-400 mt-1">
+                    <p className="text-[10px] text-dm-text-muted mt-1.5">
                       Stock: {product.stock}
                     </p>
-                  </CardContent>
-                </Card>
+                  </div>
+                </article>
               </Link>
             );
           })}
