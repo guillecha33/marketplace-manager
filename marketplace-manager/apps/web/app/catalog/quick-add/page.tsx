@@ -214,7 +214,8 @@ function ValidationItem({ label, ok, required }: { label: string; ok: boolean; r
 
 export default function QuickAddPage() {
   const [step, setStep]           = useState<Step>(0);
-  const [submitting, setSubmitting] = useState(false);
+  const [submitting, setSubmitting]   = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const urlsRef = useRef<string[]>([]);
 
   // ── Step 1: Fotos ──────────────────────────────────────────────────────────
@@ -487,8 +488,71 @@ export default function QuickAddPage() {
     }
   };
 
+  // ── Descargar fotos al dispositivo ─────────────────────────────────────────
+  const downloadAllPhotos = useCallback(async () => {
+    if (photos.length === 0) return;
+    setDownloading(true);
+    try {
+      // Chrome / Edge / Android Chrome: File System Access API
+      if ("showDirectoryPicker" in window) {
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const dirHandle = await (window as any).showDirectoryPicker({
+            id: "dm-fotos",
+            mode: "readwrite",
+            startIn: "pictures",
+          });
+          for (const photo of photos) {
+            const fileName = `foto-${photo.id.slice(-6)}.jpg`;
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const fileHandle = await (dirHandle as any).getFileHandle(fileName, { create: true });
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const writable = await (fileHandle as any).createWritable();
+            await writable.write(photo.file);
+            await writable.close();
+          }
+          toast({
+            title: `${photos.length} foto${photos.length !== 1 ? "s" : ""} guardada${photos.length !== 1 ? "s" : ""}`,
+            description: "Guardadas en la carpeta seleccionada.",
+          });
+          return;
+        } catch (err) {
+          // Usuario canceló el selector → no hacer nada más
+          if ((err as { name?: string })?.name === "AbortError") return;
+          // Otro error → caer al fallback por anchor
+        }
+      }
+
+      // Fallback: descargas por <a download> (descarga a Descargas / Files)
+      for (let i = 0; i < photos.length; i++) {
+        const photo = photos[i];
+        const a = document.createElement("a");
+        a.href = photo.previewUrl;
+        a.download = `foto-${photo.id.slice(-6)}.jpg`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        // Pequeña pausa para evitar que el navegador bloquee múltiples descargas
+        if (i < photos.length - 1) {
+          await new Promise<void>((r) => setTimeout(r, 400));
+        }
+      }
+      toast({
+        title: `${photos.length} foto${photos.length !== 1 ? "s" : ""} descargada${photos.length !== 1 ? "s" : ""}`,
+        description: "Revisa tu carpeta de Descargas.",
+      });
+    } catch {
+      // Fallo silencioso — no bloquear el flujo
+    } finally {
+      setDownloading(false);
+    }
+  }, [photos]);
+
   // ── Navegación entre pasos ─────────────────────────────────────────────────
   const handleNext = async () => {
+    if (step === 0 && saveToDevice && photos.length > 0) {
+      await downloadAllPhotos();
+    }
     if (step === 1 && sizes.length === 0) {
       toast({ title: "Selecciona al menos una talla", variant: "destructive" }); return;
     }
@@ -624,8 +688,9 @@ export default function QuickAddPage() {
                       Guardar copia en el dispositivo
                     </label>
                     <p className="text-xs text-dm-text-muted mt-0.5">
-                      Aparece el ícono ↓ en cada foto para descargarla.
-                      {" "}En iPhone, mantén pulsada la imagen y elige <em>Añadir a Fotos</em>.
+                      Las fotos se descargan automáticamente al presionar <strong>Continuar</strong>.
+                      En Chrome/Android se abrirá un selector de carpeta.
+                      {" "}En iPhone usa el ícono ↓ de cada foto o mantén pulsada la imagen y elige <em>Añadir a Fotos</em>.
                     </p>
                   </div>
                 </div>
@@ -1123,9 +1188,10 @@ export default function QuickAddPage() {
           <button
             type="button"
             onClick={handleNext}
-            className="flex-1 py-2.5 rounded-lg bg-dm-gold hover:bg-dm-gold-dark text-white text-sm font-semibold shadow-dm-sm transition-colors"
+            disabled={downloading}
+            className="flex-1 py-2.5 rounded-lg bg-dm-gold hover:bg-dm-gold-dark text-white text-sm font-semibold shadow-dm-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Continuar →
+            {downloading ? "Guardando fotos…" : "Continuar →"}
           </button>
         )}
 
