@@ -386,7 +386,7 @@ async function injectFillAll(data: {
     const checkboxes = document.querySelectorAll<HTMLInputElement>("input[type=checkbox]");
     for (const cb of checkboxes) {
       const label = cb.getAttribute("aria-label") ?? "";
-      if (label.includes("Promocionar")) continue; // se maneja aparte
+      if (label.includes("Promocionar") || label.includes("Ocultar")) continue;
       if (!cb.checked) {
         cb.click();
         checked++;
@@ -394,11 +394,11 @@ async function injectFillAll(data: {
       }
     }
 
-    // div[role="checkbox"] (Facebook custom) — excluir "Promocionar"
+    // div[role="checkbox"] (Facebook custom) — excluir "Promocionar" y "Ocultar"
     const divCbs = document.querySelectorAll<HTMLElement>('[role="checkbox"]');
     for (const cb of divCbs) {
       const label = cb.getAttribute("aria-label") ?? "";
-      if (label.includes("Promocionar")) continue;
+      if (label.includes("Promocionar") || label.includes("Ocultar")) continue;
       if (cb.getAttribute("aria-checked") !== "true") {
         cb.click();
         checked++;
@@ -430,6 +430,20 @@ async function injectFillAll(data: {
       r.promo = "switch no encontrado";
     }
   } catch (e) { r.promo = String(e); }
+
+  // ─── 11. DESMARCAR "Ocultar a amigos" ────────────────────────────────────
+  try {
+    const ocultar = document.querySelector<HTMLInputElement>(
+      'input[role="switch"][aria-label*="Ocultar"]'
+    );
+    if (ocultar) {
+      const isOn = ocultar.getAttribute("aria-checked") === "true" || ocultar.checked;
+      if (isOn) { ocultar.click(); r.ocultar = "desactivado"; }
+      else r.ocultar = "ya estaba desactivado";
+    } else {
+      r.ocultar = "switch no encontrado";
+    }
+  } catch (e) { r.ocultar = String(e); }
 
   return { ok: true, results: r };
 }
@@ -608,6 +622,7 @@ const FIELD_LABELS: Record<string, string> = {
   location: "Ubicación",
   delivery: "Entrega",
   promo: "Promocionar",
+  ocultar: "Ocultar amigos",
 };
 
 export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
