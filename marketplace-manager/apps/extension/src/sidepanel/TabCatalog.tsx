@@ -81,7 +81,7 @@ export function TabCatalog({
               >
                 {cover ? (
                   <img
-                    src={cover.url}
+                    src={`http://localhost:3000${cover.url}`}
                     alt={product.title}
                     className="w-12 h-12 object-cover rounded-md flex-shrink-0"
                   />

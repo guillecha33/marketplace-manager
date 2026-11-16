@@ -40,3 +40,16 @@ export interface PublishResult {
   status: "pending" | "confirmed" | "skipped";
   fbUrl?: string;
 }
+
+export interface Listing {
+  id: string;
+  productId: string;
+  status: string;
+  fbUrl: string | null;
+  publishedAt: string | null;
+  confirmedAt: string | null;
+  createdAt: string;
+  product: { title: string; sku: string };
+  draft: { title: string } | null;
+  groups: { group: { name: string } }[];
+}

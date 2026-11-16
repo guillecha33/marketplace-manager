@@ -1,4 +1,4 @@
-import type { Product, Draft, Group } from "./types";
+import type { Product, Draft, Group, Listing } from "./types";
 
 const BASE = "http://localhost:3000";
 
@@ -33,6 +33,12 @@ export async function checkServerAvailable(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export async function fetchListings(): Promise<Listing[]> {
+  const res = await fetch(`${BASE}/api/listings`);
+  if (!res.ok) throw new Error("Error al cargar historial de publicaciones");
+  return res.json() as Promise<Listing[]>;
 }
 
 export async function confirmListing(data: {
