@@ -2,43 +2,15 @@ import { useState } from "react";
 import type { Product, Draft, Group, PublishResult } from "../types";
 import { confirmListing } from "../api";
 import { IconCopy, IconCheck, IconExternalLink, IconInsert } from "./Icons";
+import { generateFbSku, generateTags as _generateTags } from "../lib/sku";
+import { isValidFbUrl, isDuplicate } from "../lib/fb-url";
+import JSZip from "jszip";
 
 // ─── Generación de etiquetas y SKU ──────────────────────────────────────────
 
 function generateTags(product: Product, draft: Draft | null): string[] {
   const title = draft?.title ?? product.title;
-  const words = title
-    .split(/[\s|,\-\/🌟✨🎭🎉🚀📦📲💰📏⭐🎪🎨]+/)
-    .map((w) => w.replace(/[^\wáéíóúñüÁÉÍÓÚÑÜ]/g, "").trim())
-    .filter((w) => w.length >= 4 && !/^\d+$/.test(w));
-
-  const tags = [
-    "Disfraces Mary",
-    "Mazatlán",
-    product.category,
-    ...words,
-  ].filter(Boolean) as string[];
-
-  return [...new Set(tags)].slice(0, 20);
-}
-
-function generateFbSku(product: Product): string {
-  const word =
-    product.title
-      .split(/[\s|,\-\/]+/)
-      .map((w) => w.replace(/[^\wáéíóúñüÁÉÍÓÚÑÜ]/g, ""))
-      .find((w) => w.length >= 3 && !/^\d+$/.test(w)) ?? product.category;
-
-  const text = (product.title + " " + product.description).toLowerCase();
-  let season = "General";
-  if (text.includes("halloween") || text.includes("muertos") || text.includes("catrina"))
-    season = "Halloween";
-  else if (text.includes("navidad") || text.includes("navideño")) season = "Navidad";
-  else if (text.includes("carnaval")) season = "Carnaval";
-  else if (text.includes("primavera")) season = "Primavera";
-  else if (text.includes("verano")) season = "Verano";
-
-  return `${word}-${season}-${new Date().getFullYear()}`;
+  return _generateTags(title, product.category);
 }
 
 // ─── Función autocontenida inyectada en la página de Facebook ───────────────
@@ -761,20 +733,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
     }
   }
 
-  // ─── Validación de URL de Facebook ──────────────────────────────────────────
-  function isValidFbUrl(url: string): boolean {
-    try {
-      const parsed = new URL(url);
-      const host = parsed.hostname;
-      if (host !== "www.facebook.com" && host !== "facebook.com") return false;
-      return (
-        parsed.pathname.includes("/marketplace/item/") ||
-        parsed.pathname.includes("/groups/")
-      );
-    } catch {
-      return false;
-    }
-  }
+  // isValidFbUrl y isDuplicate vienen de ../lib/fb-url
 
   // ─── Descarga de fotografías ─────────────────────────────────────────────────
   async function downloadImage(url: string, filename: string) {
@@ -882,14 +841,35 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
   async function downloadAll() {
     if (!product) return;
     setDownloadingAll(true);
-    const sorted = [...product.images].sort((a, b) => a.order - b.order);
-    for (let i = 0; i < sorted.length; i++) {
-      const img = sorted[i];
-      const ext = img.url.match(/\.[a-zA-Z]+$/)?.[0] ?? ".jpg";
-      await downloadImage(`http://localhost:3000${img.url}`, `foto-${i + 1}${ext}`);
-      if (i < sorted.length - 1) await new Promise<void>((r) => setTimeout(r, 400));
+    try {
+      const sorted = [...product.images].sort((a, b) => a.order - b.order);
+      const zip = new JSZip();
+
+      for (let i = 0; i < sorted.length; i++) {
+        const img = sorted[i];
+        const url = `http://localhost:3000${img.url}`;
+        const ext = img.url.match(/\.[a-zA-Z]+$/)?.[0] ?? ".jpg";
+        try {
+          const res = await fetch(url);
+          if (res.ok) {
+            const buf = await res.arrayBuffer();
+            zip.file(`foto-${String(i + 1).padStart(2, "0")}${ext}`, buf);
+          }
+        } catch { /* ignorar imagen individual fallida */ }
+      }
+
+      const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = `${product.sku}-fotos.zip`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } finally {
+      setDownloadingAll(false);
     }
-    setDownloadingAll(false);
   }
 
   function openMarketplace() {
@@ -919,7 +899,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
         resolve((data["publishResults"] as PublishResult[]) ?? []);
       });
     });
-    if (existing.some((r) => r.productId === product.id && r.fbUrl === trimmedUrl)) {
+    if (isDuplicate(existing, product.id, trimmedUrl)) {
       setConfirmError("Esta URL ya fue registrada para este producto.");
       return;
     }
@@ -1029,7 +1009,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
                   disabled={downloadingAll}
                   className="text-xs text-blue-600 hover:text-blue-800 disabled:text-gray-400"
                 >
-                  {downloadingAll ? "..." : "Descargar"}
+                  {downloadingAll ? "..." : "ZIP"}
                 </button>
               </div>
             </div>
