@@ -10,6 +10,23 @@ chrome.sidePanel
   .setPanelBehavior({ openPanelOnActionClick: true })
   .catch(console.error);
 
+// ─── AUDITORÍA DE PERMISOS ───────────────────────────────────────────────────
+// Permisos usados y por qué:
+//   sidePanel       → abrir el panel lateral al clic en el icono
+//   storage         → chrome.storage.local para historial de publicaciones
+//   tabs            → query para encontrar la tab de Facebook, crear nuevas tabs
+//   clipboardWrite  → copiar texto al portapapeles desde el sidepanel
+//   scripting       → executeScript para auto-rellenar el formulario de Facebook
+//   debugger        → SOLO para generar un clic con isTrusted:true en el campo de
+//                     etiquetas de Facebook. No hay alternativa: Facebook rechaza
+//                     eventos sintéticos (isTrusted:false). No se accede a cookies
+//                     de Facebook ni a tokens de sesión. Se detach inmediatamente
+//                     tras el clic.
+//
+// Autenticación: la extensión se comunica SOLO con http://localhost:3000
+// (host_permission). No hay token ni credencial almacenada.
+// ─────────────────────────────────────────────────────────────────────────────
+
 // Genera un click real (isTrusted: true) usando Chrome DevTools Protocol.
 // Los eventos sintéticos (dispatchEvent) tienen isTrusted: false y Facebook los ignora.
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {

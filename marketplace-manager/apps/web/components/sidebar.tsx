@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   ShoppingBag,
@@ -8,15 +9,17 @@ import {
   Send,
   Users,
   BarChart3,
-  Store,
+  Plus,
+  Home,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { href: "/catalog", label: "Catálogo", icon: ShoppingBag },
-  { href: "/generator", label: "Generador", icon: Wand2 },
+  { href: "/dashboard", label: "Inicio",     icon: Home },
+  { href: "/catalog",   label: "Catálogo",   icon: ShoppingBag },
+  { href: "/generator", label: "Generador",  icon: Wand2 },
   { href: "/publisher", label: "Preparador", icon: Send },
-  { href: "/groups", label: "Grupos", icon: Users },
+  { href: "/groups",    label: "Grupos",     icon: Users },
   { href: "/inventory", label: "Inventario", icon: BarChart3 },
 ];
 
@@ -24,39 +27,76 @@ export function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="w-64 bg-white border-r flex flex-col">
-      <div className="p-4 border-b">
-        <div className="flex items-center gap-2">
-          <Store className="h-6 w-6 text-blue-600" />
-          <span className="font-bold text-gray-900 text-sm">
-            Marketplace Manager
-          </span>
+    <aside className="w-60 bg-dm-surface border-r border-dm-border flex flex-col h-full">
+      {/* Logo */}
+      <div className="px-5 py-5 border-b border-dm-border flex items-center gap-3">
+        <div className="relative w-9 h-9 flex-shrink-0">
+          <Image
+            src="/logo-dm.png"
+            alt="Disfraces Mary"
+            fill
+            className="object-contain"
+            onError={() => {}}
+          />
+        </div>
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-dm-text leading-tight truncate">
+            Disfraces Mary
+          </p>
+          <p className="text-[10px] text-dm-text-muted uppercase tracking-widest mt-0.5">
+            Marketplace
+          </p>
         </div>
       </div>
-      <nav className="flex-1 p-3 space-y-1">
+
+      {/* Acción rápida */}
+      <div className="px-4 pt-4 pb-2">
+        <Link
+          href="/catalog/quick-add"
+          className={cn(
+            "flex items-center justify-center gap-2 w-full py-2.5 px-4",
+            "bg-dm-gold text-white text-sm font-medium rounded-lg",
+            "hover:bg-dm-gold-dark transition-colors shadow-dm-sm",
+            "focus:outline-none focus:ring-2 focus:ring-dm-gold/40"
+          )}
+        >
+          <Plus className="h-4 w-4" />
+          Registrar producto
+        </Link>
+      </div>
+
+      {/* Navegación */}
+      <nav className="flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const isActive =
+          const active =
             pathname === item.href || pathname.startsWith(item.href + "/");
           return (
             <Link
               key={item.href}
               href={item.href}
               className={cn(
-                "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors",
-                isActive
-                  ? "bg-blue-50 text-blue-700"
-                  : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+                "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
+                active
+                  ? "bg-dm-surface-2 text-dm-gold font-semibold"
+                  : "text-dm-text-muted hover:bg-dm-bg hover:text-dm-text"
               )}
             >
-              <Icon className="h-5 w-5 shrink-0" />
+              <Icon
+                className={cn(
+                  "h-4 w-4 flex-shrink-0",
+                  active ? "text-dm-gold" : "text-dm-text-muted"
+                )}
+              />
               {item.label}
             </Link>
           );
         })}
       </nav>
-      <div className="p-4 border-t">
-        <p className="text-xs text-gray-400">v1.0.0 · Local</p>
+
+      {/* Footer */}
+      <div className="px-5 py-4 border-t border-dm-border">
+        <p className="text-xs text-dm-text-muted">v1.0 · Local</p>
       </div>
     </aside>
   );

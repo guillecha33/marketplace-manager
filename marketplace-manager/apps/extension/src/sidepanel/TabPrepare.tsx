@@ -2,43 +2,15 @@ import { useState } from "react";
 import type { Product, Draft, Group, PublishResult } from "../types";
 import { confirmListing } from "../api";
 import { IconCopy, IconCheck, IconExternalLink, IconInsert } from "./Icons";
+import { generateFbSku, generateTags as _generateTags } from "../lib/sku";
+import { isValidFbUrl, isDuplicate } from "../lib/fb-url";
+import JSZip from "jszip";
 
 // ─── Generación de etiquetas y SKU ──────────────────────────────────────────
 
 function generateTags(product: Product, draft: Draft | null): string[] {
   const title = draft?.title ?? product.title;
-  const words = title
-    .split(/[\s|,\-\/🌟✨🎭🎉🚀📦📲💰📏⭐🎪🎨]+/)
-    .map((w) => w.replace(/[^\wáéíóúñüÁÉÍÓÚÑÜ]/g, "").trim())
-    .filter((w) => w.length >= 4 && !/^\d+$/.test(w));
-
-  const tags = [
-    "Disfraces Mary",
-    "Mazatlán",
-    product.category,
-    ...words,
-  ].filter(Boolean) as string[];
-
-  return [...new Set(tags)].slice(0, 20);
-}
-
-function generateFbSku(product: Product): string {
-  const word =
-    product.title
-      .split(/[\s|,\-\/]+/)
-      .map((w) => w.replace(/[^\wáéíóúñüÁÉÍÓÚÑÜ]/g, ""))
-      .find((w) => w.length >= 3 && !/^\d+$/.test(w)) ?? product.category;
-
-  const text = (product.title + " " + product.description).toLowerCase();
-  let season = "General";
-  if (text.includes("halloween") || text.includes("muertos") || text.includes("catrina"))
-    season = "Halloween";
-  else if (text.includes("navidad") || text.includes("navideño")) season = "Navidad";
-  else if (text.includes("carnaval")) season = "Carnaval";
-  else if (text.includes("primavera")) season = "Primavera";
-  else if (text.includes("verano")) season = "Verano";
-
-  return `${word}-${season}-${new Date().getFullYear()}`;
+  return _generateTags(title, product.category);
 }
 
 // ─── Función autocontenida inyectada en la página de Facebook ───────────────
@@ -638,6 +610,9 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [confirmSuccess, setConfirmSuccess] = useState(false);
+  const [downloadingAll, setDownloadingAll] = useState(false);
+  const [injectingPhotos, setInjectingPhotos] = useState(false);
+  const [injectPhotoResult, setInjectPhotoResult] = useState<string | null>(null);
 
   if (!product) {
     return (
@@ -758,6 +733,145 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
     }
   }
 
+  // isValidFbUrl y isDuplicate vienen de ../lib/fb-url
+
+  // ─── Descarga de fotografías ─────────────────────────────────────────────────
+  async function downloadImage(url: string, filename: string) {
+    try {
+      const res = await fetch(url);
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (err) {
+      console.error("Error descargando imagen:", err);
+    }
+  }
+
+  async function injectPhotosToFacebook() {
+    const tabId = await getMarketplaceTab();
+    if (!tabId) {
+      setInsertError('Abre "Crear artículo" en Facebook Marketplace primero.');
+      return;
+    }
+    setInjectingPhotos(true);
+    setInjectPhotoResult(null);
+    try {
+      // 1. Descargar bytes desde el sidepanel (tiene host_permissions, sin CORS)
+      const sorted = [...product.images].sort((a, b) => a.order - b.order);
+      const imageData: { buffer: ArrayBuffer; type: string; filename: string }[] = [];
+
+      for (const img of sorted) {
+        const url = `http://localhost:3000${img.url}`;
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const buffer = await res.arrayBuffer();
+        const type = res.headers.get("content-type") ?? "image/jpeg";
+        const filename = decodeURIComponent(url.split("/").pop() ?? "foto.jpg");
+        imageData.push({ buffer, type, filename });
+      }
+
+      if (imageData.length === 0) {
+        setInjectPhotoResult("✗ No se pudieron cargar las imágenes desde el servidor");
+        return;
+      }
+
+      // 2. Convertir ArrayBuffers a base64 (executeScript args deben ser JSON-serializable)
+      const imageDataB64 = imageData.map(({ buffer, type, filename }) => {
+        const bytes = new Uint8Array(buffer);
+        let binary = "";
+        for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+        return { b64: btoa(binary), type, filename };
+      });
+
+      // 3. Ejecutar en world: "MAIN" — mismo contexto JS de Facebook, sin barrera de mundos
+      const execResults = await chrome.scripting.executeScript({
+        target: { tabId },
+        world: "MAIN",
+        func: (data: { b64: string; type: string; filename: string }[]) => {
+          const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
+          if (!fileInput) {
+            return {
+              ok: false,
+              count: 0,
+              error: 'No se encontró el campo de subida. Haz clic en "Subir a FB" antes de tocar el área de fotos de Facebook.',
+            };
+          }
+
+          const dt = new DataTransfer();
+          for (const { b64, type, filename } of data) {
+            const binary = atob(b64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            const blob = new Blob([bytes], { type });
+            dt.items.add(new File([blob], filename, { type }));
+          }
+
+          fileInput.files = dt.files;
+          fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+          fileInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+          return { ok: true, count: dt.files.length };
+        },
+        args: [imageDataB64],
+      });
+
+      const result = execResults[0]?.result as
+        | { ok: boolean; count: number; error?: string }
+        | undefined;
+
+      if (result?.ok) {
+        setInjectPhotoResult(`✓ ${result.count} foto${result.count !== 1 ? "s" : ""} enviada${result.count !== 1 ? "s" : ""} al formulario`);
+      } else {
+        setInjectPhotoResult(`✗ ${result?.error ?? "No se pudo subir"}`);
+      }
+    } catch (err) {
+      setInjectPhotoResult(`✗ ${err instanceof Error ? err.message : "Error"}`);
+    } finally {
+      setInjectingPhotos(false);
+      setTimeout(() => setInjectPhotoResult(null), 6000);
+    }
+  }
+
+  async function downloadAll() {
+    if (!product) return;
+    setDownloadingAll(true);
+    try {
+      const sorted = [...product.images].sort((a, b) => a.order - b.order);
+      const zip = new JSZip();
+
+      for (let i = 0; i < sorted.length; i++) {
+        const img = sorted[i];
+        const url = `http://localhost:3000${img.url}`;
+        const ext = img.url.match(/\.[a-zA-Z]+$/)?.[0] ?? ".jpg";
+        try {
+          const res = await fetch(url);
+          if (res.ok) {
+            const buf = await res.arrayBuffer();
+            zip.file(`foto-${String(i + 1).padStart(2, "0")}${ext}`, buf);
+          }
+        } catch { /* ignorar imagen individual fallida */ }
+      }
+
+      const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = `${product.sku}-fotos.zip`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } finally {
+      setDownloadingAll(false);
+    }
+  }
+
   function openMarketplace() {
     chrome.tabs.create({ url: "https://www.facebook.com/marketplace/create/item" });
   }
@@ -767,10 +881,29 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
   }
 
   async function handleConfirm() {
-    if (!fbUrl.trim()) {
+    const trimmedUrl = fbUrl.trim();
+    if (!trimmedUrl) {
       setConfirmError("Ingresa la URL del anuncio publicado en Facebook.");
       return;
     }
+    if (!isValidFbUrl(trimmedUrl)) {
+      setConfirmError(
+        "La URL debe ser de Facebook Marketplace (facebook.com/marketplace/item/...) o de un Grupo (facebook.com/groups/...)."
+      );
+      return;
+    }
+
+    // Verificar duplicado en chrome.storage
+    const existing = await new Promise<PublishResult[]>((resolve) => {
+      chrome.storage.local.get("publishResults", (data) => {
+        resolve((data["publishResults"] as PublishResult[]) ?? []);
+      });
+    });
+    if (isDuplicate(existing, product.id, trimmedUrl)) {
+      setConfirmError("Esta URL ya fue registrada para este producto.");
+      return;
+    }
+
     setConfirming(true);
     setConfirmError(null);
     try {
@@ -778,7 +911,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
       await confirmListing({
         productId: product.id,
         draftId: selectedDraft?.id,
-        fbUrl: fbUrl.trim(),
+        fbUrl: trimmedUrl,
         groupId: destination === "group" ? selectedGroupId : undefined,
       });
 
@@ -791,7 +924,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
         groupName: destination === "group" ? group?.name : undefined,
         timestamp: new Date().toISOString(),
         status: "confirmed",
-        fbUrl: fbUrl.trim(),
+        fbUrl: trimmedUrl,
       };
 
       chrome.storage.local.get("publishResults", (data) => {
@@ -844,7 +977,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
       {/* Producto seleccionado */}
       <div className="flex items-center gap-3 p-3 border-b border-gray-200 bg-gray-50">
         {cover ? (
-          <img src={cover.url} alt={product.title} className="w-10 h-10 object-cover rounded" />
+          <img src={`http://localhost:3000${cover.url}`} alt={product.title} className="w-10 h-10 object-cover rounded" />
         ) : (
           <div className="w-10 h-10 bg-gray-200 rounded" />
         )}
@@ -855,6 +988,81 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
       </div>
 
       <div className="p-3 space-y-4">
+        {/* Fotografías */}
+        {product.images.length > 0 && (
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
+                Fotografías ({product.images.length})
+              </label>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => injectPhotosToFacebook().catch(console.error)}
+                  disabled={injectingPhotos}
+                  className="text-xs text-green-700 hover:text-green-900 font-medium disabled:text-gray-400"
+                  title="Envía las fotos directamente al formulario de Facebook"
+                >
+                  {injectingPhotos ? "Enviando..." : "Subir a FB"}
+                </button>
+                <button
+                  onClick={() => downloadAll().catch(console.error)}
+                  disabled={downloadingAll}
+                  className="text-xs text-blue-600 hover:text-blue-800 disabled:text-gray-400"
+                >
+                  {downloadingAll ? "..." : "ZIP"}
+                </button>
+              </div>
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {[...product.images]
+                .sort((a, b) => a.order - b.order)
+                .map((img, idx) => (
+                  <div key={img.url} className="relative flex-shrink-0 group">
+                    <img
+                      src={`http://localhost:3000${img.url}`}
+                      alt={`Foto ${idx + 1}`}
+                      className={`w-20 h-20 object-cover rounded border-2 ${
+                        img.isCover ? "border-blue-400" : "border-gray-200"
+                      }`}
+                    />
+                    <button
+                      onClick={() => {
+                        const ext = img.url.match(/\.[a-zA-Z]+$/)?.[0] ?? ".jpg";
+                        downloadImage(`http://localhost:3000${img.url}`, `foto-${idx + 1}${ext}`).catch(console.error);
+                      }}
+                      className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded"
+                      title="Descargar foto"
+                    >
+                      <svg className="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="7 10 12 15 17 10" />
+                        <line x1="12" y1="15" x2="12" y2="3" />
+                      </svg>
+                    </button>
+                    {img.isCover && (
+                      <span className="absolute top-0.5 left-0.5 text-[9px] bg-blue-500 text-white px-1 rounded leading-tight">
+                        Portada
+                      </span>
+                    )}
+                    <span className="absolute bottom-0.5 right-0.5 text-[9px] bg-black/50 text-white px-1 rounded leading-tight">
+                      {idx + 1}
+                    </span>
+                  </div>
+                ))}
+            </div>
+            {injectPhotoResult && (
+              <p className={`text-xs mt-1 ${injectPhotoResult.startsWith("✓") ? "text-green-600" : "text-red-500"}`}>
+                {injectPhotoResult}
+              </p>
+            )}
+            {!injectPhotoResult && (
+              <p className="text-xs text-gray-400 mt-1">
+                Haz clic en <strong>"Subir a FB"</strong> <em>antes</em> de tocar el área de fotos en Facebook
+              </p>
+            )}
+          </div>
+        )}
+
         {/* Error */}
         {insertError && (
           <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-md p-2 flex items-start justify-between gap-2">

@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Package,
+  Send,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +17,8 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/hooks/use-toast";
 import { formatPrice, formatDate } from "@/lib/utils";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
 
 interface Draft {
   id: string;
@@ -89,7 +92,6 @@ export default function PublisherPage() {
 
     setConfirming(true);
     try {
-      // Create a listing and mark as published
       const res = await fetch("/api/listings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -122,28 +124,27 @@ export default function PublisherPage() {
   const allChecked = Object.values(checklist).every(Boolean);
 
   return (
-    <div className="p-6">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Preparador</h1>
-        <p className="text-gray-500 text-sm mt-1">
-          Prepara y confirma tus publicaciones de Facebook Marketplace
-        </p>
-      </div>
+    <div className="page-padding max-w-screen-xl mx-auto">
+      <PageHeader
+        title="Preparador"
+        subtitle="Prepara y confirma tus publicaciones de Facebook Marketplace"
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left: Draft list */}
         <div>
-          <h2 className="text-sm font-medium text-gray-700 mb-3">
+          <h2 className="text-label mb-3">
             Borradores pendientes ({drafts.length})
           </h2>
 
           {loading ? (
-            <div className="text-center text-gray-400 py-8">Cargando...</div>
+            <div className="text-center text-dm-text-muted py-8 text-sm">Cargando...</div>
           ) : drafts.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-32 text-gray-400 border-2 border-dashed rounded-lg">
-              <Package className="h-8 w-8 mb-2 opacity-30" />
-              <p className="text-sm">No hay borradores. Genera textos primero.</p>
-            </div>
+            <EmptyState
+              icon={Send}
+              title="No hay borradores"
+              description="Genera textos primero desde el Generador."
+            />
           ) : (
             <div className="space-y-2">
               {drafts.map((draft) => {
@@ -155,12 +156,12 @@ export default function PublisherPage() {
                     onClick={() => handleSelectDraft(draft)}
                     className={`p-3 border rounded-lg cursor-pointer transition-colors ${
                       isSelected
-                        ? "border-blue-500 bg-blue-50"
-                        : "border-gray-200 hover:border-gray-300 bg-white"
+                        ? "border-dm-gold bg-dm-surface-2"
+                        : "border-dm-border hover:border-dm-border-strong bg-dm-surface"
                     }`}
                   >
                     <div className="flex gap-3 items-start">
-                      <div className="w-12 h-12 bg-gray-100 rounded overflow-hidden shrink-0">
+                      <div className="w-12 h-12 bg-dm-bg rounded-lg overflow-hidden shrink-0 border border-dm-border">
                         {cover ? (
                           <Image
                             src={cover.url}
@@ -171,14 +172,14 @@ export default function PublisherPage() {
                           />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center">
-                            <Package className="h-4 w-4 text-gray-300" />
+                            <Package className="h-4 w-4 text-dm-border-strong" />
                           </div>
                         )}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs text-gray-400">{draft.product.title}</p>
-                        <p className="text-sm font-medium line-clamp-1">{draft.title}</p>
-                        <p className="text-xs text-gray-400 mt-1">
+                        <p className="text-xs text-dm-text-muted">{draft.product.title}</p>
+                        <p className="text-sm font-medium text-dm-text line-clamp-1">{draft.title}</p>
+                        <p className="text-xs text-dm-text-muted mt-1">
                           {formatDate(draft.generatedAt)}
                           {draft.template && ` · ${draft.template.name}`}
                         </p>
@@ -194,11 +195,11 @@ export default function PublisherPage() {
         {/* Right: Preparation panel */}
         <div>
           {selectedDraft ? (
-            <Card>
+            <Card className="card-base shadow-none">
               <CardHeader>
-                <CardTitle>Panel de preparación</CardTitle>
+                <CardTitle className="text-dm-text text-base">Panel de preparación</CardTitle>
                 {hasPublishedListing && (
-                  <div className="flex items-center gap-2 text-amber-600 bg-amber-50 p-2 rounded-lg text-sm">
+                  <div className="flex items-center gap-2 text-dm-warning bg-amber-50 p-2 rounded-lg text-sm border border-amber-200">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     <span>Este producto ya tiene una publicación activa</span>
                   </div>
@@ -206,8 +207,8 @@ export default function PublisherPage() {
               </CardHeader>
               <CardContent className="space-y-5">
                 {/* Product info */}
-                <div className="flex gap-3 p-3 bg-gray-50 rounded-lg">
-                  <div className="w-14 h-14 bg-gray-200 rounded overflow-hidden shrink-0">
+                <div className="flex gap-3 p-3 bg-dm-bg rounded-lg border border-dm-border">
+                  <div className="w-14 h-14 bg-dm-surface-2 rounded-lg overflow-hidden shrink-0">
                     {coverImage ? (
                       <Image
                         src={coverImage.url}
@@ -218,17 +219,17 @@ export default function PublisherPage() {
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center">
-                        <Package className="h-5 w-5 text-gray-400" />
+                        <Package className="h-5 w-5 text-dm-border-strong" />
                       </div>
                     )}
                   </div>
                   <div>
-                    <p className="font-medium text-sm">{selectedDraft.product.title}</p>
-                    <p className="text-blue-600 font-bold">
+                    <p className="font-medium text-sm text-dm-text">{selectedDraft.product.title}</p>
+                    <p className="text-dm-gold font-bold">
                       {formatPrice(selectedDraft.product.price)}
                     </p>
                     {selectedDraft.product.salePrice && (
-                      <p className="text-green-600 text-sm">
+                      <p className="text-dm-success text-sm">
                         Oferta: {formatPrice(selectedDraft.product.salePrice)}
                       </p>
                     )}
@@ -238,17 +239,18 @@ export default function PublisherPage() {
                 {/* Title */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <Label className="text-xs text-gray-500 uppercase tracking-wide">Título</Label>
+                    <Label className="text-label">Título</Label>
                     <Button
                       size="sm"
                       variant="outline"
+                      className="border-dm-border text-dm-text-muted hover:text-dm-text h-7"
                       onClick={() => copyToClipboard(selectedDraft.title, "Título")}
                     >
                       <Copy className="h-3 w-3 mr-1" />
                       Copiar título
                     </Button>
                   </div>
-                  <div className="p-3 bg-gray-50 rounded-lg text-sm font-medium">
+                  <div className="p-3 bg-dm-bg rounded-lg text-sm font-medium text-dm-text border border-dm-border">
                     {selectedDraft.title}
                   </div>
                 </div>
@@ -256,17 +258,18 @@ export default function PublisherPage() {
                 {/* Description */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <Label className="text-xs text-gray-500 uppercase tracking-wide">Descripción</Label>
+                    <Label className="text-label">Descripción</Label>
                     <Button
                       size="sm"
                       variant="outline"
+                      className="border-dm-border text-dm-text-muted hover:text-dm-text h-7"
                       onClick={() => copyToClipboard(selectedDraft.description, "Descripción")}
                     >
                       <Copy className="h-3 w-3 mr-1" />
                       Copiar descripción
                     </Button>
                   </div>
-                  <div className="p-3 bg-gray-50 rounded-lg text-sm whitespace-pre-wrap max-h-32 overflow-y-auto">
+                  <div className="p-3 bg-dm-bg rounded-lg text-sm whitespace-pre-wrap max-h-32 overflow-y-auto text-dm-text border border-dm-border">
                     {selectedDraft.description}
                   </div>
                 </div>
@@ -274,7 +277,7 @@ export default function PublisherPage() {
                 {/* Photos */}
                 {selectedDraft.product.images.length > 0 && (
                   <div>
-                    <Label className="text-xs text-gray-500 uppercase tracking-wide mb-2 block">
+                    <Label className="text-label mb-2 block">
                       Fotos ({selectedDraft.product.images.length})
                     </Label>
                     <div className="flex gap-2 overflow-x-auto">
@@ -285,7 +288,7 @@ export default function PublisherPage() {
                           alt={`Foto ${i + 1}`}
                           width={56}
                           height={56}
-                          className="w-14 h-14 object-cover rounded shrink-0"
+                          className="w-14 h-14 object-cover rounded-lg shrink-0 border border-dm-border"
                         />
                       ))}
                     </div>
@@ -293,8 +296,8 @@ export default function PublisherPage() {
                 )}
 
                 {/* Checklist */}
-                <div className="space-y-2 p-3 bg-gray-50 rounded-lg">
-                  <p className="text-xs font-medium text-gray-600 mb-2">Checklist</p>
+                <div className="space-y-2 p-3 bg-dm-bg rounded-lg border border-dm-border">
+                  <p className="text-label mb-2">Checklist</p>
                   {[
                     { key: "titleCopied", label: "Título copiado" },
                     { key: "descCopied", label: "Descripción copiada" },
@@ -309,7 +312,7 @@ export default function PublisherPage() {
                           setChecklist((c) => ({ ...c, [key]: !!checked }))
                         }
                       />
-                      <label htmlFor={key} className="text-sm cursor-pointer">
+                      <label htmlFor={key} className="text-sm text-dm-text cursor-pointer">
                         {label}
                       </label>
                     </div>
@@ -319,7 +322,7 @@ export default function PublisherPage() {
                 {/* Open FB */}
                 <Button
                   variant="outline"
-                  className="w-full"
+                  className="w-full border-dm-border text-dm-text-muted hover:text-dm-text"
                   onClick={() =>
                     window.open(
                       "https://www.facebook.com/marketplace/create/item",
@@ -333,12 +336,15 @@ export default function PublisherPage() {
 
                 {/* FB URL */}
                 <div className="space-y-2">
-                  <Label htmlFor="fbUrl">URL de la publicación en Facebook</Label>
+                  <Label htmlFor="fbUrl" className="text-dm-text-muted text-xs uppercase tracking-wide">
+                    URL de la publicación en Facebook
+                  </Label>
                   <Input
                     id="fbUrl"
                     placeholder="https://www.facebook.com/marketplace/item/..."
                     value={fbUrl}
                     onChange={(e) => setFbUrl(e.target.value)}
+                    className="input-base"
                   />
                 </div>
 
@@ -346,7 +352,7 @@ export default function PublisherPage() {
                 <Button
                   onClick={handleConfirm}
                   disabled={confirming || !fbUrl}
-                  className="w-full"
+                  className="w-full bg-dm-gold hover:bg-dm-gold-dark text-white border-0"
                 >
                   <CheckCircle2 className="h-4 w-4 mr-2" />
                   {confirming ? "Confirmando..." : "Confirmar publicado"}
@@ -354,10 +360,10 @@ export default function PublisherPage() {
               </CardContent>
             </Card>
           ) : (
-            <div className="flex flex-col items-center justify-center h-64 text-gray-400 border-2 border-dashed border-gray-200 rounded-lg">
-              <Package className="h-10 w-10 mb-3 opacity-30" />
-              <p className="text-sm">Selecciona un borrador para preparar</p>
-            </div>
+            <EmptyState
+              icon={Package}
+              title="Selecciona un borrador para preparar"
+            />
           )}
         </div>
       </div>

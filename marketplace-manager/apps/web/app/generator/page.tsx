@@ -16,6 +16,8 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/hooks/use-toast";
 import { formatPrice } from "@/lib/utils";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
 
 interface Product {
   id: string;
@@ -155,35 +157,34 @@ export default function GeneratorPage() {
       : result;
 
   return (
-    <div className="p-6">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Generador de Textos</h1>
-        <p className="text-gray-500 text-sm mt-1">
-          Genera títulos y descripciones optimizadas con IA
-        </p>
-      </div>
+    <div className="page-padding max-w-screen-xl mx-auto">
+      <PageHeader
+        title="Generador de Textos"
+        subtitle="Genera títulos y descripciones optimizadas con IA"
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left: Configuration */}
         <div className="space-y-4">
-          <Card>
+          <Card className="card-base shadow-none">
             <CardHeader>
-              <CardTitle>Configuración</CardTitle>
+              <CardTitle className="text-dm-text text-base">Configuración</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <Label>Buscar producto</Label>
+                <Label className="text-dm-text-muted text-xs uppercase tracking-wide">Buscar producto</Label>
                 <Input
                   placeholder="Nombre o SKU..."
                   value={searchProduct}
                   onChange={(e) => setSearchProduct(e.target.value)}
+                  className="input-base"
                 />
               </div>
 
               <div className="space-y-2">
-                <Label>Seleccionar producto</Label>
+                <Label className="text-dm-text-muted text-xs uppercase tracking-wide">Seleccionar producto</Label>
                 <Select value={selectedProductId} onValueChange={setSelectedProductId}>
-                  <SelectTrigger>
+                  <SelectTrigger className="border-dm-border">
                     <SelectValue placeholder="Elige un producto..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -197,9 +198,9 @@ export default function GeneratorPage() {
               </div>
 
               <div className="space-y-2">
-                <Label>Plantilla (opcional)</Label>
+                <Label className="text-dm-text-muted text-xs uppercase tracking-wide">Plantilla (opcional)</Label>
                 <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId}>
-                  <SelectTrigger>
+                  <SelectTrigger className="border-dm-border">
                     <SelectValue placeholder="Sin plantilla" />
                   </SelectTrigger>
                   <SelectContent>
@@ -216,7 +217,7 @@ export default function GeneratorPage() {
               <Button
                 onClick={handleGenerate}
                 disabled={!selectedProductId || generating}
-                className="w-full"
+                className="w-full bg-dm-gold hover:bg-dm-gold-dark text-white border-0"
               >
                 <Wand2 className="h-4 w-4 mr-2" />
                 {generating ? "Generando..." : "Generar texto"}
@@ -226,13 +227,13 @@ export default function GeneratorPage() {
 
           {/* Product Preview */}
           {selectedProduct && (
-            <Card>
+            <Card className="card-base shadow-none">
               <CardHeader>
-                <CardTitle>Vista previa del producto</CardTitle>
+                <CardTitle className="text-dm-text text-base">Vista previa del producto</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="flex gap-3">
-                  <div className="w-16 h-16 bg-gray-100 rounded-lg overflow-hidden shrink-0">
+                  <div className="w-16 h-16 bg-dm-bg rounded-lg overflow-hidden shrink-0 border border-dm-border">
                     {selectedProduct.images.find((i) => i.isCover) ? (
                       <Image
                         src={selectedProduct.images.find((i) => i.isCover)!.url}
@@ -243,18 +244,18 @@ export default function GeneratorPage() {
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center">
-                        <Package className="h-6 w-6 text-gray-300" />
+                        <Package className="h-6 w-6 text-dm-border-strong" />
                       </div>
                     )}
                   </div>
                   <div>
-                    <p className="font-medium text-sm">{selectedProduct.title}</p>
-                    <p className="text-xs text-gray-400">{selectedProduct.sku}</p>
-                    <p className="text-blue-600 font-bold text-sm mt-1">
+                    <p className="font-medium text-sm text-dm-text">{selectedProduct.title}</p>
+                    <p className="text-xs text-dm-text-muted">{selectedProduct.sku}</p>
+                    <p className="text-dm-gold font-bold text-sm mt-1">
                       {formatPrice(selectedProduct.price)}
                     </p>
                     {selectedProduct.variants.length > 0 && (
-                      <p className="text-xs text-gray-500 mt-1">
+                      <p className="text-xs text-dm-text-muted mt-1">
                         Tallas:{" "}
                         {selectedProduct.variants.map((v) => v.size).filter(Boolean).join(", ")}
                       </p>
@@ -269,10 +270,10 @@ export default function GeneratorPage() {
         {/* Right: Results */}
         <div>
           {result ? (
-            <Card>
+            <Card className="card-base shadow-none">
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <CardTitle>Resultado</CardTitle>
+                  <CardTitle className="text-dm-text text-base">Resultado</CardTitle>
                   <div className="flex gap-1">
                     {(["main", "1", "2"] as const).map((v) => (
                       <button
@@ -280,8 +281,8 @@ export default function GeneratorPage() {
                         onClick={() => setSelectedVariation(v)}
                         className={`px-3 py-1 text-xs rounded-full font-medium transition-colors ${
                           selectedVariation === v
-                            ? "bg-blue-600 text-white"
-                            : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                            ? "bg-dm-gold text-white"
+                            : "bg-dm-bg text-dm-text-muted hover:bg-dm-surface-2"
                         }`}
                       >
                         {v === "main" ? "Principal" : `Variación ${v}`}
@@ -292,19 +293,19 @@ export default function GeneratorPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
-                  <Label className="text-xs text-gray-500 uppercase tracking-wide">
+                  <Label className="text-label">
                     Título ({currentVariation?.title?.length || 0}/100)
                   </Label>
-                  <div className="mt-1 p-3 bg-gray-50 rounded-lg text-sm font-medium">
+                  <div className="mt-1 p-3 bg-dm-bg rounded-lg text-sm font-medium text-dm-text border border-dm-border">
                     {currentVariation?.title}
                   </div>
                 </div>
 
                 <div>
-                  <Label className="text-xs text-gray-500 uppercase tracking-wide">
+                  <Label className="text-label">
                     Descripción ({currentVariation?.description?.length || 0} chars)
                   </Label>
-                  <div className="mt-1 p-3 bg-gray-50 rounded-lg text-sm whitespace-pre-wrap">
+                  <div className="mt-1 p-3 bg-dm-bg rounded-lg text-sm whitespace-pre-wrap text-dm-text border border-dm-border">
                     {currentVariation?.description}
                   </div>
                 </div>
@@ -313,7 +314,7 @@ export default function GeneratorPage() {
                   onClick={handleSaveDraft}
                   disabled={saving}
                   variant="outline"
-                  className="w-full"
+                  className="w-full border-dm-border text-dm-text-muted hover:text-dm-text"
                 >
                   <Save className="h-4 w-4 mr-2" />
                   {saving ? "Guardando..." : "Guardar como borrador"}
@@ -321,10 +322,11 @@ export default function GeneratorPage() {
               </CardContent>
             </Card>
           ) : (
-            <div className="flex flex-col items-center justify-center h-64 text-gray-400 border-2 border-dashed border-gray-200 rounded-lg">
-              <Wand2 className="h-10 w-10 mb-3 opacity-30" />
-              <p className="text-sm">Selecciona un producto y haz clic en Generar</p>
-            </div>
+            <EmptyState
+              icon={Wand2}
+              title="Selecciona un producto y haz clic en Generar"
+              description="El resultado aparecerá aquí"
+            />
           )}
         </div>
       </div>

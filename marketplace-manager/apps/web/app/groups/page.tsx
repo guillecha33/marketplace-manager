@@ -18,6 +18,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
 import { formatDate, LISTING_STATUS_LABELS, LISTING_STATUS_COLORS } from "@/lib/utils";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
+import { StatusBadge } from "@/components/status-badge";
 
 interface Group {
   id: string;
@@ -63,7 +66,6 @@ export default function GroupsPage() {
     rules: "",
   });
 
-  // Historial
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyGroup, setHistoryGroup] = useState<GroupDetail | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -126,114 +128,117 @@ export default function GroupsPage() {
   };
 
   return (
-    <div className="p-6">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Grupos</h1>
-          <p className="text-gray-500 text-sm mt-1">
-            Gestiona los grupos de Facebook donde publicas
-          </p>
-        </div>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <Button size="sm">
-              <Plus className="h-4 w-4 mr-2" />
-              Agregar grupo
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <form onSubmit={handleSubmit}>
-              <DialogHeader>
-                <DialogTitle>Nuevo grupo de Facebook</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4 py-4">
-                <div className="space-y-2">
-                  <Label htmlFor="name">Nombre del grupo *</Label>
-                  <Input
-                    id="name"
-                    placeholder="Compra Venta CDMX"
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    required
-                  />
+    <div className="page-padding max-w-screen-xl mx-auto">
+      <PageHeader
+        title="Grupos"
+        subtitle="Gestiona los grupos de Facebook donde publicas"
+        actions={
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+              <Button size="sm" className="bg-dm-gold hover:bg-dm-gold-dark text-white border-0 shadow-dm-sm">
+                <Plus className="h-4 w-4 mr-1.5" />
+                Agregar grupo
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <form onSubmit={handleSubmit}>
+                <DialogHeader>
+                  <DialogTitle>Nuevo grupo de Facebook</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4 py-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="name" className="text-dm-text-muted text-xs uppercase tracking-wide">Nombre del grupo *</Label>
+                    <Input
+                      id="name"
+                      placeholder="Compra Venta CDMX"
+                      value={form.name}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      className="input-base"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="fbUrl" className="text-dm-text-muted text-xs uppercase tracking-wide">URL del grupo *</Label>
+                    <Input
+                      id="fbUrl"
+                      placeholder="https://www.facebook.com/groups/..."
+                      value={form.fbUrl}
+                      onChange={(e) => setForm({ ...form, fbUrl: e.target.value })}
+                      className="input-base"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="city" className="text-dm-text-muted text-xs uppercase tracking-wide">Ciudad</Label>
+                    <Input
+                      id="city"
+                      placeholder="CDMX, Guadalajara..."
+                      value={form.city}
+                      onChange={(e) => setForm({ ...form, city: e.target.value })}
+                      className="input-base"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="categories" className="text-dm-text-muted text-xs uppercase tracking-wide">Categorías</Label>
+                    <Input
+                      id="categories"
+                      placeholder="Disfraces, Halloween, Ropa..."
+                      value={form.categories}
+                      onChange={(e) => setForm({ ...form, categories: e.target.value })}
+                      className="input-base"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="rules" className="text-dm-text-muted text-xs uppercase tracking-wide">Reglas del grupo</Label>
+                    <Textarea
+                      id="rules"
+                      placeholder="Notas sobre las reglas o restricciones del grupo..."
+                      value={form.rules}
+                      onChange={(e) => setForm({ ...form, rules: e.target.value })}
+                      className="input-base resize-none"
+                      rows={3}
+                    />
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="fbUrl">URL del grupo *</Label>
-                  <Input
-                    id="fbUrl"
-                    placeholder="https://www.facebook.com/groups/..."
-                    value={form.fbUrl}
-                    onChange={(e) => setForm({ ...form, fbUrl: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="city">Ciudad</Label>
-                  <Input
-                    id="city"
-                    placeholder="CDMX, Guadalajara..."
-                    value={form.city}
-                    onChange={(e) => setForm({ ...form, city: e.target.value })}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="categories">Categorías</Label>
-                  <Input
-                    id="categories"
-                    placeholder="Disfraces, Halloween, Ropa..."
-                    value={form.categories}
-                    onChange={(e) => setForm({ ...form, categories: e.target.value })}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="rules">Reglas del grupo</Label>
-                  <Textarea
-                    id="rules"
-                    placeholder="Notas sobre las reglas o restricciones del grupo..."
-                    value={form.rules}
-                    onChange={(e) => setForm({ ...form, rules: e.target.value })}
-                    rows={3}
-                  />
-                </div>
-              </div>
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-                  Cancelar
-                </Button>
-                <Button type="submit" disabled={saving}>
-                  {saving ? "Guardando..." : "Agregar grupo"}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-      </div>
+                <DialogFooter>
+                  <Button type="button" variant="outline" className="border-dm-border text-dm-text-muted" onClick={() => setOpen(false)}>
+                    Cancelar
+                  </Button>
+                  <Button type="submit" disabled={saving} className="bg-dm-gold hover:bg-dm-gold-dark text-white border-0">
+                    {saving ? "Guardando..." : "Agregar grupo"}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        }
+      />
 
       {loading ? (
-        <div className="text-center text-gray-400 py-8">Cargando...</div>
+        <div className="text-center text-dm-text-muted py-8 text-sm">Cargando...</div>
       ) : groups.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-48 text-gray-400 border-2 border-dashed rounded-lg">
-          <Users className="h-12 w-12 mb-3 opacity-30" />
-          <p>No hay grupos registrados</p>
-          <p className="text-sm mt-1">Agrega los grupos de Facebook donde vendes</p>
-        </div>
+        <EmptyState
+          icon={Users}
+          title="No hay grupos registrados"
+          description="Agrega los grupos de Facebook donde vendes."
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {groups.map((group) => (
-            <Card key={group.id} className={!group.active ? "opacity-60" : ""}>
+            <Card key={group.id} className={`card-base shadow-none ${!group.active ? "opacity-60" : ""}`}>
               <CardContent className="p-4">
                 <div className="flex items-start justify-between mb-2">
                   <div>
-                    <h3 className="font-medium text-gray-900">{group.name}</h3>
+                    <h3 className="font-medium text-dm-text">{group.name}</h3>
                     {group.city && (
-                      <p className="text-xs text-gray-400">{group.city}</p>
+                      <p className="text-xs text-dm-text-muted">{group.city}</p>
                     )}
                   </div>
                   <span
-                    className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                    className={`text-xs px-2 py-0.5 rounded-md font-medium border ${
                       group.active
-                        ? "bg-green-100 text-green-700"
-                        : "bg-gray-100 text-gray-600"
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : "bg-gray-100 text-gray-500 border-gray-200"
                     }`}
                   >
                     {group.active ? "Activo" : "Inactivo"}
@@ -241,39 +246,39 @@ export default function GroupsPage() {
                 </div>
 
                 {group.categories && (
-                  <p className="text-xs text-gray-500 mb-2">
+                  <p className="text-xs text-dm-text-muted mb-2">
                     Categorías: {group.categories}
                   </p>
                 )}
 
                 {group.rules && (
-                  <p className="text-xs text-gray-400 mb-3 line-clamp-2">
+                  <p className="text-xs text-dm-text-muted mb-3 line-clamp-2">
                     {group.rules}
                   </p>
                 )}
 
-                <div className="flex items-center justify-between pt-2 border-t">
-                  <span className="text-xs text-gray-400">
+                <div className="flex items-center justify-between pt-2 border-t border-dm-border">
+                  <span className="text-xs text-dm-text-muted">
                     {group._count?.listings || 0} publicaciones
                   </span>
                   <div className="flex gap-2 items-center">
                     <Button
                       size="sm"
                       variant="outline"
-                      className="text-xs h-7 px-2"
+                      className="text-xs h-7 px-2 border-dm-border text-dm-text-muted hover:text-dm-text"
                       onClick={() => handleViewHistory(group)}
                     >
                       <History className="h-3 w-3 mr-1" />
                       Historial
                     </Button>
-                    <span className="text-xs text-gray-400">
+                    <span className="text-xs text-dm-text-muted">
                       {formatDate(group.createdAt)}
                     </span>
                     <a
                       href={group.fbUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-blue-500 hover:text-blue-700"
+                      className="text-dm-gold hover:text-dm-gold-dark"
                     >
                       <ExternalLink className="h-4 w-4" />
                     </a>
@@ -295,12 +300,12 @@ export default function GroupsPage() {
             </DialogTitle>
           </DialogHeader>
           {historyLoading ? (
-            <div className="text-center text-gray-400 py-8">Cargando...</div>
+            <div className="text-center text-dm-text-muted py-8 text-sm">Cargando...</div>
           ) : historyGroup && historyGroup.listings.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-32 text-gray-400">
-              <Package className="h-8 w-8 mb-2 opacity-30" />
-              <p className="text-sm">No hay publicaciones en este grupo</p>
-            </div>
+            <EmptyState
+              icon={Package}
+              title="No hay publicaciones en este grupo"
+            />
           ) : (
             <div className="space-y-3">
               {historyGroup?.listings.map((entry) => {
@@ -308,9 +313,9 @@ export default function GroupsPage() {
                 return (
                   <div
                     key={entry.id}
-                    className="flex items-center gap-3 p-3 border rounded-lg"
+                    className="flex items-center gap-3 p-3 border border-dm-border rounded-lg"
                   >
-                    <div className="w-10 h-10 bg-gray-100 rounded overflow-hidden shrink-0">
+                    <div className="w-10 h-10 bg-dm-bg rounded-lg overflow-hidden shrink-0 border border-dm-border">
                       {coverImg ? (
                         <Image
                           src={coverImg.url}
@@ -321,16 +326,16 @@ export default function GroupsPage() {
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center">
-                          <Package className="h-4 w-4 text-gray-300" />
+                          <Package className="h-4 w-4 text-dm-border-strong" />
                         </div>
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate">
+                      <p className="text-sm font-medium text-dm-text truncate">
                         {entry.listing.product.title}
                       </p>
                       {entry.listing.draft?.title && (
-                        <p className="text-xs text-gray-500 truncate">
+                        <p className="text-xs text-dm-text-muted truncate">
                           {entry.listing.draft.title}
                         </p>
                       )}
@@ -343,7 +348,7 @@ export default function GroupsPage() {
                       >
                         {LISTING_STATUS_LABELS[entry.listing.status] || entry.listing.status}
                       </span>
-                      <span className="text-xs text-gray-400">
+                      <span className="text-xs text-dm-text-muted">
                         {entry.sharedAt ? formatDate(entry.sharedAt) : "—"}
                       </span>
                     </div>

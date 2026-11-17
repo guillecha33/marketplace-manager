@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { PublishResult } from "../types";
+import { fetchListings } from "../api";
 import { IconExternalLink } from "./Icons";
 
 interface Props {
@@ -20,12 +21,22 @@ const STATUS_LABELS: Record<PublishResult["status"], string> = {
 
 export function TabHistory({ refreshTrigger }: Props) {
   const [results, setResults] = useState<PublishResult[]>([]);
+  const [dbCount, setDbCount] = useState<number | null>(null);
+  const [dbError, setDbError] = useState(false);
 
   useEffect(() => {
     chrome.storage.local.get("publishResults", (data) => {
       const stored = (data["publishResults"] as PublishResult[] | undefined) ?? [];
       setResults(stored);
     });
+
+    // Sincronizar con la base de datos del servidor
+    fetchListings()
+      .then((listings) => setDbCount(listings.length))
+      .catch(() => {
+        setDbCount(null);
+        setDbError(true);
+      });
   }, [refreshTrigger]);
 
   function clearHistory() {
@@ -41,17 +52,27 @@ export function TabHistory({ refreshTrigger }: Props) {
           <polyline points="12 6 12 12 16 14" />
         </svg>
         <p className="text-sm text-center">No hay publicaciones confirmadas todavía.</p>
+        {dbCount !== null && dbCount > 0 && (
+          <p className="text-xs text-blue-500 text-center">
+            Hay {dbCount} publicaciones guardadas en la base de datos.
+          </p>
+        )}
       </div>
     );
   }
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center justify-between p-3 border-b border-gray-200">
-        <p className="text-xs text-gray-500">{results.length} registros</p>
+      <div className="flex items-center justify-between p-3 border-b border-gray-200 gap-2">
+        <div className="min-w-0">
+          <p className="text-xs text-gray-500">{results.length} en extensión</p>
+          {dbCount !== null && !dbError && (
+            <p className="text-xs text-blue-500">{dbCount} en base de datos</p>
+          )}
+        </div>
         <button
           onClick={clearHistory}
-          className="text-xs text-red-500 hover:text-red-700"
+          className="text-xs text-red-500 hover:text-red-700 flex-shrink-0"
         >
           Limpiar todo
         </button>
@@ -79,6 +100,9 @@ export function TabHistory({ refreshTrigger }: Props) {
                     timeStyle: "short",
                   })}
                 </p>
+                {r.fbUrl && (
+                  <p className="text-xs text-gray-400 mt-0.5 truncate font-mono">{r.fbUrl}</p>
+                )}
               </div>
               {r.fbUrl && (
                 <a

@@ -27,6 +27,8 @@ import {
   formatDate,
   formatPrice,
 } from "@/lib/utils";
+import { PageHeader } from "@/components/page-header";
+import { EmptyState } from "@/components/empty-state";
 
 interface Listing {
   id: string;
@@ -84,7 +86,6 @@ export default function InventoryPage() {
     }
   };
 
-  // Summary stats
   const stats = {
     total: listings.length,
     published: listings.filter((l) => l.status === "PUBLISHED").length,
@@ -94,73 +95,72 @@ export default function InventoryPage() {
   };
 
   return (
-    <div className="p-6">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Inventario</h1>
-          <p className="text-gray-500 text-sm mt-1">
-            Historial y estado de todas las publicaciones
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            const a = document.createElement("a");
-            a.href = "/api/listings?format=csv";
-            a.download = "";
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-          }}
-        >
-          <Download className="h-4 w-4 mr-2" />
-          Exportar CSV
-        </Button>
-      </div>
+    <div className="page-padding max-w-screen-xl mx-auto">
+      <PageHeader
+        title="Inventario"
+        subtitle="Historial y estado de todas las publicaciones"
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-dm-border text-dm-text-muted hover:text-dm-text"
+            onClick={() => {
+              const a = document.createElement("a");
+              a.href = "/api/listings?format=csv";
+              a.download = "";
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+            }}
+          >
+            <Download className="h-4 w-4 mr-1.5" />
+            Exportar CSV
+          </Button>
+        }
+      />
 
       {/* Summary cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <Card>
+        <Card className="card-base shadow-none">
           <CardContent className="p-4">
             <div className="flex items-center gap-2">
-              <TrendingUp className="h-5 w-5 text-green-600" />
+              <TrendingUp className="h-5 w-5 text-dm-success" />
               <div>
-                <p className="text-xs text-gray-500">Publicados</p>
-                <p className="text-2xl font-bold text-green-700">{stats.published}</p>
+                <p className="text-xs text-dm-text-muted">Publicados</p>
+                <p className="text-2xl font-bold text-dm-success">{stats.published}</p>
               </div>
             </div>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="card-base shadow-none">
           <CardContent className="p-4">
             <div className="flex items-center gap-2">
-              <Package className="h-5 w-5 text-blue-600" />
+              <Package className="h-5 w-5 text-dm-gold" />
               <div>
-                <p className="text-xs text-gray-500">Vendidos</p>
-                <p className="text-2xl font-bold text-blue-700">{stats.sold}</p>
+                <p className="text-xs text-dm-text-muted">Vendidos</p>
+                <p className="text-2xl font-bold text-dm-gold">{stats.sold}</p>
               </div>
             </div>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="card-base shadow-none">
           <CardContent className="p-4">
             <div className="flex items-center gap-2">
-              <Pause className="h-5 w-5 text-gray-500" />
+              <Pause className="h-5 w-5 text-dm-text-muted" />
               <div>
-                <p className="text-xs text-gray-500">Pausados</p>
-                <p className="text-2xl font-bold text-gray-600">{stats.paused}</p>
+                <p className="text-xs text-dm-text-muted">Pausados</p>
+                <p className="text-2xl font-bold text-dm-text-muted">{stats.paused}</p>
               </div>
             </div>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="card-base shadow-none">
           <CardContent className="p-4">
             <div className="flex items-center gap-2">
-              <AlertCircle className="h-5 w-5 text-orange-500" />
+              <AlertCircle className="h-5 w-5 text-dm-warning" />
               <div>
-                <p className="text-xs text-gray-500">Actualizar</p>
-                <p className="text-2xl font-bold text-orange-600">{stats.needsUpdate}</p>
+                <p className="text-xs text-dm-text-muted">Actualizar</p>
+                <p className="text-2xl font-bold text-dm-warning">{stats.needsUpdate}</p>
               </div>
             </div>
           </CardContent>
@@ -170,7 +170,7 @@ export default function InventoryPage() {
       {/* Filters */}
       <div className="flex gap-3 mb-4">
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-44">
+          <SelectTrigger className="w-44 border-dm-border h-9 text-sm">
             <SelectValue placeholder="Todos los estados" />
           </SelectTrigger>
           <SelectContent>
@@ -186,33 +186,34 @@ export default function InventoryPage() {
 
       {/* Table */}
       {loading ? (
-        <div className="text-center text-gray-400 py-8">Cargando...</div>
+        <div className="text-center text-dm-text-muted py-8 text-sm">Cargando...</div>
       ) : listings.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-48 text-gray-400 border-2 border-dashed rounded-lg">
-          <Package className="h-12 w-12 mb-3 opacity-30" />
-          <p>No hay publicaciones</p>
-        </div>
+        <EmptyState
+          icon={Package}
+          title="No hay publicaciones"
+          description="Confirma publicaciones desde el Preparador."
+        />
       ) : (
-        <Card>
+        <Card className="card-base shadow-none overflow-hidden">
           <Table>
             <TableHeader>
-              <TableRow>
-                <TableHead>Producto</TableHead>
-                <TableHead>Título publicación</TableHead>
-                <TableHead>Precio</TableHead>
-                <TableHead>Estado</TableHead>
-                <TableHead>Fecha</TableHead>
-                <TableHead>Acciones</TableHead>
+              <TableRow className="border-dm-border hover:bg-dm-bg">
+                <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Producto</TableHead>
+                <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Título publicación</TableHead>
+                <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Precio</TableHead>
+                <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Estado</TableHead>
+                <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Fecha</TableHead>
+                <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Acciones</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {listings.map((listing) => {
                 const coverImg = listing.product.images.find((i) => i.isCover);
                 return (
-                  <TableRow key={listing.id}>
+                  <TableRow key={listing.id} className="border-dm-border hover:bg-dm-bg">
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 bg-gray-100 rounded overflow-hidden shrink-0">
+                        <div className="w-8 h-8 bg-dm-bg rounded-lg overflow-hidden shrink-0 border border-dm-border">
                           {coverImg ? (
                             <Image
                               src={coverImg.url}
@@ -223,22 +224,22 @@ export default function InventoryPage() {
                             />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center">
-                              <Package className="h-3 w-3 text-gray-300" />
+                              <Package className="h-3 w-3 text-dm-border-strong" />
                             </div>
                           )}
                         </div>
-                        <span className="text-sm font-medium line-clamp-1 max-w-32">
+                        <span className="text-sm font-medium text-dm-text line-clamp-1 max-w-32">
                           {listing.product.title}
                         </span>
                       </div>
                     </TableCell>
                     <TableCell>
-                      <span className="text-sm text-gray-600 line-clamp-1 max-w-48">
+                      <span className="text-sm text-dm-text-muted line-clamp-1 max-w-48">
                         {listing.draft?.title || "—"}
                       </span>
                     </TableCell>
                     <TableCell>
-                      <span className="text-sm font-medium">
+                      <span className="text-sm font-medium text-dm-text">
                         {formatPrice(listing.product.price)}
                       </span>
                     </TableCell>
@@ -253,7 +254,7 @@ export default function InventoryPage() {
                       </span>
                     </TableCell>
                     <TableCell>
-                      <span className="text-xs text-gray-400">
+                      <span className="text-xs text-dm-text-muted">
                         {formatDate(listing.createdAt)}
                       </span>
                     </TableCell>
@@ -264,7 +265,7 @@ export default function InventoryPage() {
                             href={listing.fbUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-blue-500 hover:text-blue-700"
+                            className="text-dm-gold hover:text-dm-gold-dark"
                           >
                             <ExternalLink className="h-4 w-4" />
                           </a>
@@ -274,7 +275,7 @@ export default function InventoryPage() {
                             <Button
                               size="sm"
                               variant="outline"
-                              className="text-xs h-7"
+                              className="text-xs h-7 border-dm-border text-dm-text-muted hover:text-dm-text"
                               onClick={() => updateStatus(listing.id, "SOLD")}
                             >
                               Vendido
@@ -282,7 +283,7 @@ export default function InventoryPage() {
                             <Button
                               size="sm"
                               variant="outline"
-                              className="text-xs h-7"
+                              className="text-xs h-7 border-dm-border text-dm-text-muted hover:text-dm-text"
                               onClick={() => updateStatus(listing.id, "PAUSED")}
                             >
                               Pausar
@@ -293,7 +294,7 @@ export default function InventoryPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="text-xs h-7"
+                            className="text-xs h-7 border-dm-border text-dm-text-muted hover:text-dm-text"
                             onClick={() => updateStatus(listing.id, "PUBLISHED")}
                           >
                             Reactivar
@@ -303,10 +304,10 @@ export default function InventoryPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="text-xs h-7"
+                            className="text-xs h-7 border-dm-border text-dm-text-muted hover:text-dm-text"
                             onClick={() => updateStatus(listing.id, "NEEDS_UPDATE")}
                           >
-                            ⚠ Actualizar
+                            Actualizar
                           </Button>
                         )}
                       </div>

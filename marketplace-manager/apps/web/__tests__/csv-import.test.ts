@@ -1,0 +1,121 @@
+import { describe, it, expect } from "vitest";
+import { findColumn, mapRow, rowSchema, normalizeRow, COLUMN_MAP } from "../lib/csv-import";
+
+describe("findColumn", () => {
+  it("encuentra columna con nombre exacto", () => {
+    expect(findColumn(["sku", "title", "price"], ["sku", "SKU"])).toBe("sku");
+  });
+
+  it("es case-insensitive", () => {
+    expect(findColumn(["SKU", "Titulo"], ["sku"])).toBe("SKU");
+  });
+
+  it("devuelve undefined si no hay match", () => {
+    expect(findColumn(["foo", "bar"], ["sku", "SKU"])).toBeUndefined();
+  });
+
+  it("encuentra alias de columna (precio → price)", () => {
+    expect(findColumn(["precio", "titulo"], COLUMN_MAP.price)).toBe("precio");
+  });
+});
+
+describe("mapRow", () => {
+  it("mapea columnas estándar", () => {
+    const raw = { sku: "ABC-001", title: "Disfraz", price: "150", stock: "5" };
+    const headers = ["sku", "title", "price", "stock"];
+    const result = mapRow(raw, headers);
+    expect(result.sku).toBe("ABC-001");
+    expect(result.title).toBe("Disfraz");
+    expect(result.price).toBe("150");
+    expect(result.stock).toBe("5");
+  });
+
+  it("mapea columnas con nombres alternativos", () => {
+    const raw = { SKU: "X-001", Título: "Bruja", Precio: "200" };
+    const headers = ["SKU", "Título", "Precio"];
+    const result = mapRow(raw, headers);
+    expect(result.sku).toBe("X-001");
+    expect(result.title).toBe("Bruja");
+    expect(result.price).toBe("200");
+  });
+
+  it("deja undefined para columnas faltantes", () => {
+    const raw = { sku: "X-001", title: "Test" };
+    const result = mapRow(raw, ["sku", "title"]);
+    expect(result.price).toBeUndefined();
+    expect(result.stock).toBeUndefined();
+  });
+});
+
+describe("rowSchema", () => {
+  it("valida fila correcta", () => {
+    const result = rowSchema.safeParse({ sku: "A-001", title: "Disfraz", price: "150" });
+    expect(result.success).toBe(true);
+  });
+
+  it("rechaza sku vacío", () => {
+    const result = rowSchema.safeParse({ sku: "", title: "Disfraz", price: "150" });
+    expect(result.success).toBe(false);
+  });
+
+  it("rechaza precio 0", () => {
+    const result = rowSchema.safeParse({ sku: "A", title: "T", price: "0" });
+    expect(result.success).toBe(false);
+  });
+
+  it("rechaza precio negativo", () => {
+    const result = rowSchema.safeParse({ sku: "A", title: "T", price: "-10" });
+    expect(result.success).toBe(false);
+  });
+
+  it("rechaza precio no numérico", () => {
+    const result = rowSchema.safeParse({ sku: "A", title: "T", price: "abc" });
+    expect(result.success).toBe(false);
+  });
+
+  it("acepta stock opcional vacío", () => {
+    const result = rowSchema.safeParse({ sku: "A", title: "T", price: "100", stock: "" });
+    expect(result.success).toBe(true);
+  });
+
+  it("rechaza stock negativo", () => {
+    const result = rowSchema.safeParse({ sku: "A", title: "T", price: "100", stock: "-1" });
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("normalizeRow", () => {
+  it("normaliza valores correctamente", () => {
+    const validated = { sku: " ABC ", title: " Disfraz ", price: "150.50" };
+    const mapped = { description: " Descripción ", category: " Disfraces ", salePrice: "120", stock: "10" };
+    const result = normalizeRow(validated, mapped);
+
+    expect(result.sku).toBe("ABC");
+    expect(result.title).toBe("Disfraz");
+    expect(result.price).toBe(150.5);
+    expect(result.salePrice).toBe(120);
+    expect(result.category).toBe("Disfraces");
+    expect(result.stock).toBe(10);
+    expect(result.status).toBe("ACTIVE");
+  });
+
+  it("usa 'General' cuando no hay categoría", () => {
+    const result = normalizeRow({ sku: "A", title: "T", price: "50" }, {});
+    expect(result.category).toBe("General");
+  });
+
+  it("usa descripción vacía cuando no hay descripción", () => {
+    const result = normalizeRow({ sku: "A", title: "T", price: "50" }, {});
+    expect(result.description).toBe("");
+  });
+
+  it("salePrice es null cuando no viene", () => {
+    const result = normalizeRow({ sku: "A", title: "T", price: "50" }, {});
+    expect(result.salePrice).toBeNull();
+  });
+
+  it("stock es 0 cuando no viene", () => {
+    const result = normalizeRow({ sku: "A", title: "T", price: "50" }, {});
+    expect(result.stock).toBe(0);
+  });
+});
