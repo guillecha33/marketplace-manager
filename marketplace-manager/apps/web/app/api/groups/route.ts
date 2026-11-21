@@ -12,7 +12,7 @@ const groupSchema = z.object({
   active: z.boolean().optional().default(true),
 });
 
-export async function GET() {
+export async function GET(_req: NextRequest) {
   const s = await requireSession();
   if (s instanceof Response) return s;
   try {
