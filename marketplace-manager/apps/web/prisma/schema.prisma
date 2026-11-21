@@ -121,3 +121,13 @@ model ListingGroup {
   listing    Listing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
   group      Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
 }
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         String    @default("ADMIN")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
