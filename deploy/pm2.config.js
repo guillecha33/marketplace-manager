@@ -1,8 +1,24 @@
 /**
  * PM2 — Configuración de producción para el Publicador de Ventas (Next.js)
  *
+ * IMPORTANTE: NO compilar en el Droplet de producción.
+ * El artefacto se genera en GitHub Actions y se descarga ya compilado.
+ * Ver: docs/deploy-standalone.md para el flujo completo.
+ *
+ * RUTA DE server.js:
+ * La ubicación depende de si Next.js detecta el monorepo correctamente.
+ * Verificar tras el primer build con:
+ *   find /var/www/publicador/current -name "server.js"
+ *
+ * Opciones conocidas:
+ *   opción A (plana):   current/server.js
+ *   opción B (monorepo): current/apps/web/server.js
+ *
+ * El workflow de GitHub Actions (build-standalone.yml) detecta y registra
+ * la ubicación real. Ajustar `script` y `cwd` abajo si difiere.
+ *
  * Uso:
- *   pm2 start deploy/pm2.config.js
+ *   pm2 start /var/www/publicador/deploy/pm2.config.js
  *   pm2 save
  *   pm2 startup
  *
@@ -16,11 +32,18 @@ module.exports = {
     {
       // ── Identificación ──────────────────────────────────────────────────────
       name: "publicador-web",
-      script: "node_modules/.bin/next",
-      args: "start",
 
-      // Directorio raíz de la app Next.js (ajustar si se cambia la estructura)
-      cwd: "/var/www/publicador/marketplace-manager/apps/web",
+      // server.js generado por `next build` con output: "standalone".
+      // No necesita pnpm ni next CLI — incluye todas sus dependencias.
+      //
+      // AJUSTAR si la ubicación real difiere (ver nota en cabecera).
+      // El GitHub Actions step "Detectar server.js" registra la ruta exacta.
+      script: "server.js",
+
+      // cwd apunta al directorio donde está server.js (raíz del standalone).
+      // Con releases versionados, este symlink apunta al release activo:
+      //   /var/www/publicador/current → /var/www/publicador/releases/FECHA
+      cwd: "/var/www/publicador/current",
 
       // ── Modo fork (1 proceso, no cluster) ──────────────────────────────────
       // Se elige fork porque el servidor tiene ~1 GB de RAM disponible.
@@ -29,7 +52,11 @@ module.exports = {
       instances: 1,
 
       // ── Reinicio automático por memoria ────────────────────────────────────
-      // Next.js con caché de ISR puede crecer; 700 MB deja margen antes del límite de 1 GB.
+      // LIMITACIÓN: max_memory_restart mide memoria RSS vía /proc y no previene
+      // OOM kill del kernel. Si el proceso crece bruscamente más allá del límite
+      // antes de que PM2 lo detecte, el kernel lo matará de todas formas.
+      // Para prevención real de OOM: configurar cgroups o añadir swap en el Droplet.
+      // 700 MB deja ~300 MB de margen para el SO y otros procesos en un Droplet de 1 GB.
       max_memory_restart: "700M",
 
       // ── Logs ───────────────────────────────────────────────────────────────
@@ -51,6 +78,9 @@ module.exports = {
       env: {
         NODE_ENV: "production",
         PORT: "3001",
+        // Standalone escucha solo en loopback; Nginx hace el proxy externo.
+        // Evita exponer el puerto directamente a internet.
+        HOSTNAME: "127.0.0.1",
 
         // Base de datos PostgreSQL
         DATABASE_URL: "postgresql://USUARIO:PASSWORD@localhost:5432/publicador_db",

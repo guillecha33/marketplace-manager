@@ -2,7 +2,6 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    // @ts-expect-error — prefer_related_applications es válido en el estándar PWA
     prefer_related_applications: false,
     name: "Marketplace Manager — Disfraces Mary",
     short_name: "Marketplace DM",
@@ -39,7 +38,6 @@ export default function manifest(): MetadataRoute.Manifest {
         src: "/icon512.png",
         sizes: "512x512",
         type: "image/png",
-        // @ts-expect-error — 'purpose' es válido en el estándar aunque el tipo lo omita
         purpose: "maskable",
       },
     ],

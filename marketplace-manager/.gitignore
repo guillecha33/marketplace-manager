@@ -7,3 +7,10 @@ node_modules/
 public/uploads/
 .DS_Store
 dist/
+
+# pnpm-lock generado por error en apps/web (el correcto está en la raíz del monorepo)
+apps/web/pnpm-lock.yaml
+
+# Build artifacts
+tsconfig.tsbuildinfo
+apps/web/tsconfig.tsbuildinfo
