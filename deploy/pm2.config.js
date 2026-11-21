@@ -36,8 +36,10 @@ module.exports = {
       // server.js generado por `next build` con output: "standalone".
       // No necesita pnpm ni next CLI — incluye todas sus dependencias.
       //
-      // AJUSTAR si la ubicación real difiere (ver nota en cabecera).
-      // El GitHub Actions step "Detectar server.js" registra la ruta exacta.
+      // RUTA CONFIRMADA por GitHub Actions build (commit c023b87):
+      //   .next/standalone/apps/web/server.js  ← monorepo pnpm
+      // El tar empaqueta el contenido del standalone root, así que al extraer
+      // server.js queda directamente en el cwd (no en un subdirectorio).
       script: "server.js",
 
       // cwd apunta al directorio donde está server.js (raíz del standalone).
