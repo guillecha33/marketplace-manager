@@ -13,6 +13,10 @@ import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import type { Session } from "next-auth";
 
+// requireSyncKey vive en lib/sync-key.ts (sin dependencia de next-auth)
+// para poder testearse de forma aislada. Se re-exporta aquí por conveniencia.
+export { requireSyncKey } from "@/lib/sync-key";
+
 /** Respuesta 401 estándar para rutas de API */
 function unauthorized() {
   return NextResponse.json(
@@ -55,32 +59,3 @@ export function requireRole(
   return null;
 }
 
-/**
- * Verifica autenticación de endpoints de sincronización internos (DM ↔ Publicador).
- * Usa la cabecera X-Sync-Key independiente de NextAuth.
- * Retorna null si es válido, o un Response 401/403 si no.
- */
-export function requireSyncKey(
-  request: Request | { headers: Headers }
-): NextResponse | null {
-  const syncKey = process.env.DISFRACES_MARY_SYNC_KEY;
-  if (!syncKey) {
-    return NextResponse.json(
-      { error: "Sincronización no configurada en el servidor." },
-      { status: 503 }
-    );
-  }
-
-  const headerKey = "headers" in request
-    ? (request as { headers: Headers }).headers.get("x-sync-key")
-    : null;
-
-  if (!headerKey || headerKey !== syncKey) {
-    return NextResponse.json(
-      { error: "Clave de sincronización inválida o ausente." },
-      { status: 401 }
-    );
-  }
-
-  return null;
-}
