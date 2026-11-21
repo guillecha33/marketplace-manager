@@ -93,7 +93,8 @@ async function cacheFirst(request, cacheName) {
   const cached = await caches.match(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok) {
+  // Verificación: solo cachear respuestas exitosas
+  if (response && response.status >= 200 && response.status < 300) {
     const cache = await caches.open(cacheName);
     cache.put(request, response.clone());
   }
@@ -113,7 +114,8 @@ async function cacheFirstWithExpiry(request, cacheName, days) {
   }
   try {
     const response = await fetch(request);
-    if (response.ok) {
+    // Verificación: solo cachear respuestas exitosas
+    if (response && response.status >= 200 && response.status < 300) {
       const stamped = new Response(response.clone().body, {
         status: response.status,
         statusText: response.statusText,
@@ -134,7 +136,8 @@ async function cacheFirstWithExpiry(request, cacheName, days) {
 async function networkFirst(request, cacheName) {
   try {
     const response = await fetch(request);
-    if (response.ok) {
+    // Verificación: solo cachear respuestas exitosas
+    if (response && response.status >= 200 && response.status < 300) {
       const cache = await caches.open(cacheName);
       cache.put(request, response.clone());
     }
@@ -148,7 +151,8 @@ async function networkFirst(request, cacheName) {
 async function networkFirstWithOfflineFallback(request) {
   try {
     const response = await fetch(request);
-    if (response.ok) {
+    // Verificación: solo cachear respuestas exitosas
+    if (response && response.status >= 200 && response.status < 300) {
       const cache = await caches.open(PAGES_CACHE);
       cache.put(request, response.clone());
     }

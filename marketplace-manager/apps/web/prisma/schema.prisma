@@ -25,6 +25,22 @@ model Product {
   variants    ProductVariant[]
   listings    Listing[]
   drafts      ListingDraft[]
+  syncQueue   SyncQueue[]
+}
+
+model SyncQueue {
+  id          String   @id @default(cuid())
+  productId   String
+  operation   String
+  payload     String
+  attempts    Int      @default(0)
+  maxAttempts Int      @default(3)
+  status      String   @default("PENDING")
+  lastError   String?
+  scheduledAt DateTime @default(now())
+  doneAt      DateTime?
+  createdAt   DateTime @default(now())
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
 }
 
 model ProductImage {

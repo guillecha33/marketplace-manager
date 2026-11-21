@@ -98,7 +98,7 @@ export async function createQuickProduct(input: QuickProductInput): Promise<Crea
 
   // Sincronizar con Disfraces Mary (best-effort, no falla el flujo si no está configurado)
   const { syncCreateProduct } = await import("@/lib/disfraces-mary-sync");
-  const dmId = await syncCreateProduct({
+  const dmId = await syncCreateProduct(product.id, {
     name: data.title,
     description: data.description,
     price: data.price,
@@ -130,6 +130,17 @@ export async function createQuickProduct(input: QuickProductInput): Promise<Crea
   return { productId: product.id, sku, title: product.title, variantIds };
 }
 
+function isPublicUrl(url: string): boolean {
+  if (!url) return false;
+  if (url.startsWith("/")) return false; // ruta relativa
+  try {
+    const u = new URL(url);
+    return u.hostname !== "localhost" && u.hostname !== "127.0.0.1";
+  } catch {
+    return false;
+  }
+}
+
 export async function attachImageToProduct(
   productId: string,
   url: string,
@@ -141,6 +152,7 @@ export async function attachImageToProduct(
   });
 
   // Si es la imagen de portada, sincronizar con Disfraces Mary
+  // Solo se sincronizan URLs públicas (https://...) — no rutas locales /uploads/
   if (isCover || order === 0) {
     const product = await db.product.findUnique({
       where: { id: productId },
@@ -149,7 +161,10 @@ export async function attachImageToProduct(
     if (product?.disfracesMaryCopyId) {
       const { syncUpdateProduct } = await import("@/lib/disfraces-mary-sync");
       const allUrls = product.images.map((i) => i.url);
-      await syncUpdateProduct(product.disfracesMaryCopyId, { images: allUrls });
+      const publicUrls = allUrls.filter(isPublicUrl);
+      if (publicUrls.length > 0) {
+        await syncUpdateProduct(productId, product.disfracesMaryCopyId, { images: publicUrls });
+      }
     }
   }
 

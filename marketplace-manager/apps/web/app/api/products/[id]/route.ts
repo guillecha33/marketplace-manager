@@ -57,14 +57,26 @@ export async function PUT(
       include: { images: true, variants: true },
     });
 
-    // Sincronizar estado con Disfraces Mary
-    if (product.disfracesMaryCopyId && (data.status !== undefined || data.stock !== undefined)) {
-      const { syncUpdateProduct } = await import("@/lib/disfraces-mary-sync");
-      const isActive = product.status !== "OUT_OF_STOCK" && product.status !== "PAUSED";
-      await syncUpdateProduct(product.disfracesMaryCopyId, {
-        active: isActive,
-        ...(data.stock !== undefined && { stock: data.stock }),
-      });
+    // Sincronizar con Disfraces Mary solo si hay campo relevante
+    if (product.disfracesMaryCopyId) {
+      const needsSync = data.status !== undefined || data.stock !== undefined;
+      if (needsSync) {
+        const { syncUpdateProduct } = await import("@/lib/disfraces-mary-sync");
+
+        // Reglas de visibilidad:
+        // - stock 0 → desactivar (agotado)
+        // - stock > 0 y status ACTIVE → activar
+        // - status PAUSED o SOLD → desactivar (intención admin, no reponer automáticamente)
+        // - status OUT_OF_STOCK → desactivar (igual que stock 0)
+        const stockIsZero = data.stock !== undefined ? data.stock === 0 : product.stock === 0;
+        const intentionallyPaused = product.status === "PAUSED" || product.status === "SOLD";
+        const isActive = !stockIsZero && !intentionallyPaused && product.status === "ACTIVE";
+
+        await syncUpdateProduct(product.id, product.disfracesMaryCopyId, {
+          active: isActive,
+          ...(data.stock !== undefined && { stock: data.stock }),
+        });
+      }
     }
 
     return NextResponse.json(product);

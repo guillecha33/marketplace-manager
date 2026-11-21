@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    // @ts-expect-error — prefer_related_applications es válido en el estándar PWA
+    prefer_related_applications: false,
     name: "Marketplace Manager — Disfraces Mary",
     short_name: "Marketplace DM",
     description: "Panel de gestión de publicaciones y catálogo de Disfraces Mary",
