@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import path from "path";
 
 const nextConfig: NextConfig = {
   /**
@@ -13,6 +14,21 @@ const nextConfig: NextConfig = {
    *   cp -r .next/static .next/standalone/.next/
    */
   output: "standalone",
+
+  /**
+   * outputFileTracingRoot: raíz del monorepo pnpm.
+   *
+   * CRÍTICO para pnpm workspaces: sin esto, el standalone output crea
+   * symlinks en node_modules/ que apuntan a la store de pnpm
+   * (../../../node_modules/.pnpm/) que NO existe en el artefacto.
+   * Resultado: servidor arranca pero falla con módulos no encontrados.
+   *
+   * Con esta opción, Next.js traza los archivos desde la raíz del monorepo
+   * e incluye los archivos reales de .pnpm en el standalone output.
+   *
+   * Ref: https://nextjs.org/docs/pages/api-reference/config/next-config-js/output#monorepos
+   */
+  outputFileTracingRoot: path.join(__dirname, "../../"),
 
   /**
    * Prisma necesita ser externo al bundle de Next.js para que

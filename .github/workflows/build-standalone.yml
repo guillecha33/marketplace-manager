@@ -189,14 +189,17 @@ jobs:
           echo "=== Contenido raíz standalone ==="
           ls -la "$STANDALONE_ROOT/"
           echo ""
+          echo "=== node_modules (verificar que son archivos reales, no symlinks) ==="
+          ls -la "$STANDALONE_ROOT/node_modules/" | head -20
+          echo ""
           echo "=== Engines Prisma incluidos ==="
           find "$STANDALONE_ROOT" -name "libquery_engine*" -o -name "query_engine*" | sort
           echo ""
+          echo "=== .pnpm store presente (clave para pnpm monorepo) ==="
+          ls "$STANDALONE_ROOT/node_modules/.pnpm/" 2>/dev/null | wc -l || echo "sin .pnpm (si hay symlinks = problema)"
+          echo ""
           echo "=== Tamaño total ==="
           du -sh "$STANDALONE_ROOT"
-
-          # Guardar server.js path para el empaquetado
-          echo "$SERVER_JS" > /tmp/server_js_path.txt
 
       # ── Empaquetar ──────────────────────────────────────────────────────────
       - name: Crear archivo tar.gz
@@ -207,9 +210,12 @@ jobs:
           TIMESTAMP=$(date -u +%Y%m%d-%H%M%S)
           ARCHIVE_NAME="publicador-standalone-${TIMESTAMP}-${SHORT_SHA}.tar.gz"
 
-          # tar desde el STANDALONE_ROOT para que al extraer en el Droplet
-          # quede como: ./server.js, ./public/, ./.next/
-          tar -czf "/tmp/${ARCHIVE_NAME}" -C "$STANDALONE_ROOT" .
+          # --dereference: sigue los symlinks e incluye los archivos reales.
+          # Necesario con pnpm porque el standalone crea symlinks a la store
+          # de pnpm (node_modules/.pnpm/) que debe estar incluida en el artefacto.
+          # outputFileTracingRoot en next.config.ts resuelve el origen;
+          # --dereference garantiza que el tar no contenga symlinks rotos.
+          tar -czf "/tmp/${ARCHIVE_NAME}" -C "$STANDALONE_ROOT" --dereference .
 
           # Checksum SHA-256 para verificar integridad en el Droplet
           sha256sum "/tmp/${ARCHIVE_NAME}" > "/tmp/${ARCHIVE_NAME}.sha256"
