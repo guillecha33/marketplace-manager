@@ -57,6 +57,16 @@ export async function PUT(
       include: { images: true, variants: true },
     });
 
+    // Sincronizar estado con Disfraces Mary
+    if (product.disfracesMaryCopyId && (data.status !== undefined || data.stock !== undefined)) {
+      const { syncUpdateProduct } = await import("@/lib/disfraces-mary-sync");
+      const isActive = product.status !== "OUT_OF_STOCK" && product.status !== "PAUSED";
+      await syncUpdateProduct(product.disfracesMaryCopyId, {
+        active: isActive,
+        ...(data.stock !== undefined && { stock: data.stock }),
+      });
+    }
+
     return NextResponse.json(product);
   } catch (error) {
     if (error instanceof z.ZodError) {

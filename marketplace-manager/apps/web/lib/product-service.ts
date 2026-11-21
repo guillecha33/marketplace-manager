@@ -96,6 +96,23 @@ export async function createQuickProduct(input: QuickProductInput): Promise<Crea
     },
   });
 
+  // Sincronizar con Disfraces Mary (best-effort, no falla el flujo si no está configurado)
+  const { syncCreateProduct } = await import("@/lib/disfraces-mary-sync");
+  const dmId = await syncCreateProduct({
+    name: data.title,
+    description: data.description,
+    price: data.price,
+    category: data.category,
+    tags: data.tags ? data.tags.split(",").map((t: string) => t.trim()).filter(Boolean) : [],
+    stock: data.stock,
+  });
+  if (dmId) {
+    await db.product.update({
+      where: { id: product.id },
+      data: { disfracesMaryCopyId: dmId },
+    });
+  }
+
   // Crear variantes: una por talla × audiencia
   const variantIds: string[] = [];
   for (const size of data.sizes) {
@@ -122,5 +139,19 @@ export async function attachImageToProduct(
   const img = await db.productImage.create({
     data: { productId, url, order, isCover },
   });
+
+  // Si es la imagen de portada, sincronizar con Disfraces Mary
+  if (isCover || order === 0) {
+    const product = await db.product.findUnique({
+      where: { id: productId },
+      select: { disfracesMaryCopyId: true, images: { orderBy: { order: "asc" }, select: { url: true } } },
+    });
+    if (product?.disfracesMaryCopyId) {
+      const { syncUpdateProduct } = await import("@/lib/disfraces-mary-sync");
+      const allUrls = product.images.map((i) => i.url);
+      await syncUpdateProduct(product.disfracesMaryCopyId, { images: allUrls });
+    }
+  }
+
   return img.id;
 }

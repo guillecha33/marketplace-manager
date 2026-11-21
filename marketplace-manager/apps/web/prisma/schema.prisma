@@ -18,6 +18,7 @@ model Product {
   status      String   @default("ACTIVE")
   stock       Int      @default(0)
   tags        String   @default("")
+  disfracesMaryCopyId Int?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   images      ProductImage[]
