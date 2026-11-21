@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { z } from "zod";
 
@@ -18,6 +19,8 @@ function escapeCsvCell(value: string | number | null | undefined): string {
 }
 
 export async function GET(request: NextRequest) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
@@ -89,6 +92,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const body = await request.json();
     const data = listingSchema.parse(body);

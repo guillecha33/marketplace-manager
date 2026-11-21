@@ -427,15 +427,35 @@ TRUNCATE TABLE users CASCADE;
 
 ## 8. Fase 5 — Variables de entorno y arranque
 
-### `.env` en el Droplet (NO commitear)
+### `.env` en el Droplet (NO commitear — generado en servidor)
 
-```
-DATABASE_URL="postgresql://marketplace_app:PASSWORD_SEGURO@localhost:5432/NOMBRE_DB?schema=marketplace"
+```bash
+# Generar el .env con valores reales directamente en el Droplet:
+cat > /ruta/marketplace-manager/apps/web/.env <<EOF
+DATABASE_URL="postgresql://marketplace_app:$(openssl rand -base64 24)@localhost:5432/NOMBRE_DB?schema=marketplace"
 AUTH_SECRET="$(openssl rand -base64 32)"
 NEXTAUTH_URL="https://manager.disfracesmary.com"
 DISFRACES_MARY_API_URL="http://localhost:3000"
-DISFRACES_MARY_SYNC_KEY="clave_sync_compartida"
+DISFRACES_MARY_SYNC_KEY="$(openssl rand -base64 24)"
 NODE_ENV="production"
+EOF
+chmod 600 /ruta/marketplace-manager/apps/web/.env
+```
+
+> **Nota:** `DISFRACES_MARY_SYNC_KEY` generada aquí debe coincidir con la del `.env` de Disfraces Mary.
+> Actualizar ambas al mismo tiempo y reiniciar los dos servicios.
+
+### Crear usuario administrador inicial (en Droplet)
+
+```bash
+# ADMIN_PASSWORD se genera aquí y se anota de forma segura (gestor de contraseñas)
+ADMIN_EMAIL="admin@disfracesmary.com" \
+ADMIN_PASSWORD="$(openssl rand -base64 18)" \
+ADMIN_NAME="Administrador" \
+  pnpm ts-node --compiler-options '{"module":"CommonJS"}' prisma/seed-admin.ts
+
+# El script fallará si ADMIN_PASSWORD tiene menos de 12 caracteres.
+# Guardar la contraseña en un gestor de contraseñas ANTES de continuar.
 ```
 
 > **Nota:** `?schema=marketplace` en la URL establece el `search_path` de la sesión. Prisma no necesita calificar las queries con `marketplace.`.

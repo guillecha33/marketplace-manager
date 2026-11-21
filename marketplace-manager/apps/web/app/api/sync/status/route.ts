@@ -1,9 +1,17 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { processSyncQueue } from "@/lib/disfraces-mary-sync";
+import { requireSession, requireRole } from "@/lib/api-auth";
+import type { Session } from "next-auth";
 
-/** GET /api/sync/status — estado de la cola */
+/** GET /api/sync/status — estado de la cola (requiere sesión de admin) */
 export async function GET() {
+  const session = await requireSession();
+  if (session instanceof Response) return session;
+
+  const authError = requireRole(session as Session, "ADMIN");
+  if (authError) return authError;
+
   const [pending, failed, done] = await Promise.all([
     db.syncQueue.count({ where: { status: "PENDING" } }),
     db.syncQueue.count({ where: { status: "FAILED" } }),
@@ -14,14 +22,23 @@ export async function GET() {
     where: { status: { in: ["PENDING", "FAILED"] } },
     orderBy: { createdAt: "desc" },
     take: 10,
-    select: { id: true, productId: true, operation: true, status: true, attempts: true, lastError: true, createdAt: true },
+    select: {
+      id: true, productId: true, operation: true,
+      status: true, attempts: true, lastError: true, createdAt: true,
+    },
   });
 
   return NextResponse.json({ pending, failed, done, recent });
 }
 
-/** POST /api/sync/status — procesar cola manualmente */
+/** POST /api/sync/status — procesar cola manualmente (requiere sesión de admin) */
 export async function POST() {
+  const session = await requireSession();
+  if (session instanceof Response) return session;
+
+  const authError = requireRole(session as Session, "ADMIN");
+  if (authError) return authError;
+
   const result = await processSyncQueue();
   return NextResponse.json(result);
 }

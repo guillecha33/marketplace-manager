@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { z } from "zod";
 
@@ -10,6 +11,8 @@ const draftSchema = z.object({
 });
 
 export async function GET(request: NextRequest) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const { searchParams } = new URL(request.url);
     const productId = searchParams.get("productId");
@@ -33,6 +36,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const body = await request.json();
     const data = draftSchema.parse(body);

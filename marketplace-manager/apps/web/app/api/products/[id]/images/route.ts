@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { writeFile, mkdir } from "fs/promises";
 import { join } from "path";
@@ -8,6 +9,8 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const { id } = await params;
 
@@ -90,6 +93,8 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const { id } = await params;
     const body = await request.json();
@@ -118,6 +123,8 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const { id } = await params;
     const { searchParams } = new URL(request.url);

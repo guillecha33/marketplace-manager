@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { z } from "zod";
+import { requireSession } from "@/lib/api-auth";
 
 const productSchema = z.object({
   sku: z.string().min(1),
@@ -18,6 +19,9 @@ function escapeLike(value: string): string {
 }
 
 export async function GET(request: NextRequest) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
+
   try {
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search") || "";
@@ -57,6 +61,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
+
   try {
     const body = await request.json();
     const data = productSchema.parse(body);

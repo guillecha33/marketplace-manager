@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { mockApiAuth } from "./helpers/mock-auth";
+vi.mock("@/lib/api-auth", () => mockApiAuth);
 
 // Mock Anthropic para que siempre use el fallback
 vi.mock("@anthropic-ai/sdk", () => ({

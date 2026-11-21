@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import Papa from "papaparse";
 import { z } from "zod";
@@ -50,6 +51,8 @@ interface ImportError {
 }
 
 export async function POST(request: NextRequest) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const formData = await request.formData();
     const file = formData.get("file") as File;

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { z } from "zod";
+import { requireSession } from "@/lib/api-auth";
 
 const updateSchema = z.object({
   sku: z.string().min(1).optional(),
@@ -17,6 +18,9 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
+
   try {
     const { id } = await params;
     const product = await db.product.findUnique({
@@ -46,6 +50,9 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
+
   try {
     const { id } = await params;
     const body = await request.json();
@@ -93,6 +100,9 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
+
   try {
     const { id } = await params;
     await db.product.delete({ where: { id } });
