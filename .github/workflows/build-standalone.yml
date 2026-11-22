@@ -263,12 +263,23 @@ jobs:
       #   1. rsync -aL para materializar next y react como archivos reales
       #   2. Copiar @swc/helpers desde el monorepo root (donde pnpm los hoistea)
       #   3. Copiar styled-jsx desde el monorepo root
-      - name: Resolver symlinks y copiar deps peer de Next.js
+      # ── Resolver symlinks con rsync y completar deps de Next.js ─────────────
+      # El standalone output de Next.js en pnpm monorepo incluye symlinks a
+      # node_modules/.pnpm/ que rsync puede seguir para next y react, pero
+      # el directorio .pnpm de next contiene sus propias deps (styled-jsx,
+      # @swc/helpers, @next/env, busboy, etc.) que también son necesarias en
+      # runtime y no están en el standalone/node_modules/.
+      #
+      # Solución: después del rsync del standalone, copiar el directorio
+      # node_modules/ del .pnpm entry de next — que contiene todas las deps
+      # que next necesita en runtime — al standalone/node_modules/.
+      # cp -n (no-clobber) evita sobrescribir lo que ya está.
+      - name: Resolver symlinks y completar deps de Next.js
         working-directory: marketplace-manager/apps/web
         run: |
           sudo apt-get install -y rsync -q
-          # STANDALONE_ROOT es relativo a marketplace-manager/apps/web (working-directory del paso build)
           STANDALONE_ROOT_ABS="${GITHUB_WORKSPACE}/marketplace-manager/apps/web/${STANDALONE_ROOT}"
+          MONOREPO_ROOT="${GITHUB_WORKSPACE}/marketplace-manager"
           mkdir -p /tmp/standalone-resolved
 
           echo "=== Paso 1: rsync -aL del standalone (materializa next y react) ==="
@@ -277,30 +288,50 @@ jobs:
           ls /tmp/standalone-resolved/node_modules/
 
           echo ""
-          echo "=== Paso 2: Copiar @swc/helpers desde monorepo root ==="
-          SWC_SRC=$(find "${GITHUB_WORKSPACE}/marketplace-manager/node_modules/.pnpm" \
-            -path "*/@swc+helpers*/node_modules/@swc/helpers" -maxdepth 5 -type d 2>/dev/null | head -1)
-          if [ -n "$SWC_SRC" ]; then
-            mkdir -p /tmp/standalone-resolved/node_modules/@swc
-            cp -rL "$SWC_SRC" /tmp/standalone-resolved/node_modules/@swc/helpers
-            echo "@swc/helpers copiado desde: $SWC_SRC"
-          else
-            echo "ERROR: @swc/helpers no encontrado en .pnpm"
-            find "${GITHUB_WORKSPACE}/marketplace-manager" -name "@swc" -maxdepth 6 -type d | head -5
+          echo "=== Paso 2: Copiar deps del .pnpm entry de next ==="
+          # El .pnpm entry de next contiene en su propio node_modules/ todas las deps
+          # que next requiere en runtime: @next/env, @swc/helpers, styled-jsx, etc.
+          NEXT_PNPM_DIR=$(find "$MONOREPO_ROOT/node_modules/.pnpm" \
+            -maxdepth 1 -name "next@*" -type d 2>/dev/null | head -1)
+          if [ -z "$NEXT_PNPM_DIR" ]; then
+            echo "ERROR: directorio pnpm de next no encontrado"
+            ls "$MONOREPO_ROOT/node_modules/.pnpm/" | grep "^next@" | head -5
             exit 1
           fi
+          echo "pnpm entry de next: $NEXT_PNPM_DIR"
+          echo "Paquetes en su node_modules/:"
+          ls "$NEXT_PNPM_DIR/node_modules/"
 
-          echo ""
-          echo "=== Paso 3: Copiar styled-jsx desde monorepo root ==="
-          STYLED_SRC=$(find "${GITHUB_WORKSPACE}/marketplace-manager/node_modules/.pnpm" \
-            -path "*/styled-jsx*/node_modules/styled-jsx" -maxdepth 5 -type d 2>/dev/null | head -1)
-          if [ -n "$STYLED_SRC" ]; then
-            cp -rL "$STYLED_SRC" /tmp/standalone-resolved/node_modules/styled-jsx
-            echo "styled-jsx copiado desde: $STYLED_SRC"
-          else
-            echo "ERROR: styled-jsx no encontrado en .pnpm"
-            exit 1
-          fi
+          # Copiar cada paquete del .pnpm entry de next al standalone (sin sobrescribir)
+          for pkg_dir in "$NEXT_PNPM_DIR"/node_modules/*/; do
+            pkg_name=$(basename "$pkg_dir")
+            if [ "$pkg_name" = "next" ]; then
+              continue  # next ya está en standalone
+            fi
+            dst="/tmp/standalone-resolved/node_modules/$pkg_name"
+            if [ -d "$dst" ]; then
+              echo "  $pkg_name ya existe, omitiendo"
+            else
+              cp -rL "$pkg_dir" "$dst"
+              echo "  $pkg_name copiado"
+            fi
+          done
+
+          # Copiar también paquetes @-scoped (están en subdirectorios)
+          for scope_dir in "$NEXT_PNPM_DIR"/node_modules/@*/; do
+            scope=$(basename "$scope_dir")
+            for pkg_dir in "$scope_dir"*/; do
+              pkg_name="$scope/$(basename "$pkg_dir")"
+              dst="/tmp/standalone-resolved/node_modules/$pkg_name"
+              mkdir -p "$(dirname "$dst")"
+              if [ -d "$dst" ]; then
+                echo "  @$pkg_name ya existe, omitiendo"
+              else
+                cp -rL "$pkg_dir" "$dst"
+                echo "  @$pkg_name copiado"
+              fi
+            done
+          done
 
           echo ""
           echo "=== node_modules finales ==="
