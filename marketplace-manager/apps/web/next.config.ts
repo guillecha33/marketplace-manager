@@ -41,17 +41,18 @@ const nextConfig: NextConfig = {
    * virtual store (.pnpm/) y que Next.js standalone no captura con outputFileTracing.
    *
    * Problema: en monorepos pnpm, next/dist/*.js usa require('@swc/helpers/...')
-   * y require('styled-jsx/...') con paths relativos que asumen que estos paquetes
-   * están en node_modules/ — pero pnpm los coloca en node_modules/.pnpm/ con
-   * symlinks. El standalone output incluye los symlinks pero no el contenido real.
+   * y require('styled-jsx/...') que pnpm instala solo en la raíz del monorepo
+   * (../../node_modules/). Las rutas relativas deben apuntar desde apps/web
+   * hacia la raíz del monorepo donde pnpm los hoistea.
    *
-   * Solución: incluir explícitamente estos paquetes para que outputFileTracing
-   * los copie como archivos reales (no symlinks) al standalone output.
+   * NOTA: Los paths en outputFileTracingIncludes son relativos al cwd del
+   * next build (apps/web/), por lo que se usa ../../node_modules/ para
+   * acceder a los paquetes del monorepo root.
    */
   outputFileTracingIncludes: {
     "/**": [
-      "./node_modules/@swc/helpers/**",
-      "./node_modules/styled-jsx/**",
+      "../../node_modules/@swc/helpers/**",
+      "../../node_modules/styled-jsx/**",
     ],
   },
 
