@@ -169,49 +169,39 @@ jobs:
           cp -r .next/static "$STANDALONE_ROOT/.next/"
           echo "Assets copiados correctamente."
 
-      # ── Incluir engine de Prisma en el standalone ────────────────────────────
-      # Next.js outputFileTracing no incluye el engine de Prisma porque se carga
-      # dinámicamente en runtime (require() con path calculado por plataforma).
-      # Sin el engine, `node server.js` arranca pero falla en el primer query.
+      # ── Incluir Prisma client generado en el standalone ──────────────────────
+      # @prisma/client/default.js hace require('.prisma/client/default') en runtime.
+      # El .prisma/client/ generado contiene:
+      #   - El engine nativo (.so.node) — cargado dinámicamente por plataforma
+      #   - Archivos JS del client generado (default.js, index.js, schema.prisma, etc.)
       #
-      # Prisma 5+ genera el engine en node_modules/.prisma/client/ (no en @prisma/client/).
-      # Con binaryTargets = ["native", "debian-openssl-3.0.x"] en schema.prisma,
-      # se genera tanto el engine nativo del runner (mismo que debian) como el explícito.
-      - name: Incluir engine Prisma en standalone
+      # Next.js outputFileTracing no incluye nada de .prisma/client/ porque se carga
+      # dinámicamente. Necesitamos copiar TODO el directorio generado.
+      #
+      # Prisma 5+ con pnpm: el client generado está en el pnpm store de @prisma/client.
+      - name: Incluir Prisma client generado en standalone
         working-directory: marketplace-manager/apps/web
         run: |
           ENGINE_DST="$STANDALONE_ROOT/node_modules/.prisma/client"
           mkdir -p "$ENGINE_DST"
 
-          echo "=== Buscando engines generados por prisma generate ==="
-          # pnpm hoisted: buscar en node_modules/.prisma/client/ del monorepo root
-          find /home/runner/work -path "*/.prisma/client/*.so.node" 2>/dev/null | sort
-          find /home/runner/work -path "*/.prisma/client/query-engine-*" 2>/dev/null | sort
+          echo "=== Buscando directorio .prisma/client generado ==="
+          # Buscar el directorio completo del client generado (que incluye default.js)
+          PRISMA_CLIENT_DIR=$(find /home/runner/work -path "*/.prisma/client/default.js" 2>/dev/null | head -1 | xargs dirname 2>/dev/null)
 
-          # Copiar todos los engines encontrados
-          FOUND=0
-          while IFS= read -r engine; do
-            cp "$engine" "$ENGINE_DST/"
-            echo "Copiado: $(basename "$engine")"
-            FOUND=$((FOUND + 1))
-          done < <(find /home/runner/work -path "*/.prisma/client/*.so.node" 2>/dev/null)
-
-          while IFS= read -r engine; do
-            cp "$engine" "$ENGINE_DST/"
-            echo "Copiado: $(basename "$engine")"
-            FOUND=$((FOUND + 1))
-          done < <(find /home/runner/work -path "*/.prisma/client/query-engine-*" 2>/dev/null)
-
-          if [ "$FOUND" -eq 0 ]; then
-            echo "INFO: No se encontraron binarios nativos — Prisma puede usar WASM engine."
-            echo "Verificando archivos WASM en @prisma/client:"
-            find /home/runner/work -path "*/@prisma/client/runtime/*.wasm" 2>/dev/null | head -5
+          if [ -n "$PRISMA_CLIENT_DIR" ]; then
+            echo "Prisma client generado en: $PRISMA_CLIENT_DIR"
+            # Copiar todo el directorio (engine + archivos JS generados)
+            cp -r "$PRISMA_CLIENT_DIR"/. "$ENGINE_DST/"
+            echo "Client completo copiado"
           else
-            echo "Total engines copiados: $FOUND"
+            echo "ERROR: .prisma/client/default.js no encontrado"
+            find /home/runner/work -path "*/.prisma/client" -type d 2>/dev/null | head -5
+            exit 1
           fi
 
           echo "=== Contenido de $ENGINE_DST ==="
-          ls -la "$ENGINE_DST/" 2>/dev/null || echo "(vacío — usando WASM engine)"
+          ls -la "$ENGINE_DST/" | head -20
 
       # ── Verificar ausencia de secretos ──────────────────────────────────────
       - name: Verificar que no hay .env ni secretos en el artefacto
@@ -332,6 +322,18 @@ jobs:
               fi
             done
           done
+
+          # Copiar paquetes adicionales requeridos en runtime que no están en next's .pnpm entry
+          echo ""
+          echo "=== Paso extra: copiar client-only ==="
+          CLIENT_ONLY_SRC=$(find "$MONOREPO_ROOT/node_modules/.pnpm" \
+            -path "*/client-only*/node_modules/client-only" -maxdepth 5 -type d 2>/dev/null | head -1)
+          if [ -n "$CLIENT_ONLY_SRC" ]; then
+            cp -rL "$CLIENT_ONLY_SRC" /tmp/standalone-resolved/node_modules/client-only
+            echo "client-only copiado"
+          else
+            echo "WARN: client-only no encontrado en .pnpm (puede no ser necesario)"
+          fi
 
           echo ""
           echo "=== node_modules finales ==="
