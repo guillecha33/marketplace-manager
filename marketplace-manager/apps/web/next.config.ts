@@ -37,6 +37,25 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@prisma/client", "prisma"],
 
   /**
+   * outputFileTracingIncludes: incluir paquetes que pnpm virtualiza en su
+   * virtual store (.pnpm/) y que Next.js standalone no captura con outputFileTracing.
+   *
+   * Problema: en monorepos pnpm, next/dist/*.js usa require('@swc/helpers/...')
+   * y require('styled-jsx/...') con paths relativos que asumen que estos paquetes
+   * están en node_modules/ — pero pnpm los coloca en node_modules/.pnpm/ con
+   * symlinks. El standalone output incluye los symlinks pero no el contenido real.
+   *
+   * Solución: incluir explícitamente estos paquetes para que outputFileTracing
+   * los copie como archivos reales (no symlinks) al standalone output.
+   */
+  outputFileTracingIncludes: {
+    "/**": [
+      "./node_modules/@swc/helpers/**",
+      "./node_modules/styled-jsx/**",
+    ],
+  },
+
+  /**
    * En producción las imágenes vendrán de un CDN o de uploads locales.
    * Agregar el dominio del Droplet cuando esté configurado.
    */
