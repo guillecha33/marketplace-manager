@@ -201,7 +201,28 @@ jobs:
           echo "=== Tamaño total ==="
           du -sh "$STANDALONE_ROOT"
 
-      # ── Empaquetar ──────────────────────────────────────────────────────────
+      # ── Resolver symlinks y empaquetar ──────────────────────────────────────
+      # pnpm crea node_modules/ con symlinks → ../../../node_modules/.pnpm/
+      # El standalone output incluye esos symlinks pero NO la store .pnpm.
+      # Resultado: "Cannot find module 'styled-jsx/package.json'" al arrancar.
+      #
+      # Fix: `cp -rL` sigue TODOS los symlinks recursivamente (incluidos los
+      # symlinks dentro de los paquetes transitivos como styled-jsx dentro de next).
+      # El directorio resultante no contiene ningún symlink — es auto-contenido.
+      - name: Resolver symlinks con cp -rL
+        working-directory: marketplace-manager/apps/web
+        run: |
+          mkdir -p /tmp/standalone-resolved
+          cp -rL "$STANDALONE_ROOT/." /tmp/standalone-resolved/
+          echo "=== Contenido resuelto ==="
+          ls -la /tmp/standalone-resolved/
+          echo "=== node_modules (deben ser directorios, no symlinks) ==="
+          ls -la /tmp/standalone-resolved/node_modules/ | head -20
+          echo "=== Engines Prisma ==="
+          find /tmp/standalone-resolved -name "libquery_engine*" | head -5
+          echo "=== Tamaño resuelto ==="
+          du -sh /tmp/standalone-resolved/
+
       - name: Crear archivo tar.gz
         working-directory: marketplace-manager/apps/web
         run: |
@@ -210,12 +231,10 @@ jobs:
           TIMESTAMP=$(date -u +%Y%m%d-%H%M%S)
           ARCHIVE_NAME="publicador-standalone-${TIMESTAMP}-${SHORT_SHA}.tar.gz"
 
-          # --dereference: sigue los symlinks e incluye los archivos reales.
-          # Necesario con pnpm porque el standalone crea symlinks a la store
-          # de pnpm (node_modules/.pnpm/) que debe estar incluida en el artefacto.
-          # outputFileTracingRoot en next.config.ts resuelve el origen;
-          # --dereference garantiza que el tar no contenga symlinks rotos.
-          tar -czf "/tmp/${ARCHIVE_NAME}" -C "$STANDALONE_ROOT" --dereference .
+          # Usar el directorio resuelto (sin symlinks) como fuente del archivo.
+          # El artefacto resultante es completamente auto-contenido:
+          # todos los módulos Node.js están presentes como archivos reales.
+          tar -czf "/tmp/${ARCHIVE_NAME}" -C /tmp/standalone-resolved .
 
           # Checksum SHA-256 para verificar integridad en el Droplet
           sha256sum "/tmp/${ARCHIVE_NAME}" > "/tmp/${ARCHIVE_NAME}.sha256"
