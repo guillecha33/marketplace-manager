@@ -249,33 +249,63 @@ jobs:
           echo "=== Tamaño total ==="
           du -sh "$STANDALONE_ROOT"
 
-      # ── Resolver symlinks y empaquetar ──────────────────────────────────────
+      # ── Resolver symlinks y copiar deps peer de Next.js ─────────────────────
       # pnpm crea node_modules/ con symlinks → ../../../node_modules/.pnpm/
       # El standalone output incluye esos symlinks pero NO la store .pnpm.
-      # Resultado: múltiples "Cannot find module" al arrancar (styled-jsx,
-      # @swc/helpers, @next/env, etc.) porque rsync --copy-links solo sigue
-      # los symlinks de primer nivel — los archivos copiados (p.ej. next/dist/*.js)
-      # siguen haciendo require() de paquetes que no están en el standalone.
       #
-      # Fix definitivo: rsync -aL (--copy-links recursivo) que materializa
-      # TODOS los symlinks, incluyendo los transitivos dentro de los paquetes.
-      # Esto produce un node_modules completamente auto-contenido sin symlinks.
-      # El tamaño resultante es mayor (~150-200MB) pero completamente funcional.
-      - name: Resolver symlinks con rsync -aL
-        working-directory: marketplace-manager/apps/web
+      # Problema raíz: next/dist/*.js hace require('@swc/helpers/...') y
+      # require('styled-jsx/...') que son dependencias peer de Next.js hoisteadas
+      # en la raíz del monorepo. rsync -aL copia next como archivos reales,
+      # pero los archivos JS de Next siguen referenciando @swc/helpers y styled-jsx
+      # desde node_modules/ — y esos paquetes no están en el standalone.
+      #
+      # Solución en 3 pasos:
+      #   1. rsync -aL para materializar next y react como archivos reales
+      #   2. Copiar @swc/helpers desde el monorepo root (donde pnpm los hoistea)
+      #   3. Copiar styled-jsx desde el monorepo root
+      - name: Resolver symlinks y copiar deps peer de Next.js
+        working-directory: marketplace-manager
         run: |
           sudo apt-get install -y rsync -q
+          STANDALONE_ROOT_ABS="${GITHUB_WORKSPACE}/marketplace-manager/${STANDALONE_ROOT}"
           mkdir -p /tmp/standalone-resolved
-          # -aL: archive mode + seguir TODOS los symlinks recursivamente
-          # Esto materializa next, react, @swc/helpers, styled-jsx y todas
-          # las deps transitivas que pnpm virtualiza en el .pnpm store.
-          rsync -aL "$STANDALONE_ROOT/" /tmp/standalone-resolved/
-          echo "=== Contenido resuelto ==="
-          ls -la /tmp/standalone-resolved/
-          echo "=== node_modules (deben ser directorios reales, no symlinks) ==="
-          ls -la /tmp/standalone-resolved/node_modules/ | head -30
-          echo "=== Engines Prisma en resuelto ==="
-          find /tmp/standalone-resolved -name "libquery_engine*" -o -name "query-engine-*" | head -5
+
+          echo "=== Paso 1: rsync -aL del standalone (materializa next y react) ==="
+          rsync -aL "$STANDALONE_ROOT_ABS/" /tmp/standalone-resolved/
+          echo "node_modules tras rsync -aL:"
+          ls /tmp/standalone-resolved/node_modules/
+
+          echo ""
+          echo "=== Paso 2: Copiar @swc/helpers desde monorepo root ==="
+          SWC_SRC=$(find "${GITHUB_WORKSPACE}/marketplace-manager/node_modules/.pnpm" \
+            -path "*/@swc+helpers*/node_modules/@swc/helpers" -maxdepth 5 -type d 2>/dev/null | head -1)
+          if [ -n "$SWC_SRC" ]; then
+            mkdir -p /tmp/standalone-resolved/node_modules/@swc
+            cp -rL "$SWC_SRC" /tmp/standalone-resolved/node_modules/@swc/helpers
+            echo "@swc/helpers copiado desde: $SWC_SRC"
+          else
+            echo "ERROR: @swc/helpers no encontrado en .pnpm"
+            find "${GITHUB_WORKSPACE}/marketplace-manager" -name "@swc" -maxdepth 6 -type d | head -5
+            exit 1
+          fi
+
+          echo ""
+          echo "=== Paso 3: Copiar styled-jsx desde monorepo root ==="
+          STYLED_SRC=$(find "${GITHUB_WORKSPACE}/marketplace-manager/node_modules/.pnpm" \
+            -path "*/styled-jsx*/node_modules/styled-jsx" -maxdepth 5 -type d 2>/dev/null | head -1)
+          if [ -n "$STYLED_SRC" ]; then
+            cp -rL "$STYLED_SRC" /tmp/standalone-resolved/node_modules/styled-jsx
+            echo "styled-jsx copiado desde: $STYLED_SRC"
+          else
+            echo "ERROR: styled-jsx no encontrado en .pnpm"
+            exit 1
+          fi
+
+          echo ""
+          echo "=== node_modules finales ==="
+          ls -la /tmp/standalone-resolved/node_modules/
+          echo "=== Engines Prisma ==="
+          find /tmp/standalone-resolved -name "libquery_engine*" | head -5
           echo "=== Tamaño resuelto ==="
           du -sh /tmp/standalone-resolved/
 
