@@ -20,7 +20,7 @@
  *   - Fallos agotados: attempts ≥ maxAttempts → tarea excluida, visible en /api/admin.
  */
 
-import { getDriverForProvider, getStorageDriver } from "./storage";
+import { getDriverForProvider } from "./storage";
 import type { UploadedFile, StorageDriver } from "./storage";
 import type { PrismaClient } from "@prisma/client";
 
