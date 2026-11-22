@@ -209,11 +209,17 @@ jobs:
       # Fix: `cp -rL` sigue TODOS los symlinks recursivamente (incluidos los
       # symlinks dentro de los paquetes transitivos como styled-jsx dentro de next).
       # El directorio resultante no contiene ningún symlink — es auto-contenido.
-      - name: Resolver symlinks con cp -rL
+      - name: Resolver symlinks con rsync
         working-directory: marketplace-manager/apps/web
         run: |
+          # rsync --copy-links sigue TODOS los symlinks recursivamente,
+          # incluyendo los transitivos dentro de los paquetes (ej. styled-jsx dentro de next).
+          # cp -rL falla silenciosamente en el runner de GitHub Actions cuando los symlinks
+          # apuntan fuera del working-directory (../../../node_modules/.pnpm/).
+          # rsync es más robusto con symlinks que cruzan límites de directorio.
+          sudo apt-get install -y rsync -q
           mkdir -p /tmp/standalone-resolved
-          cp -rL "$STANDALONE_ROOT/." /tmp/standalone-resolved/
+          rsync -a --copy-links "$STANDALONE_ROOT/" /tmp/standalone-resolved/
           echo "=== Contenido resuelto ==="
           ls -la /tmp/standalone-resolved/
           echo "=== node_modules (deben ser directorios, no symlinks) ==="
