@@ -264,10 +264,11 @@ jobs:
       #   2. Copiar @swc/helpers desde el monorepo root (donde pnpm los hoistea)
       #   3. Copiar styled-jsx desde el monorepo root
       - name: Resolver symlinks y copiar deps peer de Next.js
-        working-directory: marketplace-manager
+        working-directory: marketplace-manager/apps/web
         run: |
           sudo apt-get install -y rsync -q
-          STANDALONE_ROOT_ABS="${GITHUB_WORKSPACE}/marketplace-manager/${STANDALONE_ROOT}"
+          # STANDALONE_ROOT es relativo a marketplace-manager/apps/web (working-directory del paso build)
+          STANDALONE_ROOT_ABS="${GITHUB_WORKSPACE}/marketplace-manager/apps/web/${STANDALONE_ROOT}"
           mkdir -p /tmp/standalone-resolved
 
           echo "=== Paso 1: rsync -aL del standalone (materializa next y react) ==="
