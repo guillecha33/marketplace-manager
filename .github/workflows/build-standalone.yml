@@ -29,6 +29,9 @@ env:
   # Ruta al monorepo dentro del repo (checkout lo pone en la raíz)
   MONOREPO: marketplace-manager
   APP_DIR: marketplace-manager/apps/web
+  # DATABASE_URL falso para CI — los tests usan mocks, prisma generate no conecta.
+  # Formato postgresql requerido ya que el schema usa provider = "postgresql".
+  CI_DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci_placeholder"
 
 jobs:
   # ─────────────────────────────────────────────────────────────────────────────
@@ -60,29 +63,29 @@ jobs:
       - name: Prisma generate (schema local — sin conexión DB)
         working-directory: marketplace-manager/apps/web
         env:
-          DATABASE_URL: "file:./ci-placeholder.db"
+          DATABASE_URL: ${{ env.CI_DATABASE_URL }}
         run: pnpm exec prisma generate
 
       - name: Type check
         working-directory: marketplace-manager/apps/web
         env:
-          DATABASE_URL: "file:./ci-placeholder.db"
+          DATABASE_URL: ${{ env.CI_DATABASE_URL }}
           NEXTAUTH_SECRET: "ci-secret-not-used-at-typecheck"
         run: pnpm exec tsc --noEmit
 
       - name: Lint
         working-directory: marketplace-manager/apps/web
         env:
-          DATABASE_URL: "file:./ci-placeholder.db"
+          DATABASE_URL: ${{ env.CI_DATABASE_URL }}
           NEXTAUTH_SECRET: "ci-secret-not-used-at-lint"
         run: pnpm exec next lint
 
       - name: Vitest (129 tests)
         working-directory: marketplace-manager/apps/web
         env:
-          # DATABASE_URL apunta a un SQLite vacío — los tests usan mocks,
+          # DATABASE_URL es un placeholder — los tests usan mocks de Prisma,
           # salvo api-auth-real.test.ts que solo necesita env vars de autenticación.
-          DATABASE_URL: "file:./ci-placeholder.db"
+          DATABASE_URL: ${{ env.CI_DATABASE_URL }}
           DISFRACES_MARY_SYNC_KEY: "ci-test-sync-key-32chars-padding!"
           NEXTAUTH_SECRET: "ci-secret-32-chars-for-jwt-signing!"
         run: pnpm exec vitest run
@@ -117,15 +120,16 @@ jobs:
       - name: Prisma generate para Linux
         # Genera el query engine nativo de Linux (libquery_engine-*.so.node)
         # que es el que necesita el Droplet. No conecta a ninguna DB.
+        # binaryTargets en schema.prisma garantiza que se genera debian-openssl-3.0.x
         working-directory: marketplace-manager/apps/web
         env:
-          DATABASE_URL: "file:./ci-placeholder.db"
+          DATABASE_URL: ${{ env.CI_DATABASE_URL }}
         run: pnpm exec prisma generate
 
       - name: Build Next.js standalone
         working-directory: marketplace-manager/apps/web
         env:
-          DATABASE_URL: "file:./ci-placeholder.db"
+          DATABASE_URL: ${{ env.CI_DATABASE_URL }}
           NEXTAUTH_SECRET: "ci-secret-32-chars-for-jwt-signing!"
           NEXT_TELEMETRY_DISABLED: "1"
           # NODE_ENV=production activa las optimizaciones del build
@@ -162,6 +166,50 @@ jobs:
           cp -r .next/static "$STANDALONE_ROOT/.next/"
           echo "Assets copiados correctamente."
 
+      # ── Incluir engine de Prisma en el standalone ────────────────────────────
+      # Next.js outputFileTracing no incluye el engine de Prisma porque se carga
+      # dinámicamente en runtime (require() con path calculado por plataforma).
+      # Sin el engine, `node server.js` arranca pero falla en el primer query.
+      #
+      # Prisma 5+ genera el engine en node_modules/.prisma/client/ (no en @prisma/client/).
+      # Con binaryTargets = ["native", "debian-openssl-3.0.x"] en schema.prisma,
+      # se genera tanto el engine nativo del runner (mismo que debian) como el explícito.
+      - name: Incluir engine Prisma en standalone
+        working-directory: marketplace-manager/apps/web
+        run: |
+          ENGINE_DST="$STANDALONE_ROOT/node_modules/.prisma/client"
+          mkdir -p "$ENGINE_DST"
+
+          echo "=== Buscando engines generados por prisma generate ==="
+          # pnpm hoisted: buscar en node_modules/.prisma/client/ del monorepo root
+          find /home/runner/work -path "*/.prisma/client/*.so.node" 2>/dev/null | sort
+          find /home/runner/work -path "*/.prisma/client/query-engine-*" 2>/dev/null | sort
+
+          # Copiar todos los engines encontrados
+          FOUND=0
+          while IFS= read -r engine; do
+            cp "$engine" "$ENGINE_DST/"
+            echo "Copiado: $(basename "$engine")"
+            FOUND=$((FOUND + 1))
+          done < <(find /home/runner/work -path "*/.prisma/client/*.so.node" 2>/dev/null)
+
+          while IFS= read -r engine; do
+            cp "$engine" "$ENGINE_DST/"
+            echo "Copiado: $(basename "$engine")"
+            FOUND=$((FOUND + 1))
+          done < <(find /home/runner/work -path "*/.prisma/client/query-engine-*" 2>/dev/null)
+
+          if [ "$FOUND" -eq 0 ]; then
+            echo "INFO: No se encontraron binarios nativos — Prisma puede usar WASM engine."
+            echo "Verificando archivos WASM en @prisma/client:"
+            find /home/runner/work -path "*/@prisma/client/runtime/*.wasm" 2>/dev/null | head -5
+          else
+            echo "Total engines copiados: $FOUND"
+          fi
+
+          echo "=== Contenido de $ENGINE_DST ==="
+          ls -la "$ENGINE_DST/" 2>/dev/null || echo "(vacío — usando WASM engine)"
+
       # ── Verificar ausencia de secretos ──────────────────────────────────────
       - name: Verificar que no hay .env ni secretos en el artefacto
         working-directory: marketplace-manager/apps/web
@@ -193,10 +241,7 @@ jobs:
           ls -la "$STANDALONE_ROOT/node_modules/" | head -20
           echo ""
           echo "=== Engines Prisma incluidos ==="
-          find "$STANDALONE_ROOT" -name "libquery_engine*" -o -name "query_engine*" | sort
-          echo ""
-          echo "=== .pnpm store presente (clave para pnpm monorepo) ==="
-          ls "$STANDALONE_ROOT/node_modules/.pnpm/" 2>/dev/null | wc -l || echo "sin .pnpm (si hay symlinks = problema)"
+          find "$STANDALONE_ROOT" -name "libquery_engine*" -o -name "query-engine-*" | sort
           echo ""
           echo "=== Tamaño total ==="
           du -sh "$STANDALONE_ROOT"
@@ -206,17 +251,12 @@ jobs:
       # El standalone output incluye esos symlinks pero NO la store .pnpm.
       # Resultado: "Cannot find module 'styled-jsx/package.json'" al arrancar.
       #
-      # Fix: `cp -rL` sigue TODOS los symlinks recursivamente (incluidos los
-      # symlinks dentro de los paquetes transitivos como styled-jsx dentro de next).
-      # El directorio resultante no contiene ningún symlink — es auto-contenido.
+      # Fix: rsync --copy-links sigue TODOS los symlinks recursivamente.
+      # cp -rL fallaba silenciosamente en GitHub Actions cuando los symlinks
+      # cruzan el límite del working-directory hacia ../../../node_modules/.pnpm/.
       - name: Resolver symlinks con rsync
         working-directory: marketplace-manager/apps/web
         run: |
-          # rsync --copy-links sigue TODOS los symlinks recursivamente,
-          # incluyendo los transitivos dentro de los paquetes (ej. styled-jsx dentro de next).
-          # cp -rL falla silenciosamente en el runner de GitHub Actions cuando los symlinks
-          # apuntan fuera del working-directory (../../../node_modules/.pnpm/).
-          # rsync es más robusto con symlinks que cruzan límites de directorio.
           sudo apt-get install -y rsync -q
           mkdir -p /tmp/standalone-resolved
           rsync -a --copy-links "$STANDALONE_ROOT/" /tmp/standalone-resolved/
@@ -224,8 +264,8 @@ jobs:
           ls -la /tmp/standalone-resolved/
           echo "=== node_modules (deben ser directorios, no symlinks) ==="
           ls -la /tmp/standalone-resolved/node_modules/ | head -20
-          echo "=== Engines Prisma ==="
-          find /tmp/standalone-resolved -name "libquery_engine*" | head -5
+          echo "=== Engines Prisma en resuelto ==="
+          find /tmp/standalone-resolved -name "libquery_engine*" -o -name "query-engine-*" | head -5
           echo "=== Tamaño resuelto ==="
           du -sh /tmp/standalone-resolved/
 
@@ -270,7 +310,7 @@ jobs:
           echo "|-------|-------|" >> "$GITHUB_STEP_SUMMARY"
           echo "| Commit | \`${{ github.sha }}\` |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Rama | \`${{ github.ref_name }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Node | 20 LTS |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Node | 22 LTS |" >> "$GITHUB_STEP_SUMMARY"
           echo "| server.js | \`${{ env.SERVER_JS }}\` |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Artefacto | \`${{ env.ARCHIVE_NAME }}\` |" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
