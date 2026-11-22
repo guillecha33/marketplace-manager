@@ -23,8 +23,10 @@ chrome.sidePanel
 //                     de Facebook ni a tokens de sesión. Se detach inmediatamente
 //                     tras el clic.
 //
-// Autenticación: la extensión se comunica SOLO con http://localhost:3000
-// (host_permission). No hay token ni credencial almacenada.
+// Autenticación: la extensión se comunica con manager.disfracesmary.com
+// (y localhost:3001 en desarrollo). Host permissions declaradas en manifest.json.
+// credentials: "include" envía automáticamente las cookies de NextAuth y
+// CF_Authorization. No se almacena ningún token adicional en la extensión.
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Genera un click real (isTrusted: true) usando Chrome DevTools Protocol.

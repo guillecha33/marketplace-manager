@@ -17,6 +17,14 @@
  * El workflow de GitHub Actions (build-standalone.yml) detecta y registra
  * la ubicación real. Ajustar `script` y `cwd` abajo si difiere.
  *
+ * Almacenamiento de imágenes (OBLIGATORIO antes del primer deploy):
+ *   Las fotos de productos se guardan en current/public/uploads/.
+ *   Para que persistan entre despliegues, crear un directorio permanente y symlinkear:
+ *
+ *     mkdir -p /var/www/publicador/uploads
+ *     # Después de cada extracción del artefacto:
+ *     ln -sfn /var/www/publicador/uploads /var/www/publicador/current/public/uploads
+ *
  * Uso:
  *   pm2 start /var/www/publicador/deploy/pm2.config.js
  *   pm2 save
@@ -89,7 +97,9 @@ module.exports = {
 
         // NextAuth
         NEXTAUTH_URL: "https://manager.disfracesmary.com",
-        NEXTAUTH_SECRET: "REEMPLAZAR_CON_SECRETO_ALEATORIO_32_CHARS",
+        AUTH_SECRET: "REEMPLAZAR_CON_SECRETO_ALEATORIO_32_CHARS",
+        // Requerido en producción para que NextAuth v5 acepte el host
+        AUTH_TRUST_HOST: "true",
 
         // Sincronización interna DM ↔ Publicador
         DISFRACES_MARY_SYNC_KEY: "REEMPLAZAR_CON_CLAVE_SEGURA",
@@ -97,6 +107,17 @@ module.exports = {
 
         // IA — opcional (si está vacío se usa el fallback local)
         ANTHROPIC_API_KEY: "",
+
+        // Almacenamiento de fotografías de productos (LocalDriver por defecto)
+        // UPLOAD_DIR: directorio permanente fuera de los releases.
+        // Si se activa DO_SPACES_KEY, el driver cambia automáticamente a Spaces.
+        UPLOAD_DIR: "/var/www/publicador/shared/uploads",
+        UPLOAD_BASE_URL: "https://manager.disfracesmary.com/uploads",
+        // DO_SPACES_KEY:    "",   // activar cuando se configure Spaces
+        // DO_SPACES_SECRET: "",
+        // DO_SPACES_REGION: "nyc3",
+        // DO_SPACES_BUCKET: "",
+        // DO_SPACES_CDN_URL: "",
 
         // Next.js — desactivar telemetría
         NEXT_TELEMETRY_DISABLED: "1",
@@ -109,5 +130,37 @@ module.exports = {
         NEXT_TELEMETRY_DISABLED: "1",
       },
     },
+
+    // ── Worker de limpieza de almacenamiento ───────────────────────────────────
+    //
+    // MÉTODO PREFERIDO: cron del sistema (ver deploy/cron.d/publicador-cleanup).
+    //
+    // El cron del sistema usa un usuario de servicio dedicado ('publicador'),
+    // no depende de PM2, y el wrapper run-cleanup.sh usa flock para evitar
+    // ejecuciones simultáneas a nivel de SO.
+    //
+    // Esta entrada de PM2 se mantiene como ALTERNATIVA si no se puede configurar
+    // cron del sistema. Para activarla:
+    //   1. Verificar que PM2 >= 5.x está instalado
+    //   2. Descomentar el bloque de abajo
+    //   3. pm2 start /var/www/publicador/deploy/pm2.config.js --only publicador-cleanup
+    //   4. pm2 save
+    //
+    // NO activar ambos métodos (cron del sistema + PM2) simultáneamente.
+    //
+    // {
+    //   name: "publicador-cleanup",
+    //   script: "scripts/cleanup-worker.mjs",
+    //   cwd: "/var/www/publicador/current",
+    //   exec_mode: "fork",
+    //   instances: 1,
+    //   autorestart: false,
+    //   cron_restart: "0 * * * *",
+    //   out_file: "/var/log/pm2/publicador-cleanup-out.log",
+    //   error_file: "/var/log/pm2/publicador-cleanup-error.log",
+    //   merge_logs: false,
+    //   log_date_format: "YYYY-MM-DD HH:mm:ss Z",
+    //   env: { NODE_ENV: "production" },
+    // },
   ],
 };

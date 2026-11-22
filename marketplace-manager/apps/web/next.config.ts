@@ -34,7 +34,7 @@ const nextConfig: NextConfig = {
    * Prisma necesita ser externo al bundle de Next.js para que
    * el query engine nativo de Linux funcione correctamente.
    */
-  serverExternalPackages: ["@prisma/client", "prisma"],
+  serverExternalPackages: ["@prisma/client", "prisma", "@aws-sdk/client-s3"],
 
   /**
    * outputFileTracingIncludes: incluir paquetes que pnpm virtualiza en su

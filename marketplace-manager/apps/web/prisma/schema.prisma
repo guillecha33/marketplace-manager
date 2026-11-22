@@ -52,6 +52,11 @@ model ProductImage {
   id        String  @id @default(cuid())
   productId String
   url       String
+  /// Clave interna del archivo en el driver de almacenamiento (path relativo local o key de Spaces).
+  key       String?
+  /// Driver que almacenó el archivo: "local" o "spaces".
+  /// Permite usar el driver correcto al eliminar, incluso si STORAGE_DRIVER cambia después.
+  provider  String?
   order     Int     @default(0)
   isCover   Boolean @default(false)
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -151,4 +156,33 @@ model User {
   updatedAt    DateTime @updatedAt
 
   @@map("users")
+}
+
+/// Registro de archivos en almacenamiento que no pudieron eliminarse de forma síncrona.
+/// Se crea cuando:
+///   - reason = "upload_compensation": la escritura en BD falló tras subir el archivo
+///   - reason = "delete_failed":       el storage falló al eliminar una imagen borrada
+/// El job de limpieza reintenta hasta maxAttempts veces con backoff exponencial.
+/// Registro de archivos en almacenamiento que no pudieron eliminarse de forma síncrona.
+/// Se crea cuando:
+///   - reason = "upload_compensation": la escritura en BD falló tras subir el archivo
+///   - reason = "delete_pending":      DELETE atómico — BD limpia, archivo por borrar
+///   - reason = "delete_failed":       storage falló al eliminar en el flujo legacy
+/// El worker de limpieza reintenta hasta maxAttempts con backoff exponencial.
+model PendingStorageCleanup {
+  id          String    @id @default(cuid())
+  key         String
+  provider    String
+  reason      String    // "upload_compensation" | "delete_pending" | "delete_failed"
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  resolvedAt  DateTime?
+  /// Set mientras un worker procesa esta tarea (control de concurrencia).
+  claimedAt   DateTime?
+  /// Backoff: no reintentar antes de este tiempo.
+  nextRetryAt DateTime?
+
+  @@map("pending_storage_cleanups")
 }

@@ -38,7 +38,7 @@ jobs:
   # JOB 1: Tests y type check
   # ─────────────────────────────────────────────────────────────────────────────
   test:
-    name: Tests (129)
+    name: Tests (203)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -80,7 +80,7 @@ jobs:
           NEXTAUTH_SECRET: "ci-secret-not-used-at-lint"
         run: pnpm exec next lint
 
-      - name: Vitest (129 tests)
+      - name: Vitest (203 tests)
         working-directory: marketplace-manager/apps/web
         env:
           # DATABASE_URL es un placeholder — los tests usan mocks de Prisma,
@@ -168,6 +168,24 @@ jobs:
           mkdir -p "$STANDALONE_ROOT/.next"
           cp -r .next/static "$STANDALONE_ROOT/.next/"
           echo "Assets copiados correctamente."
+
+      # ── Copiar scripts/ al standalone ───────────────────────────────────────
+      # scripts/ contiene workers autónomos (ej. cleanup-worker.mjs) que se
+      # ejecutan como procesos separados en PM2 o cron. No son parte del
+      # servidor Next.js, pero necesitan estar en el artefacto.
+      - name: Copiar scripts/ al standalone
+        working-directory: marketplace-manager/apps/web
+        run: |
+          if [ -d "scripts" ]; then
+            cp -r scripts "$STANDALONE_ROOT/"
+            # Garantizar permisos de ejecución en los shell wrappers.
+            # Git no preserva +x en repositorios de Windows; lo fijamos aquí.
+            find "$STANDALONE_ROOT/scripts/" -name "*.sh" -exec chmod +x {} \;
+            echo "scripts/ copiado a $STANDALONE_ROOT/"
+            ls -la "$STANDALONE_ROOT/scripts/"
+          else
+            echo "INFO: directorio scripts/ no existe, omitiendo."
+          fi
 
       # ── Incluir Prisma client generado en el standalone ──────────────────────
       # @prisma/client/default.js hace require('.prisma/client/default') en runtime.
