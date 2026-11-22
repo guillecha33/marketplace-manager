@@ -254,9 +254,13 @@ jobs:
       # El standalone output incluye esos symlinks pero NO la store .pnpm.
       # Resultado: "Cannot find module 'styled-jsx/package.json'" al arrancar.
       #
-      # Fix: rsync --copy-links sigue TODOS los symlinks recursivamente.
-      # cp -rL fallaba silenciosamente en GitHub Actions cuando los symlinks
-      # cruzan el límite del working-directory hacia ../../../node_modules/.pnpm/.
+      # Fix: rsync --copy-links sigue TODOS los symlinks locales, pero los que
+      # apuntan fuera del workspace (p.ej. styled-jsx → ../../../../.pnpm/...)
+      # no existen en el standalone y rsync los omite silenciosamente.
+      #
+      # Solución en dos pasos:
+      #   1. rsync --copy-links para symlinks locales (react, next, @prisma)
+      #   2. Copiar explícitamente styled-jsx desde el pnpm store del runner
       - name: Resolver symlinks con rsync
         working-directory: marketplace-manager/apps/web
         run: |
@@ -270,6 +274,30 @@ jobs:
           echo "=== Engines Prisma en resuelto ==="
           find /tmp/standalone-resolved -name "libquery_engine*" -o -name "query-engine-*" | head -5
           echo "=== Tamaño resuelto ==="
+          du -sh /tmp/standalone-resolved/
+
+      # ── Incluir dependencias que pnpm virtualiza fuera del standalone ────────
+      # styled-jsx es requerido por next/dist/server/require-hook.js en runtime.
+      # pnpm lo instala en el virtual store (.pnpm/) y el standalone no lo captura.
+      # Se copia directamente desde el pnpm store del runner (ya instalado por
+      # "pnpm install" en el paso anterior — siempre presente en la misma versión).
+      - name: Incluir styled-jsx en standalone
+        working-directory: marketplace-manager/apps/web
+        run: |
+          STYLED_JSX_SRC=$(find /home/runner/work -path "*/.pnpm/styled-jsx*/node_modules/styled-jsx" -maxdepth 10 -type d 2>/dev/null | head -1)
+          if [ -z "$STYLED_JSX_SRC" ]; then
+            echo "ERROR: styled-jsx no encontrado en el pnpm store del runner"
+            find /home/runner/work -name "styled-jsx" -maxdepth 10 -type d 2>/dev/null | head -5
+            exit 1
+          fi
+          echo "styled-jsx encontrado en: $STYLED_JSX_SRC"
+          mkdir -p /tmp/standalone-resolved/node_modules/styled-jsx
+          rsync -a --copy-links "$STYLED_JSX_SRC/" /tmp/standalone-resolved/node_modules/styled-jsx/
+          echo "styled-jsx copiado OK"
+          ls /tmp/standalone-resolved/node_modules/styled-jsx/ | head -10
+          echo "=== node_modules actualizados ==="
+          ls /tmp/standalone-resolved/node_modules/
+          echo "=== Tamaño tras incluir styled-jsx ==="
           du -sh /tmp/standalone-resolved/
 
       - name: Crear archivo tar.gz
