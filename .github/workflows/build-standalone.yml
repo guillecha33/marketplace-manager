@@ -354,6 +354,66 @@ jobs:
           fi
 
           echo ""
+          echo "=== Paso 3: Copiar deps del .pnpm entry de @aws-sdk/client-s3 ==="
+          # Next.js 15 externaliza @aws-sdk automáticamente (lista interna).
+          # El file tracer copia client-s3 pero NO sus dependencias peer
+          # (@aws-sdk/checksums, @aws-sdk/core, @smithy/*, etc.) porque están
+          # en entradas separadas del pnpm virtual store.
+          # Copiamos desde el pnpm entry de client-s3 exactamente las versiones
+          # compatibles con la versión instalada en el monorepo.
+          copy_pnpm_entry_deps() {
+            local entry_dir="$1"
+            local label="$2"
+            if [ -z "$entry_dir" ]; then
+              echo "WARN: pnpm entry de $label no encontrado"
+              return
+            fi
+            echo "pnpm entry de $label: $entry_dir"
+
+            # Paquetes planos
+            for pkg_dir in "$entry_dir"/node_modules/*/; do
+              [ -d "$pkg_dir" ] || continue
+              pkg_name=$(basename "$pkg_dir")
+              dst="/tmp/standalone-resolved/node_modules/$pkg_name"
+              if [ -d "$dst" ]; then
+                echo "  $pkg_name ya existe"
+              else
+                cp -rL "$pkg_dir" "$dst" && echo "  $pkg_name copiado"
+              fi
+            done
+
+            # Paquetes @-scoped
+            for scope_dir in "$entry_dir"/node_modules/@*/; do
+              [ -d "$scope_dir" ] || continue
+              scope=$(basename "$scope_dir")
+              mkdir -p "/tmp/standalone-resolved/node_modules/$scope"
+              for pkg_dir in "$scope_dir"*/; do
+                [ -d "$pkg_dir" ] || continue
+                pkg_name=$(basename "$pkg_dir")
+                dst="/tmp/standalone-resolved/node_modules/$scope/$pkg_name"
+                if [ -d "$dst" ]; then
+                  echo "  $scope/$pkg_name ya existe"
+                else
+                  cp -rL "$pkg_dir" "$dst" && echo "  $scope/$pkg_name copiado"
+                fi
+              done
+            done
+          }
+
+          # @aws-sdk/client-s3
+          AWS_S3_PNPM=$(find "$MONOREPO_ROOT/node_modules/.pnpm" \
+            -maxdepth 1 -name "@aws-sdk+client-s3@*" -type d 2>/dev/null | head -1)
+          copy_pnpm_entry_deps "$AWS_S3_PNPM" "@aws-sdk/client-s3"
+
+          echo ""
+          echo "=== @aws-sdk en standalone ==="
+          ls /tmp/standalone-resolved/node_modules/@aws-sdk/ 2>/dev/null | tr '\n' ' '
+          echo ""
+          echo "=== @smithy en standalone ==="
+          ls /tmp/standalone-resolved/node_modules/@smithy/ 2>/dev/null | tr '\n' ' '
+          echo ""
+
+          echo ""
           echo "=== node_modules finales ==="
           ls -la /tmp/standalone-resolved/node_modules/
           echo "=== Engines Prisma ==="
