@@ -59,6 +59,7 @@ export interface StorageDriver {
 // ── Factory ────────────────────────────────────────────────────────────────────
 
 import { LocalDriver } from "./storage/local-driver";
+import { SpacesDriver } from "./storage/spaces-driver";
 
 let _driver: StorageDriver | null = null;
 
@@ -68,17 +69,7 @@ export function getStorageDriver(): StorageDriver {
   const useSpaces =
     process.env.STORAGE_DRIVER === "spaces" || !!process.env.DO_SPACES_KEY;
 
-  if (useSpaces) {
-    // Lazy import: SpacesDriver (y @aws-sdk/client-s3) solo se carga
-    // cuando realmente se va a usar Spaces. Con LocalDriver, el SDK de AWS
-    // nunca se importa y no es necesario en el standalone.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { SpacesDriver } = require("./storage/spaces-driver") as typeof import("./storage/spaces-driver");
-    _driver = new SpacesDriver();
-  } else {
-    _driver = new LocalDriver();
-  }
-
+  _driver = useSpaces ? new SpacesDriver() : new LocalDriver();
   return _driver;
 }
 
@@ -98,8 +89,6 @@ export function _resetStorageDriver(): void {
  */
 export function getDriverForProvider(provider: string | null): StorageDriver {
   if (provider === "spaces") {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { SpacesDriver } = require("./storage/spaces-driver") as typeof import("./storage/spaces-driver");
     return new SpacesDriver();
   }
   // "local" o null (imágenes anteriores a esta característica) → LocalDriver

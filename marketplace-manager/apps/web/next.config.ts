@@ -53,6 +53,11 @@ const nextConfig: NextConfig = {
     "/**": [
       "../../node_modules/@swc/helpers/**",
       "../../node_modules/styled-jsx/**",
+      // @aws-sdk/client-s3 está en serverExternalPackages: Next.js lo copia
+      // pero no rastrea sus dependencias transitivas. Se incluyen explícitamente
+      // para que el standalone funcione tanto con LocalDriver como con SpacesDriver.
+      "../../node_modules/@aws-sdk/**",
+      "../../node_modules/@smithy/**",
     ],
   },
 
