@@ -26,12 +26,13 @@
  *   DO_SPACES_REGION
  *   DO_SPACES_BUCKET
  *
- *   CLEANUP_DRY_RUN=1 — informa pero no elimina ni actualiza BD
+ *   CLEANUP_DRY_RUN=1 — informa pero no elimina archivos ni escribe en BD (ni reclama tareas)
  */
 
 import { PrismaClient } from "@prisma/client";
 import { unlink } from "node:fs/promises";
 import { resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // ── Constantes (deben coincidir con storage-cleanup.ts) ────────────────────
 
@@ -53,11 +54,6 @@ function log(...args) {
 }
 function logError(...args) {
   console.error(new Date().toISOString(), LOG_PREFIX, "ERROR", ...args);
-}
-
-if (!process.env.DATABASE_URL) {
-  logError("DATABASE_URL no está configurada. Abortando.");
-  process.exit(1);
 }
 
 // ── Eliminación local (con protección de path traversal) ───────────────────
@@ -121,7 +117,7 @@ async function deleteFile(key, provider) {
 
 // ── Loop de limpieza ───────────────────────────────────────────────────────
 
-async function runCleanup(db) {
+export async function runCleanup(db, { dryRun = DRY_RUN } = {}) {
   const now = new Date();
   const claimExpiry = new Date(now.getTime() - CLAIM_TIMEOUT_MS);
 
@@ -154,6 +150,13 @@ async function runCleanup(db) {
   let skippedConcurrent = 0;
 
   for (const task of tasks) {
+    // En DRY_RUN no se escribe nada en BD: ni se reclama ni se libera.
+    if (dryRun) {
+      log(`DRY RUN: tarea ${task.id} key="${task.key}" provider=${task.provider} — no ejecutada`);
+      processed++;
+      continue;
+    }
+
     // Bloqueo optimista: solo proceder si logramos reclamar la tarea.
     // Si otro worker ya la tomó (claimedAt reciente), saltamos.
     const claimed = await db.pendingStorageCleanup.updateMany({
@@ -174,16 +177,6 @@ async function runCleanup(db) {
     }
 
     processed++;
-
-    if (DRY_RUN) {
-      log(`DRY RUN: tarea ${task.id} key="${task.key}" provider=${task.provider} — no ejecutada`);
-      // Liberar el claim para no bloquear la tarea
-      await db.pendingStorageCleanup.update({
-        where: { id: task.id },
-        data: { claimedAt: null },
-      }).catch(() => {});
-      continue;
-    }
 
     try {
       await deleteFile(task.key, task.provider);
@@ -224,48 +217,57 @@ async function runCleanup(db) {
 }
 
 // ── Punto de entrada ───────────────────────────────────────────────────────
+// Guardia: solo ejecutar cuando este archivo es el punto de entrada directo
+// (node cleanup-worker.mjs). Cuando se importa como módulo (tests), no corre.
 
-log(`Iniciando ciclo de limpieza...${DRY_RUN ? " (DRY RUN)" : ""}`);
-
-const db = new PrismaClient({ log: [] });
-let exitCode = 0;
-
-try {
-  await db.$connect();
-  log("Conectado a PostgreSQL.");
-
-  const result = await runCleanup(db);
-
-  log(
-    `Ciclo completado. ` +
-    `processed=${result.processed} resolved=${result.resolved} ` +
-    `failed=${result.failed} skippedConcurrent=${result.skippedConcurrent}`
-  );
-
-  if (result.failed > 0) {
-    logError(
-      `${result.failed} tarea(s) fallaron. ` +
-      "Revisar /api/admin/storage-cleanup para detalles."
-    );
+if (fileURLToPath(import.meta.url) === process.argv[1]) {
+  if (!process.env.DATABASE_URL) {
+    logError("DATABASE_URL no está configurada. Abortando.");
+    process.exit(1);
   }
 
-  // Alertar si hay tareas que agotaron sus intentos máximos
-  const exhausted = await db.pendingStorageCleanup.count({
-    where: { resolvedAt: null, attempts: { gte: MAX_ATTEMPTS } },
-  });
-  if (exhausted > 0) {
-    logError(
-      `${exhausted} tarea(s) agotaron sus ${MAX_ATTEMPTS} intentos. ` +
-      "Intervención manual necesaria en /api/admin/storage-cleanup."
+  log(`Iniciando ciclo de limpieza...${DRY_RUN ? " (DRY RUN)" : ""}`);
+
+  const db = new PrismaClient({ log: [] });
+  let exitCode = 0;
+
+  try {
+    await db.$connect();
+    log("Conectado a PostgreSQL.");
+
+    const result = await runCleanup(db);
+
+    log(
+      `Ciclo completado. ` +
+      `processed=${result.processed} resolved=${result.resolved} ` +
+      `failed=${result.failed} skippedConcurrent=${result.skippedConcurrent}`
     );
+
+    if (result.failed > 0) {
+      logError(
+        `${result.failed} tarea(s) fallaron. ` +
+        "Revisar /api/admin/storage-cleanup para detalles."
+      );
+    }
+
+    // Alertar si hay tareas que agotaron sus intentos máximos
+    const exhausted = await db.pendingStorageCleanup.count({
+      where: { resolvedAt: null, attempts: { gte: MAX_ATTEMPTS } },
+    });
+    if (exhausted > 0) {
+      logError(
+        `${exhausted} tarea(s) agotaron sus ${MAX_ATTEMPTS} intentos. ` +
+        "Intervención manual necesaria en /api/admin/storage-cleanup."
+      );
+    }
+
+  } catch (err) {
+    logError("Error fatal durante el ciclo de limpieza:", err.message);
+    exitCode = 1;
+  } finally {
+    await db.$disconnect();
+    log("Desconectado de PostgreSQL.");
   }
 
-} catch (err) {
-  logError("Error fatal durante el ciclo de limpieza:", err.message);
-  exitCode = 1;
-} finally {
-  await db.$disconnect();
-  log("Desconectado de PostgreSQL.");
+  process.exit(exitCode);
 }
-
-process.exit(exitCode);

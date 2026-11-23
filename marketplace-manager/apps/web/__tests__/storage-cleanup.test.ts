@@ -273,6 +273,14 @@ describe("runPendingCleanups", () => {
   });
 
   describe("runPendingCleanups — lease y recuperación", () => {
+    // Nota: cleanup-worker.mjs tiene un modo DRY_RUN que, tras el fix, comprueba
+    // la variable ANTES de llamar a updateMany.  El invariante es:
+    //   DRY_RUN=true  → solo findMany (lectura); nunca updateMany/update.
+    //   DRY_RUN=false → flujo completo con reclamo optimista.
+    // La lib (runPendingCleanups) no tiene DRY_RUN; ese modo vive únicamente en
+    // el script standalone.  Un test de integración del script requeriría extraer
+    // runCleanup como función exportada (refactoring pendiente, no bloqueante).
+
     beforeEach(() => vi.clearAllMocks());
 
     it("tarea con claimedAt expirado puede ser recuperada (crash del worker)", async () => {
