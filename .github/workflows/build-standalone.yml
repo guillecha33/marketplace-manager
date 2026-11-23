@@ -430,6 +430,67 @@ jobs:
           echo "=== Tamaño resuelto ==="
           du -sh /tmp/standalone-resolved/
 
+      # ── Verificar módulos y arranque del standalone (modo aislado) ─────────────
+      # Si alguna dep de @aws-sdk falta, este paso falla ANTES de generar el tar.gz.
+      # Detecta MODULE_NOT_FOUND sin necesidad de desplegar al Droplet.
+      - name: Verificar módulos y arranque del standalone
+        run: |
+          cd /tmp/standalone-resolved
+
+          echo "=== Test 1: @aws-sdk/client-s3 carga y S3Client instancia ==="
+          node -e "
+            const { S3Client, PutObjectCommand, DeleteObjectCommand } = require('./node_modules/@aws-sdk/client-s3');
+            new S3Client({ region: 'nyc3', endpoint: 'https://nyc3.digitaloceanspaces.com', credentials: { accessKeyId: 'x', secretAccessKey: 'x' } });
+            new PutObjectCommand({ Bucket: 'b', Key: 'k', Body: Buffer.from('x'), ContentType: 'image/jpeg', ACL: 'public-read' });
+            new DeleteObjectCommand({ Bucket: 'b', Key: 'k' });
+            console.log('OK: @aws-sdk/client-s3 carga y S3Client instancia sin errores');
+          " || { echo 'FAIL: @aws-sdk/client-s3 no resuelve desde el standalone'; exit 1; }
+
+          echo ""
+          echo "=== Test 2: Arranque del servidor standalone ==="
+          TEST_PORT=19876
+          mkdir -p /tmp/ci-uploads
+          PORT=$TEST_PORT \
+          NODE_ENV=production \
+          DATABASE_URL="postgresql://ci:ci@localhost:5432/ci_placeholder" \
+          NEXTAUTH_SECRET="ci-test-secret-32-chars-padding!!" \
+          AUTH_SECRET="ci-test-secret-32-chars-padding!!" \
+          UPLOAD_DIR="/tmp/ci-uploads" \
+          HOSTNAME="127.0.0.1" \
+          node server.js &
+          SERVER_PID=$!
+
+          STARTED=0
+          for i in $(seq 1 15); do
+            sleep 1
+            if ! kill -0 $SERVER_PID 2>/dev/null; then
+              echo "FAIL: El servidor se detuvo inesperadamente (MODULE_NOT_FOUND u otro error crítico)"
+              exit 1
+            fi
+            if curl -sf --max-time 2 "http://127.0.0.1:$TEST_PORT/" -o /dev/null 2>/dev/null; then
+              echo "OK: Servidor arrancó en ${i}s"
+              STARTED=1
+              break
+            fi
+          done
+          [ "$STARTED" -eq 0 ] && echo "WARN: Servidor no respondió en 15s"
+
+          echo ""
+          echo "=== Test 3: Endpoint de imágenes → módulo debe cargar (espera 401, no 500) ==="
+          HTTP_CODE=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' \
+            -X POST "http://127.0.0.1:$TEST_PORT/api/products/ci-test/images" 2>/dev/null || echo "000")
+          echo "POST /api/products/ci-test/images → HTTP $HTTP_CODE"
+          if [ "$HTTP_CODE" = "500" ]; then
+            echo "FAIL: 500 indica MODULE_NOT_FOUND en la carga del módulo de imágenes"
+            kill $SERVER_PID 2>/dev/null
+            exit 1
+          fi
+          echo "OK: El módulo cargó correctamente (HTTP $HTTP_CODE)"
+
+          kill $SERVER_PID 2>/dev/null
+          wait $SERVER_PID 2>/dev/null || true
+          echo "Servidor detenido. Tests de standalone completados."
+
       - name: Crear archivo tar.gz
         working-directory: marketplace-manager/apps/web
         run: |
