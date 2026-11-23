@@ -361,47 +361,6 @@ jobs:
           echo "=== Tamaño resuelto ==="
           du -sh /tmp/standalone-resolved/
 
-      # ── Copiar dependencias de @aws-sdk y @smithy ───────────────────────────────
-      # @aws-sdk/client-s3 está en serverExternalPackages: Next.js lo copia al
-      # standalone pero NO incluye sus dependencias transitivas peer (@aws-sdk/core,
-      # @aws-sdk/checksums, @smithy/*, etc.) porque están en sub-módulos separados
-      # del pnpm virtual store y no forman parte del árbol de next.
-      #
-      # outputFileTracingIncludes los marca para el tracer de Next.js pero el
-      # paso de rsync solo materializa next. Este paso los copia explícitamente
-      # desde el pnpm store al standalone resuelto, sin sobrescribir lo existente.
-      - name: Copiar @aws-sdk y @smithy al standalone
-        working-directory: marketplace-manager/apps/web
-        run: |
-          MONOREPO_ROOT="${GITHUB_WORKSPACE}/marketplace-manager"
-
-          echo "=== Copiando dependencias de @aws-sdk y @smithy ==="
-          for SCOPE in "@aws-sdk" "@smithy"; do
-            SRC="$MONOREPO_ROOT/node_modules/$SCOPE"
-            if [ ! -d "$SRC" ]; then
-              echo "WARN: $SRC no encontrado en monorepo root"
-              continue
-            fi
-            mkdir -p "/tmp/standalone-resolved/node_modules/$SCOPE"
-            for PKG_DIR in "$SRC"/*/; do
-              PKG_NAME=$(basename "$PKG_DIR")
-              DST="/tmp/standalone-resolved/node_modules/$SCOPE/$PKG_NAME"
-              if [ -d "$DST" ]; then
-                echo "  $SCOPE/$PKG_NAME ya existe, omitiendo"
-              else
-                cp -rL "$PKG_DIR" "$DST"
-                echo "  $SCOPE/$PKG_NAME copiado"
-              fi
-            done
-          done
-
-          echo ""
-          echo "=== @aws-sdk en standalone ==="
-          ls /tmp/standalone-resolved/node_modules/@aws-sdk/
-          echo ""
-          echo "=== @smithy en standalone ==="
-          ls /tmp/standalone-resolved/node_modules/@smithy/ 2>/dev/null || echo "WARN: @smithy no copiado"
-
       - name: Crear archivo tar.gz
         working-directory: marketplace-manager/apps/web
         run: |

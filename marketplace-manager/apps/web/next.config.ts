@@ -33,8 +33,14 @@ const nextConfig: NextConfig = {
   /**
    * Prisma necesita ser externo al bundle de Next.js para que
    * el query engine nativo de Linux funcione correctamente.
+   *
+   * @aws-sdk/client-s3 se bundlea con Next.js (NO está en serverExternalPackages)
+   * para que el standalone incluya todas sus dependencias transitivas resueltas
+   * en la versión correcta del monorepo. Externalizarlo causaba que el CI copiara
+   * versiones más recientes del SDK desde el store de pnpm que tenían dependencias
+   * (@aws/lambda-invoke-store, etc.) no presentes en el standalone.
    */
-  serverExternalPackages: ["@prisma/client", "prisma", "@aws-sdk/client-s3"],
+  serverExternalPackages: ["@prisma/client", "prisma"],
 
   /**
    * outputFileTracingIncludes: incluir paquetes que pnpm virtualiza en su
