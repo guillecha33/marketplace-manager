@@ -400,10 +400,19 @@ jobs:
             done
           }
 
-          # @aws-sdk/client-s3
-          AWS_S3_PNPM=$(find "$MONOREPO_ROOT/node_modules/.pnpm" \
-            -maxdepth 1 -name "@aws-sdk+client-s3@*" -type d 2>/dev/null | head -1)
-          copy_pnpm_entry_deps "$AWS_S3_PNPM" "@aws-sdk/client-s3"
+          # Copiar desde TODAS las entradas @aws-sdk+* y @smithy+* del pnpm store.
+          # La iteración anterior solo cubría las deps DIRECTAS de @aws-sdk/client-s3.
+          # Las deps transitivas de segundo nivel (ej. @aws-sdk/checksums → @aws-sdk/util-utf8)
+          # residen en las entradas de CADA paquete, no en la de client-s3.
+          # Iterar sobre todas las entradas garantiza cobertura completa del árbol.
+          for entry_dir in "$MONOREPO_ROOT/node_modules/.pnpm"/@aws-sdk+*/; do
+            [ -d "$entry_dir" ] || continue
+            copy_pnpm_entry_deps "$entry_dir" "$(basename "$entry_dir")"
+          done
+          for entry_dir in "$MONOREPO_ROOT/node_modules/.pnpm"/@smithy+*/; do
+            [ -d "$entry_dir" ] || continue
+            copy_pnpm_entry_deps "$entry_dir" "$(basename "$entry_dir")"
+          done
 
           echo ""
           echo "=== @aws-sdk en standalone ==="
