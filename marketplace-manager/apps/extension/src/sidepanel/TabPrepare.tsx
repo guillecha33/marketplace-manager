@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { Product, Draft, Group, PublishResult } from "../types";
 import { confirmListing } from "../api";
 import { IconCopy, IconCheck, IconExternalLink, IconInsert } from "./Icons";
 import { generateFbSku, generateTags as _generateTags } from "../lib/sku";
 import { isValidFbUrl, isDuplicate } from "../lib/fb-url";
+import { getApiBase } from "../lib/config";
 import JSZip from "jszip";
 
 // ─── Generación de etiquetas y SKU ──────────────────────────────────────────
@@ -598,6 +599,18 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
+  const [apiBase, setApiBase] = useState("");
+
+  useEffect(() => {
+    getApiBase().then(setApiBase).catch(() => setApiBase(""));
+  }, []);
+
+  /** Construye la URL completa de una imagen relativa o absoluta. */
+  function resolveImageUrl(url: string): string {
+    if (url.startsWith("http://") || url.startsWith("https://")) return url;
+    return `${apiBase}${url}`;
+  }
+
   const [selectedDraft, setSelectedDraft] = useState<Draft | null>(null);
   const [destination, setDestination] = useState<"marketplace" | "group">("marketplace");
   const [selectedGroupId, setSelectedGroupId] = useState("");
@@ -767,7 +780,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
       const imageData: { buffer: ArrayBuffer; type: string; filename: string }[] = [];
 
       for (const img of sorted) {
-        const url = `http://localhost:3000${img.url}`;
+        const url = resolveImageUrl(img.url);
         const res = await fetch(url);
         if (!res.ok) continue;
         const buffer = await res.arrayBuffer();
@@ -847,7 +860,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
 
       for (let i = 0; i < sorted.length; i++) {
         const img = sorted[i];
-        const url = `http://localhost:3000${img.url}`;
+        const url = resolveImageUrl(img.url);
         const ext = img.url.match(/\.[a-zA-Z]+$/)?.[0] ?? ".jpg";
         try {
           const res = await fetch(url);
@@ -977,7 +990,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
       {/* Producto seleccionado */}
       <div className="flex items-center gap-3 p-3 border-b border-gray-200 bg-gray-50">
         {cover ? (
-          <img src={`http://localhost:3000${cover.url}`} alt={product.title} className="w-10 h-10 object-cover rounded" />
+          <img src={resolveImageUrl(cover.url)} alt={product.title} className="w-10 h-10 object-cover rounded" />
         ) : (
           <div className="w-10 h-10 bg-gray-200 rounded" />
         )}
@@ -1019,7 +1032,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
                 .map((img, idx) => (
                   <div key={img.url} className="relative flex-shrink-0 group">
                     <img
-                      src={`http://localhost:3000${img.url}`}
+                      src={resolveImageUrl(img.url)}
                       alt={`Foto ${idx + 1}`}
                       className={`w-20 h-20 object-cover rounded border-2 ${
                         img.isCover ? "border-blue-400" : "border-gray-200"
@@ -1028,7 +1041,7 @@ export function TabPrepare({ product, drafts, groups, onResultSaved }: Props) {
                     <button
                       onClick={() => {
                         const ext = img.url.match(/\.[a-zA-Z]+$/)?.[0] ?? ".jpg";
-                        downloadImage(`http://localhost:3000${img.url}`, `foto-${idx + 1}${ext}`).catch(console.error);
+                        downloadImage(resolveImageUrl(img.url), `foto-${idx + 1}${ext}`).catch(console.error);
                       }}
                       className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded"
                       title="Descargar foto"
