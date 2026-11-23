@@ -1,40 +1,49 @@
 /**
  * Tests para scripts/cleanup-worker.mjs — modo DRY_RUN.
  *
- * Objetivo: demostrar que cuando CLEANUP_DRY_RUN=1 el worker no ejecuta
- * ninguna operación de escritura en PostgreSQL ni elimina archivos.
+ * Objetivo: demostrar que cuando dryRun=true el worker no ejecuta
+ * ninguna operación de escritura en PostgreSQL ni elimina archivos,
+ * ni en almacenamiento local ni en DigitalOcean Spaces (S3).
  *
  * Operaciones prohibidas en DRY_RUN:
- *   - pendingStorageCleanup.updateMany  (reclamar tarea)
- *   - pendingStorageCleanup.update      (resolver / fallar tarea)
- *   - node:fs/promises unlink           (eliminar archivo local)
+ *   - pendingStorageCleanup.updateMany    (reclamar tarea en BD)
+ *   - pendingStorageCleanup.update        (resolver / fallar tarea en BD)
+ *   - node:fs/promises unlink             (eliminar archivo local)
+ *   - @aws-sdk/client-s3 S3Client.send   (eliminar objeto en Spaces)
  *
  * Operaciones permitidas en DRY_RUN (solo lectura):
- *   - pendingStorageCleanup.findMany    (listar tareas)
- *   - pendingStorageCleanup.count       (tareas agotadas al final del loop)
+ *   - pendingStorageCleanup.findMany      (listar tareas)
+ *   - pendingStorageCleanup.count         (tareas agotadas al final del loop)
  *
  * Notas de implementación:
- *   - vi.mock() se hoist (eleva) antes de los imports, por lo que las
- *     variables de mock deben declararse con vi.hoisted() para ser accesibles
- *     tanto en las factories como en los tests.
- *   - `runCleanup` acepta `{ dryRun }` como segundo argumento, lo que permite
- *     controlar el modo en tests sin depender de process.env (que se evaluaría
- *     antes del import en ESM y no podría cambiarse por test).
- *   - La guardia fileURLToPath(...) === process.argv[1] evita que el punto
- *     de entrada se ejecute al importar el módulo en Vitest.
+ *   - vi.hoisted() garantiza que los mocks estén disponibles en las
+ *     factories de vi.mock(), que se elevan (hoist) antes de los imports.
+ *   - runCleanup acepta { dryRun } como segundo argumento, desacoplando
+ *     el comportamiento del process.env (que se evaluaría al cargar el
+ *     módulo en ESM, antes de que el test pueda cambiarlo).
+ *   - La guardia fileURLToPath(...) === process.argv[1] evita que el
+ *     punto de entrada CLI se ejecute al importar el módulo en Vitest.
  *   - El modo real (dryRun=false) está cubierto por storage-cleanup.test.ts.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// ── Mocks (vi.hoisted: disponibles antes y dentro de las factories) ───────────
+// ── Mocks (vi.hoisted: visibles en factories y en el cuerpo de los tests) ─────
 
-const { mockFindMany, mockUpdateMany, mockUpdate, mockCount, mockUnlink } = vi.hoisted(() => ({
+const {
+  mockFindMany,
+  mockUpdateMany,
+  mockUpdate,
+  mockCount,
+  mockUnlink,
+  mockS3Send,
+} = vi.hoisted(() => ({
   mockFindMany: vi.fn(),
   mockUpdateMany: vi.fn(),
   mockUpdate: vi.fn(),
   mockCount: vi.fn().mockResolvedValue(0),
   mockUnlink: vi.fn(),
+  mockS3Send: vi.fn().mockResolvedValue({}),
 }));
 
 vi.mock("@prisma/client", () => ({
@@ -45,7 +54,14 @@ vi.mock("node:fs/promises", () => ({
   unlink: mockUnlink,
 }));
 
-// ── Import del worker (DRY_RUN ya es true) ────────────────────────────────────
+vi.mock("@aws-sdk/client-s3", () => ({
+  S3Client: vi.fn().mockImplementation(() => ({ send: mockS3Send })),
+  DeleteObjectCommand: vi.fn().mockImplementation((input) => input),
+}));
+
+// ── Import del worker ─────────────────────────────────────────────────────────
+// La guardia fileURLToPath() === process.argv[1] evita la ejecución del
+// punto de entrada CLI. El import solo exporta runCleanup sin efectos laterales.
 
 import { runCleanup } from "../scripts/cleanup-worker.mjs";
 
@@ -81,27 +97,41 @@ function makeDb() {
   } as unknown as import("@prisma/client").PrismaClient;
 }
 
-// ── Tests ─────────────────────────────────────────────────────────────────────
+// ── Prueba de import seguro ───────────────────────────────────────────────────
 
-describe("cleanup-worker.mjs — DRY_RUN=1 no escribe en BD ni elimina archivos", () => {
+describe("cleanup-worker.mjs — import como módulo no inicia el worker", () => {
+  it("runCleanup es una función exportada (el módulo cargó sin efectos laterales)", () => {
+    // Si el punto de entrada CLI se hubiera ejecutado al importar el módulo,
+    // process.exit(1) habría abortado el proceso de test (DATABASE_URL ausente),
+    // o PrismaClient habría intentado conectar a PostgreSQL.
+    // El hecho de que este test se ejecute — y que runCleanup sea una función —
+    // demuestra que la guardia fileURLToPath() === process.argv[1] funciona.
+    expect(typeof runCleanup).toBe("function");
+  });
+});
+
+// ── DRY_RUN: proveedor local ──────────────────────────────────────────────────
+
+describe("cleanup-worker.mjs — DRY_RUN=true: proveedor local", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockCount.mockResolvedValue(0);
+    process.env.UPLOAD_DIR = "/tmp/test-uploads";
   });
 
-  it("con tareas pendientes: findMany se llama pero updateMany y update NO se llaman", async () => {
-    mockFindMany.mockResolvedValue([makeTask(), makeTask({ id: "task-2", key: "products/b.jpg" })]);
+  it("con tareas locales: findMany se llama pero updateMany y update NO se llaman", async () => {
+    mockFindMany.mockResolvedValue([
+      makeTask(),
+      makeTask({ id: "task-2", key: "products/b.jpg" }),
+    ]);
 
     const db = makeDb();
     const result = await runCleanup(db, { dryRun: true });
 
-    // Solo lectura: findMany permitido
     expect(db.pendingStorageCleanup.findMany).toHaveBeenCalledOnce();
-    // Escrituras prohibidas
     expect(db.pendingStorageCleanup.updateMany).not.toHaveBeenCalled();
     expect(db.pendingStorageCleanup.update).not.toHaveBeenCalled();
     expect(mockUnlink).not.toHaveBeenCalled();
-    // processed refleja tareas encontradas; resolved y failed = 0
     expect(result.processed).toBe(2);
     expect(result.resolved).toBe(0);
     expect(result.failed).toBe(0);
@@ -120,7 +150,7 @@ describe("cleanup-worker.mjs — DRY_RUN=1 no escribe en BD ni elimina archivos"
     expect(result).toEqual({ processed: 0, resolved: 0, failed: 0, skippedConcurrent: 0 });
   });
 
-  it("con múltiples tareas: updateMany nunca recibe ninguna llamada", async () => {
+  it("con múltiples tareas: updateMany no recibe ninguna llamada", async () => {
     mockFindMany.mockResolvedValue([
       makeTask({ id: "t1" }),
       makeTask({ id: "t2", key: "products/c.jpg" }),
@@ -130,7 +160,53 @@ describe("cleanup-worker.mjs — DRY_RUN=1 no escribe en BD ni elimina archivos"
     const db = makeDb();
     await runCleanup(db, { dryRun: true });
 
-    // Invariante principal: sin reclamos de tareas en DRY_RUN
     expect(db.pendingStorageCleanup.updateMany).toHaveBeenCalledTimes(0);
+  });
+});
+
+// ── DRY_RUN: proveedor Spaces (S3) ───────────────────────────────────────────
+
+describe("cleanup-worker.mjs — DRY_RUN=true: proveedor Spaces (S3)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCount.mockResolvedValue(0);
+    process.env.DO_SPACES_KEY = "test-key";
+    process.env.DO_SPACES_SECRET = "test-secret";
+    process.env.DO_SPACES_REGION = "nyc3";
+    process.env.DO_SPACES_BUCKET = "test-bucket";
+  });
+
+  it("con tareas Spaces: S3Client.send no se llama (DeleteObject no se envía)", async () => {
+    mockFindMany.mockResolvedValue([
+      makeTask({ id: "s1", key: "products/foto.jpg", provider: "spaces" }),
+      makeTask({ id: "s2", key: "products/otro.jpg", provider: "spaces" }),
+    ]);
+
+    const db = makeDb();
+    const result = await runCleanup(db, { dryRun: true });
+
+    // Sin operaciones de escritura en BD
+    expect(db.pendingStorageCleanup.updateMany).not.toHaveBeenCalled();
+    expect(db.pendingStorageCleanup.update).not.toHaveBeenCalled();
+    // Sin eliminación en Spaces
+    expect(mockS3Send).not.toHaveBeenCalled();
+    // Sin eliminación local
+    expect(mockUnlink).not.toHaveBeenCalled();
+    expect(result.processed).toBe(2);
+    expect(result.resolved).toBe(0);
+  });
+
+  it("mezcla de proveedores (local + spaces): ninguna eliminación se ejecuta", async () => {
+    mockFindMany.mockResolvedValue([
+      makeTask({ id: "l1", key: "products/local.jpg", provider: "local" }),
+      makeTask({ id: "s1", key: "products/spaces.jpg", provider: "spaces" }),
+    ]);
+
+    const db = makeDb();
+    await runCleanup(db, { dryRun: true });
+
+    expect(mockUnlink).not.toHaveBeenCalled();
+    expect(mockS3Send).not.toHaveBeenCalled();
+    expect(db.pendingStorageCleanup.updateMany).not.toHaveBeenCalled();
   });
 });
