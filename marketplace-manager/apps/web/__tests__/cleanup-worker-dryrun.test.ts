@@ -26,7 +26,7 @@
  *   - El modo real (dryRun=false) está cubierto por storage-cleanup.test.ts.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // ── Mocks (vi.hoisted: visibles en factories y en el cuerpo de los tests) ─────
 
@@ -262,8 +262,13 @@ describeSymlink("cleanup-worker.mjs — guardia isMainModule con symlink", () =>
     // Ejecutar el worker SIN DATABASE_URL a través del symlink.
     // La guardia isMainModule() debe reconocer la invocación (paths físicos
     // coinciden) y el worker debe abortar con el mensaje de error esperado.
+    // Partimos de process.env completo y eliminamos DATABASE_URL para no conectar
+    // a PostgreSQL, manteniendo el resto de variables necesarias para Node.
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    delete env.DATABASE_URL;
+
     const result = spawnSync(process.execPath, [symlinkPath], {
-      env: { PATH: process.env.PATH }, // sin DATABASE_URL intencionalmente
+      env,
       encoding: "utf8",
       timeout: 10_000,
     });
@@ -283,9 +288,12 @@ describeSymlink("cleanup-worker.mjs — guardia isMainModule con symlink", () =>
         process.exit(0);
       }).catch(() => process.exit(3));
     `;
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    delete env.DATABASE_URL;
+
     const result = spawnSync(process.execPath, ["--input-type=module"], {
       input: script,
-      env: { PATH: process.env.PATH }, // sin DATABASE_URL intencionalmente
+      env,
       encoding: "utf8",
       timeout: 10_000,
     });
