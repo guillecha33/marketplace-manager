@@ -210,3 +210,87 @@ describe("cleanup-worker.mjs — DRY_RUN=true: proveedor Spaces (S3)", () => {
     expect(db.pendingStorageCleanup.updateMany).not.toHaveBeenCalled();
   });
 });
+
+// ── Guardia isMainModule con symlink ──────────────────────────────────────────
+//
+// Estos tests lanzan procesos Node independientes (sin mocks de Vitest) para
+// verificar que la guardia isMainModule() funciona correctamente en dos casos:
+//
+//   1. Invocación mediante symlink (como hace el cron):
+//      node /symlink/cleanup-worker.mjs  → debe intentar ejecutar el worker
+//      (lo comprobamos por el mensaje de error DATABASE_URL, no por conexión real)
+//
+//   2. Import como módulo (como hacen los tests de Vitest):
+//      import("../scripts/cleanup-worker.mjs")  → no debe ejecutar nada
+//
+// Usamos un proceso hijo sin DATABASE_URL para impedir cualquier conexión a
+// PostgreSQL. El worker aborta con "DATABASE_URL no está configurada" — eso
+// es exactamente la evidencia de que la guardia reconoció la invocación directa.
+
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, symlinkSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve as pathResolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const WORKER_PATH = pathResolve(
+  fileURLToPath(import.meta.url),
+  "../../scripts/cleanup-worker.mjs"
+);
+
+// En Windows, crear symlinks requiere privilegios de administrador o modo Developer.
+// Estos tests se omiten en Windows y se ejecutan en CI (Linux/macOS).
+const describeSymlink = process.platform === "win32" ? describe.skip : describe;
+
+describeSymlink("cleanup-worker.mjs — guardia isMainModule con symlink", () => {
+  let tmpDir: string;
+  let symlinkPath: string;
+
+  beforeEach(() => {
+    // Crear directorio temporal y symlink hacia el worker
+    tmpDir = join(tmpdir(), `cleanup-symlink-test-${Date.now()}`);
+    mkdirSync(tmpDir, { recursive: true });
+    symlinkPath = join(tmpDir, "cleanup-worker-link.mjs");
+    symlinkSync(WORKER_PATH, symlinkPath);
+  });
+
+  afterEach(() => {
+    if (existsSync(tmpDir)) rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("invocación mediante symlink activa la guardia y requiere DATABASE_URL", () => {
+    // Ejecutar el worker SIN DATABASE_URL a través del symlink.
+    // La guardia isMainModule() debe reconocer la invocación (paths físicos
+    // coinciden) y el worker debe abortar con el mensaje de error esperado.
+    const result = spawnSync(process.execPath, [symlinkPath], {
+      env: { PATH: process.env.PATH }, // sin DATABASE_URL intencionalmente
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+
+    // El proceso debe haber salido con código 1 (DATABASE_URL ausente)
+    expect(result.status).toBe(1);
+    // El stderr debe contener el mensaje de error del worker
+    expect(result.stderr).toContain("DATABASE_URL no está configurada");
+  });
+
+  it("import como módulo no activa la guardia (runCleanup sigue siendo función)", () => {
+    // Verificar mediante un proceso hijo que importar el módulo no ejecuta el
+    // punto de entrada. Si lo ejecutara, process.exit(1) terminaría con código 1.
+    const script = `
+      import("file://${WORKER_PATH}").then(mod => {
+        if (typeof mod.runCleanup !== "function") process.exit(2);
+        process.exit(0);
+      }).catch(() => process.exit(3));
+    `;
+    const result = spawnSync(process.execPath, ["--input-type=module"], {
+      input: script,
+      env: { PATH: process.env.PATH }, // sin DATABASE_URL intencionalmente
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+
+    // Debe salir con código 0: el módulo cargó sin efectos laterales
+    expect(result.status).toBe(0);
+  });
+});

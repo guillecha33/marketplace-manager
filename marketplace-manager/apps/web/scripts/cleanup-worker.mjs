@@ -30,6 +30,7 @@
  */
 
 import { PrismaClient } from "@prisma/client";
+import { realpathSync } from "node:fs";
 import { unlink } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -217,10 +218,23 @@ export async function runCleanup(db, { dryRun = DRY_RUN } = {}) {
 }
 
 // ── Punto de entrada ───────────────────────────────────────────────────────
-// Guardia: solo ejecutar cuando este archivo es el punto de entrada directo
-// (node cleanup-worker.mjs). Cuando se importa como módulo (tests), no corre.
+// Guardia: solo ejecutar cuando este archivo es el punto de entrada directo.
+// Compara rutas físicas resueltas para soportar invocación mediante symlinks
+// (p.ej. node /var/www/publicador/current/scripts/cleanup-worker.mjs).
 
-if (fileURLToPath(import.meta.url) === process.argv[1]) {
+function isMainModule() {
+  if (!process.argv[1]) return false;
+  try {
+    return (
+      realpathSync(fileURLToPath(import.meta.url)) ===
+      realpathSync(process.argv[1])
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
   if (!process.env.DATABASE_URL) {
     logError("DATABASE_URL no está configurada. Abortando.");
     process.exit(1);
