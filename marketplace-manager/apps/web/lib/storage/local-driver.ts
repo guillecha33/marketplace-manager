@@ -15,7 +15,7 @@
  *   }
  */
 
-import { mkdir, writeFile, unlink, readdir, stat } from "fs/promises";
+import { mkdir, writeFile, unlink, readdir, stat, readFile } from "fs/promises";
 import { join, resolve, sep, relative } from "path";
 import type { StorageDriver, UploadOptions, UploadedFile } from "../storage";
 
@@ -107,6 +107,18 @@ export class LocalDriver implements StorageDriver {
     } catch {
       return null;
     }
+  }
+
+  /** Lee el contenido de un archivo por su clave interna. */
+  async read(key: string): Promise<Buffer> {
+    const baseResolved = resolve(this.uploadDir);
+    const filePath = resolve(join(baseResolved, key));
+
+    if (!filePath.startsWith(baseResolved + sep) && filePath !== baseResolved) {
+      throw new Error(`Path traversal detectado en key de lectura: "${key}"`);
+    }
+
+    return readFile(filePath);
   }
 
   async delete(key: string): Promise<void> {

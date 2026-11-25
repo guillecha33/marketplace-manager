@@ -27,8 +27,77 @@ model Product {
   listings            Listing[]
   drafts              ListingDraft[]
   syncQueue           SyncQueue[]
+  slides              Slide[]
 
   @@map("products")
+}
+
+// ── Módulo TV — Escaparate Digital ─────────────────────────────────────────────
+
+/// Presentación: secuencia ordenada de diapositivas para una o más TVs.
+/// publishedAt=null → borrador; publishedAt!=null → publicada (activa en TV).
+model Presentation {
+  id          String    @id @default(cuid())
+  name        String    @default("Mi televisión")
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  slides      Slide[]
+  devices     DisplayDevice[]
+
+  @@map("presentations")
+}
+
+/// Diapositiva individual de una presentación.
+/// type="product" → productId requerido
+/// type="image"   → imageKey + imageProvider + imageUrl requeridos
+model Slide {
+  id             String       @id @default(cuid())
+  presentationId String
+  presentation   Presentation @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+  /// "product" | "image"
+  type           String
+  order          Int
+  durationMs     Int          @default(10000)
+  active         Boolean      @default(true)
+
+  /// Solo para type="product"
+  productId      String?
+  product        Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  /// Solo para type="image"
+  imageUrl       String?
+  imageKey       String?
+  /// "local" | "spaces"
+  imageProvider  String?
+  imageCaption   String?
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([presentationId, order])
+  @@map("slides")
+}
+
+/// Dispositivo de reproducción (TV Box, Smart TV, etc.) vinculado al sistema.
+/// Cada dispositivo tiene asignada una Presentation y se autentica con un token opaco.
+model DisplayDevice {
+  id               String        @id @default(cuid())
+  name             String
+  /// SHA-256 del token de 256 bits entregado al dispositivo al vincular.
+  tokenHash        String        @unique
+  /// SHA-256 del código de 8 dígitos temporal para el proceso de vinculación.
+  pairingCodeHash  String?
+  pairingExpiresAt DateTime?
+  /// false hasta que completa el proceso de vinculación.
+  active           Boolean       @default(false)
+  lastSeenAt       DateTime?
+  presentationId   String?
+  presentation     Presentation? @relation(fields: [presentationId], references: [id], onDelete: SetNull)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@map("display_devices")
 }
 
 model SyncQueue {

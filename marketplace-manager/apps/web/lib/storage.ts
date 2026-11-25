@@ -50,6 +50,11 @@ export interface StorageDriver {
   upload(options: UploadOptions): Promise<UploadedFile>;
   delete(key: string): Promise<void>;
   /**
+   * Lee el contenido de un archivo por su clave interna.
+   * Usado por el proxy autenticado /api/display/assets/[id].
+   */
+  read(key: string): Promise<Buffer>;
+  /**
    * Lista todas las claves almacenadas (para reconciliación de auditoría).
    * Opcional: si no está implementado, el informe de reconciliación lo indicará.
    */

@@ -14,7 +14,7 @@
  * La URL pública es: {CDN_URL o endpoint}/{key}
  */
 
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import type { StorageDriver, UploadOptions, UploadedFile } from "../storage";
 
 function requiredEnv(name: string): string {
@@ -78,6 +78,22 @@ export class SpacesDriver implements StorageDriver {
 
     const url = `${baseUrl}/${key}`;
     return { url, key, provider: "spaces" };
+  }
+
+  /** Lee el contenido de un archivo de Spaces por su clave. */
+  async read(key: string): Promise<Buffer> {
+    const { client, bucket } = this.init();
+    const response = await client.send(
+      new GetObjectCommand({ Bucket: bucket, Key: key })
+    );
+    if (!response.Body) {
+      throw new Error(`[SpacesDriver] Respuesta vacía para key: "${key}"`);
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of response.Body as AsyncIterable<Uint8Array>) {
+      chunks.push(Buffer.from(chunk));
+    }
+    return Buffer.concat(chunks);
   }
 
   async delete(key: string): Promise<void> {

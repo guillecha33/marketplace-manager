@@ -1,9 +1,18 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
 import { MobileNav } from "@/components/mobile-nav";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
+  // El reproductor TV no usa el layout administrativo.
+  // /display/* se renderiza sin sidebar ni barra de navegación.
+  if (pathname.startsWith("/display")) {
+    return <>{children}</>;
+  }
+
   return (
     <div className="flex h-screen bg-dm-bg">
       {/* Sidebar — solo desktop */}

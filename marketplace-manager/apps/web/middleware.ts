@@ -7,10 +7,22 @@
  * - Por defecto todos los endpoints requieren rol ADMIN
  *
  * Excepciones explícitas (allowlist):
- * - /api/auth/*         → público (manejado por NextAuth)
- * - /api/sync/*         → autenticación propia por X-Sync-Key (ver sync-key.ts)
- * - /login              → público
- * - Assets estáticos    → público
+ * - /api/auth/*              → público (manejado por NextAuth)
+ * - /api/sync/*              → autenticación propia por X-Sync-Key (ver sync-key.ts)
+ * - /login                   → público
+ * - Assets estáticos         → público
+ * - /display/setup           → público (vinculación inicial del dispositivo)
+ * - /display/player          → público (reproductor)
+ * - /api/display/pair        → autenticación de dispositivo
+ * - /api/display/playlist    → autenticación de dispositivo
+ * - /api/display/assets/*    → proxy autenticado de imágenes
+ *
+ * Rutas del reproductor (allowlist explícita — ver isDisplayRoute):
+ *   El middleware las deja pasar sin verificar sesión NextAuth.
+ *   CADA HANDLER verifica individualmente el token del dispositivo.
+ *   No exponen información administrativa ni acceso a sesiones de admin.
+ *   Cualquier ruta nueva bajo /api/display/* NO está exenta hasta que se
+ *   añada explícitamente a isDisplayRoute, evitando escapes accidentales.
  *
  * Cuando se agreguen nuevos roles (SELLER, VIEWER, INVENTORY), agregar aquí
  * las rutas que ese rol puede acceder, con sus métodos HTTP específicos.
@@ -26,6 +38,33 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 const { auth } = NextAuth(authConfig);
+
+/**
+ * Verifica si un pathname es una ruta del reproductor TV permitida sin NextAuth.
+ * Allowlist explícita — cualquier ruta futura bajo /api/display/* que no aparezca
+ * aquí requiere sesión NextAuth igual que el resto de la aplicación.
+ *
+ * Rutas candidatas a Cloudflare Access Bypass:
+ *   /display/setup, /display/player
+ *   /api/display/pair, /api/display/playlist, /api/display/assets/*
+ */
+export function isDisplayRoute(pathname: string): boolean {
+  // Páginas del reproductor (HTML)
+  if (pathname === "/display" || pathname === "/display/setup" || pathname === "/display/player") {
+    return true;
+  }
+  // APIs del dispositivo — allowlist explícita
+  // Cada handler verifica individualmente el token del dispositivo.
+  // /api/display/assets/ requiere un slideId tras el slash (no permitir barra sola).
+  if (
+    pathname === "/api/display/pair" ||
+    pathname === "/api/display/playlist" ||
+    (pathname.startsWith("/api/display/assets/") && pathname.length > "/api/display/assets/".length)
+  ) {
+    return true;
+  }
+  return false;
+}
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -83,6 +122,14 @@ export default auth((req) => {
     pathname.startsWith("/api/auth") ||                     // NextAuth
     /^\/(icon|logo|_next|offline\.html|manifest|sw\.js)/.test(pathname) // assets
   ) {
+    return NextResponse.next();
+  }
+
+  // ── Rutas del reproductor TV — allowlist explícita ────────────────────────
+  // No requieren sesión NextAuth. Cada handler verifica el token del dispositivo.
+  // Cualquier ruta nueva bajo /api/display/* NO aparece aquí hasta que se añada
+  // explícitamente, garantizando que no quede exenta de autenticación por accidente.
+  if (isDisplayRoute(pathname)) {
     return NextResponse.next();
   }
 
