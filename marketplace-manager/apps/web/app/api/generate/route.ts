@@ -12,6 +12,22 @@ const generateSchema = z.object({
   templateId: z.string().optional().nullable(),
 });
 
+// ── Variación de enfoque — garantiza redacciones diferentes en cada regeneración
+
+const VARIATION_STYLES = [
+  "Abre con una pregunta o situación cotidiana que conecte emocionalmente con el comprador.",
+  "Comienza enfatizando la ocasión o evento perfecto para el que está pensado este producto.",
+  "Inicia describiendo la experiencia y la transformación que vivirá quien lo use.",
+  "Empieza resaltando el impacto visual y la reacción positiva que provocará en los demás.",
+  "Arranca con el beneficio más atractivo del producto para el comprador objetivo.",
+];
+
+function pickVariationStyle(): string {
+  return VARIATION_STYLES[Math.floor(Math.random() * VARIATION_STYLES.length)];
+}
+
+// ── Fallback cuando no hay API key ─────────────────────────────────────────────
+
 function generateFallback(data: {
   title: string;
   category: string;
@@ -19,22 +35,42 @@ function generateFallback(data: {
   description: string;
   sizes: string;
 }) {
-  const { title, price, sizes } = data;
-  const sizesText = sizes ? `Tallas: ${sizes}` : "";
+  const { title, price, sizes, category, description } = data;
+  const sizesLine = sizes ? `Disponible en tallas: ${sizes}. ` : "";
+  const categoryNote =
+    category && category !== "General" ? `, dentro de la categoría ${category},` : "";
+  const extraInfo = description ? ` ${description}` : "";
+
+  const mainDesc =
+    `¿Buscas el disfraz perfecto para tu próxima celebración? ${title}${categoryNote} ` +
+    `es la opción ideal para quienes desean lucir un look llamativo, divertido y memorable ` +
+    `en cualquier evento especial.${extraInfo}\n\n` +
+    `Con un diseño atractivo y versátil, es perfecto para Halloween, fiestas de disfraces, ` +
+    `eventos escolares y celebraciones temáticas de todo tipo. Una excelente propuesta para ` +
+    `niños y adultos que quieren ser el centro de atención de la fiesta.\n\n` +
+    `${sizesLine}` +
+    `Pensado para quienes buscan originalidad y un estilo inconfundible a un precio accesible.\n\n` +
+    `Precio: $${price} MXN. ¿Te interesa? ¡Escríbenos para más información!`;
 
   return {
-    title: `🎭 ${title} - ${sizesText} | Envío disponible`.slice(0, 100),
-    description: `✨ ${title} de excelente calidad!\n\n📏 ${sizesText}\n💰 Precio: $${price} MXN\n\n${data.description}\n\n📦 Envío a todo México\n📲 ¡Escríbeme para más información!`.slice(0, 400),
+    title: `${title}${sizes ? ` | Tallas: ${sizes}` : ""} — $${price} MXN`.slice(0, 100),
+    description: mainDesc,
     variation1: {
-      title: `🌟 ${title} Disponible - $${price} MXN ${sizesText}`.slice(0, 100),
-      description: `🎉 ¡${title} a un precio increíble!\n\n💰 Solo $${price} MXN\n📏 ${sizesText}\n\n${data.description}\n\n🚀 Envío rápido a todo México!`.slice(0, 400),
+      title: `${title} | $${price} MXN${sizes ? ` — Tallas: ${sizes}` : ""}`.slice(0, 100),
+      description:
+        `¡${title} al mejor precio! Perfecto para toda ocasión especial.${extraInfo} ` +
+        `${sizesLine}Precio: $${price} MXN. ¡Contáctanos para disponibilidad!`,
     },
     variation2: {
-      title: `${title} | Precio: $${price} MXN | ${sizesText}`.slice(0, 100),
-      description: `${title}\n\n${data.description}\n\n✅ ${sizesText}\n✅ Precio: $${price} MXN\n✅ Envío disponible\n\n📲 Contáctame!`.slice(0, 400),
+      title: `${title} — Disfraces Originales | $${price} MXN`.slice(0, 100),
+      description:
+        `${title}${extraInfo} Ideal para Halloween y fiestas de disfraces. ` +
+        `${sizesLine}Precio: $${price} MXN. ¡Pregunta por disponibilidad!`,
     },
   };
 }
+
+// ── Route handler ──────────────────────────────────────────────────────────────
 
 export async function POST(request: NextRequest) {
   const s = await requireSession();
@@ -46,32 +82,39 @@ export async function POST(request: NextRequest) {
     const apiKey = process.env.ANTHROPIC_API_KEY;
 
     if (!apiKey) {
-      // Fallback without API key
       const result = generateFallback(data);
       return NextResponse.json(result);
     }
 
-    // Use Anthropic Claude API
     const { default: Anthropic } = await import("@anthropic-ai/sdk");
     const client = new Anthropic({ apiKey });
 
-    const prompt = `You are a sales copywriter expert for Facebook Marketplace Mexico.
-Generate an optimized listing for the following product.
+    const sizesSection = data.sizes ? `Tallas disponibles: ${data.sizes}` : "";
+    const descSection = data.description ? `Información adicional: ${data.description}` : "";
+    const variationHint = pickVariationStyle();
 
-Product: ${data.title}
-Category: ${data.category}
-Price: $${data.price} MXN
-Description: ${data.description}
-Sizes available: ${data.sizes}
+    const prompt = `Eres un experto en copywriting comercial para venta de disfraces y accesorios en México.
 
-Requirements:
-- Title: max 100 characters, include key search terms
-- Description: 200-400 characters, friendly Mexican Spanish, include sizes/colors if applicable
-- Include relevant emojis
-- Mention the price clearly
-- Add a call to action
+Producto: ${data.title}
+Categoría: ${data.category}
+Precio: $${data.price} MXN
+${sizesSection}
+${descSection}
 
-Return ONLY a valid JSON object (no markdown, no extra text) with:
+Genera una descripción de producto en español mexicano para Facebook Marketplace.
+
+Instrucciones:
+- Extensión: entre 130 y 180 palabras.
+- Tono: comercial, persuasivo, cálido y profesional.
+- Estructura: introducción atractiva → beneficios y ocasiones de uso → características destacadas → cierre con invitación a comprar o preguntar.
+- Enfoque para esta generación: ${variationHint}
+- Emojis: 0 a 2 como máximo, solo si aportan valor visual. Pueden ser ninguno.
+- PROHIBIDO: urgencias falsas ("últimas piezas"), superlativos no comprobados ("la mejor calidad"), afirmaciones sobre envíos o garantías no indicados explícitamente.
+- PROHIBIDO inventar: materiales, tallas, colores, accesorios, marca ni ningún dato no incluido arriba. Si un dato no está disponible, omítelo.
+
+Genera también un título optimizado para búsquedas (máximo 100 caracteres) y dos variaciones adicionales con diferente enfoque, cada una entre 80 y 150 palabras.
+
+Responde ÚNICAMENTE con un objeto JSON válido (sin markdown, sin texto extra):
 {
   "title": "...",
   "description": "...",
@@ -81,7 +124,7 @@ Return ONLY a valid JSON object (no markdown, no extra text) with:
 
     const message = await client.messages.create({
       model: "claude-haiku-4-5-20251001",
-      max_tokens: 1024,
+      max_tokens: 2048,
       messages: [{ role: "user", content: prompt }],
     });
 
@@ -94,7 +137,6 @@ Return ONLY a valid JSON object (no markdown, no extra text) with:
       const result = JSON.parse(content.text);
       return NextResponse.json(result);
     } catch {
-      // If JSON parsing fails, use fallback
       const result = generateFallback(data);
       return NextResponse.json(result);
     }
@@ -103,7 +145,6 @@ Return ONLY a valid JSON object (no markdown, no extra text) with:
       return NextResponse.json({ error: error.errors }, { status: 400 });
     }
     console.error("Error generating text:", error instanceof Error ? error.message : String(error));
-    // Return fallback on any error
     try {
       const body = await request.json().catch(() => ({}));
       const result = generateFallback({
