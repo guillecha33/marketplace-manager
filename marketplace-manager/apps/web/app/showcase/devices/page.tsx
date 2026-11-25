@@ -223,7 +223,7 @@ export default function ShowcaseDevicesPage() {
         <div className="text-center py-16 text-dm-text-muted">
           <Tv2 className="h-12 w-12 mx-auto mb-3 opacity-30" />
           <p className="text-sm">No hay TV vinculadas aún.</p>
-          <p className="text-xs mt-1">Haz clic en "Agregar TV" para vincular un dispositivo.</p>
+          <p className="text-xs mt-1">Haz clic en &quot;Agregar TV&quot; para vincular un dispositivo.</p>
         </div>
       ) : (
         <div className="space-y-3">

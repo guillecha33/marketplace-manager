@@ -30,7 +30,6 @@ import {
   Package,
   Image as ImageIcon,
   Plus,
-  X,
   AlertCircle,
   Loader2,
 } from "lucide-react";
@@ -347,7 +346,7 @@ function ProductPickerModal({
 
 export default function ShowcaseEditorPage() {
   const [slides, setSlides] = useState<Slide[]>([]);
-  const [presentationId, setPresentationId] = useState<string | null>(null);
+  const [, setPresentationId] = useState<string | null>(null);
   const [publishedAt, setPublishedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
