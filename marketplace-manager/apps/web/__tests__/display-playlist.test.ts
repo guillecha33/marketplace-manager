@@ -21,6 +21,8 @@ const fakeDevice = {
   tokenHash: "",   // se rellena por test
   pairingCodeHash: "",
   pairingExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+  pairingAttempts: 0,
+  pairingLockedUntil: null,
   lastSeenAt: null,
   presentationId: "pres-1",
   presentation: {
@@ -49,6 +51,7 @@ const mockDb = {
   displayDevice: {
     findFirst: vi.fn(),
     update: vi.fn().mockResolvedValue({}),
+    updateMany: vi.fn().mockResolvedValue({ count: 1 }),
   },
   presentation: {
     findFirst: vi.fn().mockResolvedValue(null),
@@ -84,12 +87,14 @@ describe("POST /api/display/pair — vinculación", () => {
 
   it("vincula con código válido y no expirado", async () => {
     const { code, codeHash } = generatePairingCode();
+    // findFirst busca solo por deviceId — el código se verifica en la ruta
     mockDb.displayDevice.findFirst.mockResolvedValue({
       ...fakeDevice,
       active: false,
       pairingCodeHash: codeHash,
     });
-    mockDb.displayDevice.update.mockResolvedValue({});
+    // updateMany con count=1 simula consumo atómico exitoso del código
+    mockDb.displayDevice.updateMany.mockResolvedValue({ count: 1 });
 
     const res = await pairPOST(makeReq("/api/display/pair", "POST", {
       code,
@@ -120,9 +125,12 @@ describe("POST /api/display/pair — vinculación", () => {
   });
 
   it("retorna 400 con código expirado", async () => {
-    const { code, codeHash } = generatePairingCode();
-    // Simulamos dispositivo con código expirado hace 1 segundo
-    mockDb.displayDevice.findFirst.mockResolvedValue(null); // pairingExpiresAt < now
+    const { code } = generatePairingCode();
+    // Dispositivo existe pero su código expiró hace 1 segundo
+    mockDb.displayDevice.findFirst.mockResolvedValue({
+      ...fakeDevice,
+      pairingExpiresAt: new Date(Date.now() - 1000),
+    });
 
     const res = await pairPOST(makeReq("/api/display/pair", "POST", {
       code,
@@ -146,14 +154,19 @@ describe("POST /api/display/pair — vinculación", () => {
       active: false,
       pairingCodeHash: codeHash,
     });
+    mockDb.displayDevice.updateMany.mockResolvedValue({ count: 1 });
 
     await pairPOST(makeReq("/api/display/pair", "POST", { code, deviceId: "dev-1" }));
 
-    const updateCall = mockDb.displayDevice.update.mock.calls[0][0];
+    // La ruta usa updateMany atómico para consumir el código
+    const updateCall = mockDb.displayDevice.updateMany.mock.calls[0][0];
     // pairingCodeHash debe quedar null
     expect(updateCall.data.pairingCodeHash).toBeNull();
     // active debe ser true
     expect(updateCall.data.active).toBe(true);
+    // contadores de intentos deben resetearse
+    expect(updateCall.data.pairingAttempts).toBe(0);
+    expect(updateCall.data.pairingLockedUntil).toBeNull();
   });
 
   it("retorna 429 después de demasiados intentos desde la misma IP", async () => {

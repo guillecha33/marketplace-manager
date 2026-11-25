@@ -29,11 +29,15 @@ export async function POST(
 
   const { code, codeHash, expiresAt } = generatePairingCode();
 
+  // Resetear contadores de intentos al generar un código nuevo.
+  // Permite al admin desbloquear un dispositivo sin esperar la expiración.
   await db.displayDevice.update({
     where: { id },
     data: {
       pairingCodeHash: codeHash,
       pairingExpiresAt: expiresAt,
+      pairingAttempts: 0,
+      pairingLockedUntil: null,
     },
   });
 

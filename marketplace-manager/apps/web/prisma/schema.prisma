@@ -89,6 +89,12 @@ model DisplayDevice {
   /// SHA-256 del código de 8 dígitos temporal para el proceso de vinculación.
   pairingCodeHash  String?
   pairingExpiresAt DateTime?
+  /// Intentos fallidos de pairing para el código actual.
+  /// Se resetea a 0 cuando: pairing exitoso, código expirado, o código nuevo generado.
+  pairingAttempts  Int           @default(0)
+  /// Fecha hasta la que el código está bloqueado (igual a pairingExpiresAt al alcanzar el límite).
+  /// null = sin bloqueo activo.
+  pairingLockedUntil DateTime?
   /// false hasta que completa el proceso de vinculación.
   active           Boolean       @default(false)
   lastSeenAt       DateTime?
