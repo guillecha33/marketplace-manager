@@ -9,9 +9,13 @@
  *  - Que activate() elimina cachés anteriores
  *  - Que navigate requests no pasan por isCacheableResponse (no se almacenan)
  *  - Variaciones de mayúsculas en Cache-Control
+ *  - PRECACHE_ASSETS contiene todos los recursos offline necesarios
+ *  - Archivos estáticos PWA existen en public/ (offline.html, iconos, logo)
  */
 
 import { describe, it, expect } from "vitest";
+import { existsSync, readFileSync } from "fs";
+import { join } from "path";
 
 // ─── Extracción de la lógica (idéntica a sw.js) ───────────────────────────────
 
@@ -178,6 +182,89 @@ describe("D. páginas navigate NUNCA llegan a Cache Storage", () => {
     const adminPage = makeResponse(200, "no-cache, no-store, must-revalidate");
     // Segunda línea de defensa si alguien reintroduce cache.put():
     expect(isCacheableResponse(adminPage)).toBe(false);
+  });
+});
+
+// ─── F. PRECACHE_ASSETS — recursos offline obligatorios ──────────────────────
+
+/**
+ * Replica exacta de PRECACHE_ASSETS definida en public/sw.js.
+ * Si se modifica sw.js, actualizar también esta lista.
+ */
+const OFFLINE_URL = "/offline.html";
+const PRECACHE_ASSETS = [
+  OFFLINE_URL,
+  "/logo-dm.png",
+  "/icon192.png",
+  "/icon512.png",
+];
+
+describe("F. PRECACHE_ASSETS — recursos de precarga offline", () => {
+  it("incluye /offline.html como primer elemento (fallback de navegación)", () => {
+    expect(PRECACHE_ASSETS).toContain("/offline.html");
+    expect(PRECACHE_ASSETS[0]).toBe("/offline.html");
+  });
+
+  it("incluye /logo-dm.png (branding visible en pantalla offline)", () => {
+    expect(PRECACHE_ASSETS).toContain("/logo-dm.png");
+  });
+
+  it("incluye /icon192.png e /icon512.png (iconos PWA para splash)", () => {
+    expect(PRECACHE_ASSETS).toContain("/icon192.png");
+    expect(PRECACHE_ASSETS).toContain("/icon512.png");
+  });
+
+  it("tiene exactamente 4 recursos en PRECACHE_ASSETS", () => {
+    // Si se agrega un recurso, actualizar sw.js y este test.
+    expect(PRECACHE_ASSETS).toHaveLength(4);
+  });
+});
+
+// ─── G. Archivos estáticos PWA — existencia en public/ ───────────────────────
+
+const PUBLIC_DIR = join(import.meta.dirname, "..", "public");
+
+describe("G. archivos estáticos PWA existen en public/", () => {
+  it("public/offline.html existe (precache fallback offline)", () => {
+    expect(existsSync(join(PUBLIC_DIR, "offline.html"))).toBe(true);
+  });
+
+  it("public/offline.html contiene HTML válido y sin datos privados", () => {
+    const html = readFileSync(join(PUBLIC_DIR, "offline.html"), "utf-8");
+    // Debe ser HTML
+    expect(html).toMatch(/<!DOCTYPE html>/i);
+    expect(html).toMatch(/<html/i);
+    // Debe contener mensaje de sin conexión
+    expect(html.toLowerCase()).toMatch(/sin conexi[oó]n|offline|no hay internet/i);
+    // No debe contener rutas de API ni autenticación
+    expect(html).not.toMatch(/\/api\//);
+    expect(html).not.toMatch(/fetch\(|XMLHttpRequest/);
+    // No debe contener datos privados
+    expect(html).not.toMatch(/token|password|secret|auth/i);
+  });
+
+  it("public/sw.js existe", () => {
+    expect(existsSync(join(PUBLIC_DIR, "sw.js"))).toBe(true);
+  });
+
+  it("public/logo-dm.png existe (usado en offline.html y SlideCanvas)", () => {
+    expect(existsSync(join(PUBLIC_DIR, "logo-dm.png"))).toBe(true);
+  });
+
+  it("public/icon48.png existe", () => {
+    expect(existsSync(join(PUBLIC_DIR, "icon48.png"))).toBe(true);
+  });
+
+  it("public/icon128.png existe", () => {
+    expect(existsSync(join(PUBLIC_DIR, "icon128.png"))).toBe(true);
+  });
+
+  it("public/icon192.png existe", () => {
+    expect(existsSync(join(PUBLIC_DIR, "icon192.png"))).toBe(true);
+  });
+
+  it("public/icon512.png existe", () => {
+    expect(existsSync(join(PUBLIC_DIR, "icon512.png"))).toBe(true);
   });
 });
 
