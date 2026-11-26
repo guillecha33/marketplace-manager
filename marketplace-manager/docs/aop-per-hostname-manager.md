@@ -5,6 +5,14 @@ por un certificado privado exclusivo para `manager.disfracesmary.com`.
 
 **Estado:** Preparado — pendiente de ejecución. No modificar Nginx ni Cloudflare hasta aprobación.
 
+**Prerequisito SSL/TLS:** El modo SSL/TLS de la zona en Cloudflare debe estar en **Full** o **Full (strict)**.
+Con modo *Flexible*, Cloudflare no establece una conexión TLS con el origen y el mTLS del AOP no opera.
+Verificar en Dashboard → SSL/TLS → Overview antes de ejecutar cualquier fase.
+
+**Independencia de configuraciones AOP:** Per-hostname, Zone-level y Global son configuraciones
+independientes. Per-hostname tiene prioridad sobre las otras dos para el hostname específico.
+Activar Per-hostname AOP para `manager.disfracesmary.com` no afecta a otros hostnames de la zona.
+
 ---
 
 ## Arquitectura objetivo
@@ -357,13 +365,16 @@ sudo nginx -t && sudo systemctl reload nginx
 #    SSL/TLS → Origin Server → Authenticated Origin Pulls → Per-Hostname → eliminar entrada
 ```
 
-Tiempo estimado: < 2 minutos. Sin downtime en ningún paso.
+El procedimiento no requiere downtime en ninguna de sus fases siempre que se ejecuten en orden.
 
 ---
 
 ## Paso 8: Alertas de expiración del certificado cliente
 
-El leaf tiene 2 años de vida (730 días). Configurar una alerta 60 días antes de la expiración.
+El leaf tiene 2 años de vida (730 días). Configurar alertas escalonadas:
+- **60 días antes:** alerta temprana — tiempo suficiente para generar y subir un nuevo leaf.
+- **30 días antes:** recordatorio si la primera fue ignorada.
+- **14 días antes:** alerta urgente — riesgo de interrupción inminente.
 
 ### Opción A — Script de verificación manual (añadir al cron del servidor)
 

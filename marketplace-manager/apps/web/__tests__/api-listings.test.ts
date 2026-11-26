@@ -8,6 +8,9 @@ const mockDb = {
     findMany: vi.fn(),
     create: vi.fn(),
   },
+  productAuditLog: {
+    create: vi.fn().mockResolvedValue({}),
+  },
 };
 vi.mock("@/lib/db", () => ({ db: mockDb }));
 

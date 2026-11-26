@@ -16,10 +16,14 @@ export async function PUT(
 ) {
   const s = await requireSession();
   if (s instanceof Response) return s;
+  const userId = (s.user as { id?: string }).id ?? null;
   try {
     const { id } = await params;
     const body = await request.json();
     const data = updateSchema.parse(body);
+
+    // Cargar estado anterior para detectar confirmación de publicación
+    const previous = await db.listing.findUnique({ where: { id }, select: { status: true, productId: true } });
 
     // If confirming as published, set confirmedAt
     const updateData: Record<string, unknown> = { ...data };
@@ -38,6 +42,19 @@ export async function PUT(
         draft: true,
       },
     });
+
+    // Auditoría: registrar confirmación de publicación
+    if (previous && data.status === "PUBLISHED" && previous.status !== "PUBLISHED") {
+      await db.productAuditLog.create({
+        data: {
+          productId: previous.productId,
+          userId,
+          action: "confirm_publish",
+          oldValue: JSON.stringify({ listingStatus: previous.status }),
+          newValue: JSON.stringify({ listingId: id, listingStatus: "PUBLISHED" }),
+        },
+      });
+    }
 
     return NextResponse.json(listing);
   } catch (error) {

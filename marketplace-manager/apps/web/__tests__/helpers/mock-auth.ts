@@ -48,5 +48,14 @@ export const mockApiAuth = {
     }
     return null;
   }),
+  requireAnyRole: vi.fn((session: { user: { role?: string } }, roles: string[]) => {
+    if (!session?.user?.role || !roles.includes(session.user.role)) {
+      return NextResponse.json(
+        { error: "No autorizado.", required: roles.join(" | ") },
+        { status: 403 }
+      );
+    }
+    return null;
+  }),
   requireSyncKey: vi.fn(() => null),
 };

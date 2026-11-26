@@ -22,12 +22,18 @@ model Product {
   disfracesMaryCopyId Int?
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
+  /// ID del usuario que creó este producto (nullable para retrocompatibilidad)
+  createdById         String?
+  createdBy           User?           @relation("ProductCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  /// Borrado lógico reversible — null = activo, fecha = eliminado por CATALOG_MANAGER.
+  deletedAt           DateTime?
   images              ProductImage[]
   variants            ProductVariant[]
   listings            Listing[]
   drafts              ListingDraft[]
   syncQueue           SyncQueue[]
   slides              Slide[]
+  auditLogs           ProductAuditLog[]
 
   @@map("products")
 }
@@ -222,13 +228,15 @@ model ListingGroup {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  name         String
-  passwordHash String
-  role         String   @default("ADMIN")
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id              String             @id @default(cuid())
+  email           String             @unique
+  name            String
+  passwordHash    String
+  role            String             @default("ADMIN")
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  createdProducts Product[]          @relation("ProductCreatedBy")
+  auditLogs       ProductAuditLog[]  @relation("ProductAuditLogs")
 
   @@map("users")
 }
@@ -260,4 +268,27 @@ model PendingStorageCleanup {
   nextRetryAt DateTime?
 
   @@map("pending_storage_cleanups")
+}
+
+/// Registro de auditoría para operaciones de catálogo que requieren trazabilidad.
+/// Registra cambios de precio, inventario, borrado lógico, restauración y publicaciones.
+model ProductAuditLog {
+  id        String   @id @default(cuid())
+  productId String
+  /// Null si el usuario fue eliminado posteriormente.
+  userId    String?
+  /// "price_change" | "stock_change" | "soft_delete" | "restore" | "publish" | "confirm_publish"
+  action    String
+  /// Valor anterior (JSON serializado) — null para creaciones.
+  oldValue  String?
+  /// Valor nuevo (JSON serializado) — null para eliminaciones.
+  newValue  String?
+  createdAt DateTime @default(now())
+
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User?    @relation("ProductAuditLogs", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([productId])
+  @@index([userId])
+  @@map("product_audit_logs")
 }

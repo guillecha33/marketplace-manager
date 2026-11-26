@@ -59,3 +59,17 @@ export function requireRole(
   return null;
 }
 
+/**
+ * Verifica que la sesión tenga uno de los roles permitidos.
+ * Retorna null si está autorizado, o un Response 403 si no.
+ */
+export function requireAnyRole(
+  session: Session,
+  roles: string[]
+): NextResponse | null {
+  const userRole = (session.user as { role?: string }).role;
+  if (!userRole || !roles.includes(userRole)) {
+    return forbidden(roles.join(" | "));
+  }
+  return null;
+}

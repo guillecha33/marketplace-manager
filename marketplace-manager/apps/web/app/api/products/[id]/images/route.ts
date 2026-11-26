@@ -21,6 +21,9 @@ export async function POST(
       return NextResponse.json({ error: "Producto no encontrado" }, { status: 404 });
     }
 
+    // CATALOG_MANAGER gestiona el catálogo completo — sin restricción de ownership.
+    // Roles futuros con permisos más limitados deberían verificar createdById aquí.
+
     const formData = await request.formData();
     const files = formData.getAll("files") as File[];
 
@@ -141,6 +144,9 @@ export async function DELETE(
     if (!imageId) {
       return NextResponse.json({ error: "imageId requerido" }, { status: 400 });
     }
+
+    // CATALOG_MANAGER gestiona el catálogo completo — sin restricción de ownership.
+    // Roles futuros con permisos más limitados deberían verificar createdById aquí.
 
     const image = await db.productImage.findUnique({
       where: { id: imageId, productId: id },

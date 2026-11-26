@@ -1,11 +1,15 @@
 /**
  * DELETE /api/showcase/devices/[id]  → revocar dispositivo (eliminar)
- * PATCH  /api/showcase/devices/[id]  → actualizar nombre del dispositivo
+ * PATCH  /api/showcase/devices/[id]  → actualizar nombre o estado del dispositivo
+ *
+ * SEGURIDAD: cuando active=false se limpian atómicamente todos los datos de emparejamiento
+ * pendientes. Esto evita que alguien con un código vigente vincule un dispositivo ya revocado.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/api-auth";
 import { db } from "@/lib/db";
+import { generateDeviceToken } from "@/lib/display-auth";
 import { z } from "zod";
 
 const patchSchema = z.object({
@@ -46,9 +50,29 @@ export async function PATCH(
       return NextResponse.json({ error: "Dispositivo no encontrado" }, { status: 404 });
     }
 
+    // Cuando se revoca (active = false):
+    //   1. Se limpian los datos de emparejamiento pendiente (código, intentos, bloqueo).
+    //   2. Se rota el tokenHash a un valor nuevo y aleatorio.
+    //      El TV Box aún tiene la cookie con el token antiguo, pero su SHA-256
+    //      ya no coincide con el tokenHash en BD. Incluso si un admin hace
+    //      PATCH { active: true } después sin pasar por el flujo de pairing,
+    //      el TV Box no podrá autenticarse hasta completar un nuevo pairing.
+    // tokenHash es @unique y non-nullable en el modelo — se rota, no se pone a null.
+    const updateData: Parameters<typeof db.displayDevice.update>[0]["data"] =
+      data.active === false
+        ? {
+            ...data,
+            tokenHash: generateDeviceToken().tokenHash, // Rotar para invalidar cookie antigua
+            pairingCodeHash: null,
+            pairingExpiresAt: null,
+            pairingAttempts: 0,
+            pairingLockedUntil: null,
+          }
+        : data;
+
     const updated = await db.displayDevice.update({
       where: { id },
-      data,
+      data: updateData,
       select: {
         id: true,
         name: true,

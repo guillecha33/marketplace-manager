@@ -4,6 +4,7 @@ import "./globals.css";
 import { AppShell } from "@/components/app-shell";
 import { Toaster } from "@/components/ui/toaster";
 import { PwaRegister } from "@/components/pwa-register";
+import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -12,12 +13,12 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Marketplace Manager — Disfraces Mary",
-  description: "Panel de gestión de publicaciones de Facebook Marketplace",
+  title: "Publicador de Ventas — Disfraces Mary",
+  description: "Gestión de catálogo y publicaciones de Disfraces Mary",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Marketplace DM",
+    title: "Publicador",
   },
 };
 
@@ -33,10 +34,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="Marketplace DM" />
+        <meta name="apple-mobile-web-app-title" content="Publicador" />
       </head>
       <body>
         <PwaRegister />
+        <PwaInstallPrompt />
         <AppShell>{children}</AppShell>
         <Toaster />
       </body>

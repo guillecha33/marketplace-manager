@@ -5,10 +5,22 @@
  *  - API (/api/)          → Network Only (nunca caché)
  *  - _next/static/        → Cache First  (assets versionados, muy larga vida)
  *  - Imágenes / iconos    → Cache First  (30 días)
- *  - Páginas (navigate)   → Network First con fallback a /offline.html
+ *  - Páginas (navigate)   → Network Only con fallback a /offline.html
+ *                           NUNCA se almacenan en caché: todas las páginas
+ *                           requieren autenticación; /offline.html es suficiente.
+ *
+ * Seguridad:
+ *  - Las páginas HTML administrativas no se escriben en Cache Storage.
+ *  - isCacheableResponse() protege networkFirst() del resto de recursos:
+ *      - Bloquea Cache-Control: no-store
+ *      - Bloquea Cache-Control: private
+ *  - Incrementar CACHE_VERSION elimina en activate() cualquier caché anterior
+ *    que hubiera podido guardar HTML autenticado.
+ *
+ * v3: bump forzado — elimina cachés v2 que pudieran contener HTML admin.
  */
 
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
 const STATIC_CACHE  = `marketplace-static-${CACHE_VERSION}`;
 const PAGES_CACHE   = `marketplace-pages-${CACHE_VERSION}`;
 const IMAGES_CACHE  = `marketplace-images-${CACHE_VERSION}`;
@@ -133,11 +145,20 @@ async function cacheFirstWithExpiry(request, cacheName, days) {
   }
 }
 
+/** Devuelve true si la respuesta no debe almacenarse en caché (privada o no-store). */
+function isCacheableResponse(response) {
+  if (!response || response.status < 200 || response.status >= 300) return false;
+  const cc = response.headers.get("cache-control") ?? "";
+  // No cachear respuestas marcadas como privadas o no almacenables.
+  // Esto incluye páginas HTML autenticadas (admin, editor, etc.)
+  if (/no-store|private/.test(cc)) return false;
+  return true;
+}
+
 async function networkFirst(request, cacheName) {
   try {
     const response = await fetch(request);
-    // Verificación: solo cachear respuestas exitosas
-    if (response && response.status >= 200 && response.status < 300) {
+    if (isCacheableResponse(response)) {
       const cache = await caches.open(cacheName);
       cache.put(request, response.clone());
     }
@@ -149,17 +170,13 @@ async function networkFirst(request, cacheName) {
 }
 
 async function networkFirstWithOfflineFallback(request) {
+  // Política: las páginas HTML autenticadas (navigate) NUNCA se guardan en caché.
+  // Si la red falla, se muestra /offline.html (precacheada en install).
+  // No se llama a isCacheableResponse: aunque el servidor omita Cache-Control,
+  // ninguna página admin llegará a Cache Storage.
   try {
-    const response = await fetch(request);
-    // Verificación: solo cachear respuestas exitosas
-    if (response && response.status >= 200 && response.status < 300) {
-      const cache = await caches.open(PAGES_CACHE);
-      cache.put(request, response.clone());
-    }
-    return response;
+    return await fetch(request);
   } catch {
-    const cached = await caches.match(request);
-    if (cached) return cached;
     // Fallback a la página offline pre-cacheada en install
     return caches.match(OFFLINE_URL);
   }

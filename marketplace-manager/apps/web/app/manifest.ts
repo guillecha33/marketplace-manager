@@ -3,9 +3,9 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     prefer_related_applications: false,
-    name: "Marketplace Manager — Disfraces Mary",
-    short_name: "Marketplace DM",
-    description: "Panel de gestión de publicaciones y catálogo de Disfraces Mary",
+    name: "Publicador de Ventas",
+    short_name: "Publicador",
+    description: "Catálogo y publicaciones de Disfraces Mary",
     start_url: "/?source=pwa",
     scope: "/",
     display: "standalone",
@@ -53,6 +53,12 @@ export default function manifest(): MetadataRoute.Manifest {
         short_name: "Inventario",
         description: "Ver y gestionar el inventario",
         url: "/inventory?source=shortcut",
+      },
+      {
+        name: "Subir foto",
+        short_name: "Foto",
+        description: "Subir foto de un producto nuevo",
+        url: "/editor?source=shortcut",
       },
     ],
   };

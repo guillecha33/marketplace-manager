@@ -254,15 +254,18 @@ describe("POST /api/display/pair — atomicidad", () => {
     mockDb.displayDevice.update.mockResolvedValue({});
   });
 
-  it("dos peticiones concurrentes no superan el límite de intentos", async () => {
+  it("dos peticiones concurrentes con código incorrecto no superan el límite", async () => {
     const { codeHash } = generatePairingCode();
-    // Ambas peticiones ven pairingAttempts = 4 (5º intento)
-    mockDb.displayDevice.findFirst
-      .mockResolvedValueOnce(deviceWithCode(codeHash, 4))
-      .mockResolvedValueOnce(deviceWithCode(codeHash, 4));
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    const device = { ...deviceWithCode(codeHash, 4), pairingExpiresAt: expiresAt };
 
-    // Primera petición: lock optimista (pairingAttempts=4) → count=1
-    // Segunda petición: lock optimista (pairingAttempts=4) → count=0 (ya fue modificado)
+    // Ambas ven pairingAttempts=4 (5º intento)
+    mockDb.displayDevice.findFirst
+      .mockResolvedValueOnce(device)
+      .mockResolvedValueOnce(device);
+
+    // Primera: WHERE(id, codeHash, expiresAt, attempts=4) → count=1
+    // Segunda: WHERE(id, codeHash, expiresAt, attempts=4) → count=0 (ya modificado)
     mockDb.displayDevice.updateMany
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 0 });
@@ -272,13 +275,14 @@ describe("POST /api/display/pair — atomicidad", () => {
       pairPOST(makePairReq("11111111", "dev-1", "10.3.0.2")),
     ]);
 
-    // Ambas devuelven 400 (código incorrecto) — ninguna devuelve 500
     expect(res1.status).toBe(400);
     expect(res2.status).toBe(400);
 
-    // Ambos updateMany usaron el mismo lock optimista
+    // El WHERE del fallo incluye hash y expiración para anclar al código leído
     const calls = mockDb.displayDevice.updateMany.mock.calls;
     expect(calls).toHaveLength(2);
+    expect(calls[0][0].where.pairingCodeHash).toBe(codeHash);
+    expect(calls[0][0].where.pairingExpiresAt).toEqual(expiresAt);
     expect(calls[0][0].where.pairingAttempts).toBe(4);
     expect(calls[1][0].where.pairingAttempts).toBe(4);
   });
@@ -290,8 +294,8 @@ describe("POST /api/display/pair — atomicidad", () => {
       .mockResolvedValueOnce(deviceWithCode(codeHash, 0))
       .mockResolvedValueOnce(deviceWithCode(codeHash, 0));
 
-    // Primera: updateMany con pairingCodeHash → count=1 (consume el código)
-    // Segunda: updateMany con pairingCodeHash → count=0 (ya fue consumido)
+    // Primera: WHERE completo → count=1 (consume el código)
+    // Segunda: WHERE completo → count=0 (ya fue consumido)
     mockDb.displayDevice.updateMany
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 0 });
@@ -301,25 +305,284 @@ describe("POST /api/display/pair — atomicidad", () => {
       pairPOST(makePairReq(code, "dev-1", "10.3.0.4")),
     ]);
 
-    // Solo una petición tiene éxito
     const statuses = [res1.status, res2.status].sort();
     expect(statuses).toEqual([200, 400]);
   });
 
-  it("pairing exitoso: contadores reseteados en la misma operación atómica", async () => {
+  it("pairing exitoso: WHERE del consumo incluye todas las condiciones de seguridad", async () => {
     const { code, codeHash } = generatePairingCode();
-    mockDb.displayDevice.findFirst.mockResolvedValue(deviceWithCode(codeHash, 2));
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    mockDb.displayDevice.findFirst.mockResolvedValue({
+      ...deviceWithCode(codeHash, 2),
+      pairingExpiresAt: expiresAt,
+    });
     mockDb.displayDevice.updateMany.mockResolvedValue({ count: 1 });
 
     const res = await pairPOST(makePairReq(code, "dev-1", "10.3.0.5"));
     expect(res.status).toBe(200);
 
     const updateCall = mockDb.displayDevice.updateMany.mock.calls[0][0];
+    // Data
     expect(updateCall.data.pairingAttempts).toBe(0);
     expect(updateCall.data.pairingLockedUntil).toBeNull();
     expect(updateCall.data.pairingCodeHash).toBeNull();
     expect(updateCall.data.active).toBe(true);
-    // La condición usa codeHash para prevenir doble consumo concurrente
-    expect(updateCall.where.pairingCodeHash).toBe(codeHash);
+    // WHERE — todas las condiciones de seguridad presentes
+    expect(updateCall.where.pairingCodeHash).toBe(codeHash);     // código no regenerado
+    // Expiración: AND con ancla exacta al valor leído Y comprobación de futuro
+    expect(updateCall.where.AND).toEqual(
+      expect.arrayContaining([
+        { pairingExpiresAt: expiresAt },                              // ancla exacta al valor leído
+        { pairingExpiresAt: { gt: expect.any(Date) } },               // debe seguir siendo futuro
+      ])
+    );
+    expect(updateCall.where.pairingAttempts).toEqual({ lt: 5 }); // sin 5º intento concurrente
+    expect(updateCall.where.active).toBe(false);                  // dispositivo no vinculado ya
+    expect(updateCall.where.OR).toBeDefined();                    // sin bloqueo activo
+  });
+
+  it("petición con código antiguo no contamina código recién generado (regeneración concurrente)", async () => {
+    const { codeHash: oldHash } = generatePairingCode();
+    const { codeHash: newHash } = generatePairingCode();
+
+    const oldExpiresAt = new Date(Date.now() + 9 * 60 * 1000);
+    const newExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    // 1ª lectura: la petición vio el código antiguo
+    mockDb.displayDevice.findFirst.mockResolvedValueOnce({
+      id: "dev-1",
+      name: "Mi TV",
+      active: false,
+      pairingCodeHash: oldHash,
+      pairingExpiresAt: oldExpiresAt,
+      pairingAttempts: 1,
+      pairingLockedUntil: null,
+      tokenHash: "",
+    });
+
+    // Entre la lectura y el write, el admin generó un código nuevo → count=0.
+    mockDb.displayDevice.updateMany.mockResolvedValue({ count: 0 });
+
+    // 2ª lectura (re-read del retry): el admin ya actualizó el código
+    mockDb.displayDevice.findFirst.mockResolvedValueOnce({
+      pairingCodeHash: newHash,
+      pairingExpiresAt: newExpiresAt,
+      pairingAttempts: 0,
+      pairingLockedUntil: null,
+    });
+
+    const res = await pairPOST(makePairReq("11111111", "dev-1", "10.3.0.6"));
+    expect(res.status).toBe(400);
+
+    const call = mockDb.displayDevice.updateMany.mock.calls[0][0];
+    // El WHERE apunta al código ANTIGUO — no al nuevo
+    expect(call.where.pairingCodeHash).toBe(oldHash);
+    expect(call.where.pairingExpiresAt).toEqual(oldExpiresAt);
+    // El loop se detuvo al detectar cambio de código: solo 1 llamada a updateMany
+    expect(mockDb.displayDevice.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("petición con código correcto antiguo rechazada si el admin regeneró (count=0 → no vincula)", async () => {
+    // La petición leyó y verificó el código antiguo correctamente,
+    // pero el admin regeneró el código antes del write de consumo.
+    const { code, codeHash: oldHash } = generatePairingCode();
+    const oldExpiresAt = new Date(Date.now() + 9 * 60 * 1000);
+
+    mockDb.displayDevice.findFirst.mockResolvedValue({
+      id: "dev-1",
+      name: "Mi TV",
+      active: false,
+      pairingCodeHash: oldHash,
+      pairingExpiresAt: oldExpiresAt,
+      pairingAttempts: 0,
+      pairingLockedUntil: null,
+      tokenHash: "",
+    });
+
+    // El admin cambió pairingCodeHash → el WHERE (pairingCodeHash=oldHash) no coincide → count=0
+    mockDb.displayDevice.updateMany.mockResolvedValue({ count: 0 });
+
+    const res = await pairPOST(makePairReq(code, "dev-1", "10.3.0.7"));
+    // count=0 → no se concede la vinculación
+    expect(res.status).toBe(400);
+  });
+
+  it("código correcto concurrente con 5º intento incorrecto: { lt: 5 } en WHERE rechaza si ya llegó a 5", async () => {
+    // Escenario: el 5º intento incorrecto fue aplicado concurrentemente
+    // (pairingAttempts pasó a 5 en BD). La petición con código correcto leyó
+    // el estado anterior (pairingAttempts=0). El WHERE del consumo incluye
+    // { pairingAttempts: { lt: 5 } } → si ya es 5, count=0 → no vincula.
+    const { code, codeHash } = generatePairingCode();
+    mockDb.displayDevice.findFirst.mockResolvedValue(deviceWithCode(codeHash, 0));
+
+    // BD ahora tiene pairingAttempts=5 → WHERE { lt: 5 } no coincide
+    mockDb.displayDevice.updateMany.mockResolvedValue({ count: 0 });
+
+    const res = await pairPOST(makePairReq(code, "dev-1", "10.3.0.8"));
+    expect(res.status).toBe(400);
+
+    const call = mockDb.displayDevice.updateMany.mock.calls[0][0];
+    // Confirmar que la guarda { lt: 5 } está presente en el WHERE del consumo
+    expect(call.where.pairingAttempts).toEqual({ lt: 5 });
+  });
+});
+
+// ── Tests: CAS retry loop ──────────────────────────────────────────────────────
+
+describe("POST /api/display/pair — CAS retry loop (intentos concurrentes)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDb.displayDevice.update.mockResolvedValue({});
+  });
+
+  it("CAS retry: fallo de CAS reinicia con attempts actualizado (petición concurrente ganó)", async () => {
+    // Escenario: 2 peticiones concurrentes incorrectas leen pairingAttempts=0.
+    // La primera gana el CAS → incrementa a 1. La segunda recibe count=0,
+    // re-lee, ve que solo cambiaron los attempts (mismo hash/expiración) → reintenta.
+    const { codeHash } = generatePairingCode();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    // Lectura inicial: pairingAttempts=0
+    mockDb.displayDevice.findFirst.mockResolvedValueOnce({
+      ...deviceWithCode(codeHash, 0),
+      pairingExpiresAt: expiresAt,
+    });
+
+    // 1er updateMany: CAS falla (otra petición concurrente ganó)
+    mockDb.displayDevice.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    // Re-lectura: mismo código, pairingAttempts ahora es 1
+    mockDb.displayDevice.findFirst.mockResolvedValueOnce({
+      pairingCodeHash: codeHash,
+      pairingExpiresAt: expiresAt,
+      pairingAttempts: 1,
+      pairingLockedUntil: null,
+    });
+
+    // 2do updateMany: retry con attempts=1 — ahora tiene éxito
+    mockDb.displayDevice.updateMany.mockResolvedValueOnce({ count: 1 });
+
+    const res = await pairPOST(makePairReq("11111111", "dev-1", "10.4.0.1"));
+    expect(res.status).toBe(400); // código incorrecto → 400, pero intento fue contado
+
+    // 2 llamadas a updateMany: primera falló, segunda (retry) tuvo éxito
+    expect(mockDb.displayDevice.updateMany).toHaveBeenCalledTimes(2);
+
+    const calls = mockDb.displayDevice.updateMany.mock.calls;
+    // Primera con attempts=0 (valor leído originalmente)
+    expect(calls[0][0].where.pairingAttempts).toBe(0);
+    // Segunda con attempts=1 (valor del re-read)
+    expect(calls[1][0].where.pairingAttempts).toBe(1);
+  });
+
+  it("CAS retry: se detiene si el código fue regenerado durante el re-read", async () => {
+    // Escenario: entre la lectura y el write, el admin generó un código nuevo.
+    // El re-read detecta hash/expiración distintos → el retry se detiene para
+    // no contaminar el nuevo código con una petición iniciada bajo la generación anterior.
+    const { codeHash: oldHash } = generatePairingCode();
+    const { codeHash: newHash } = generatePairingCode();
+    const oldExpiresAt = new Date(Date.now() + 9 * 60 * 1000);
+    const newExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    // Petición leyó el código antiguo
+    mockDb.displayDevice.findFirst.mockResolvedValueOnce({
+      id: "dev-1",
+      name: "Mi TV",
+      active: false,
+      pairingCodeHash: oldHash,
+      pairingExpiresAt: oldExpiresAt,
+      pairingAttempts: 0,
+      pairingLockedUntil: null,
+      tokenHash: "",
+    });
+
+    // 1er updateMany: falla porque el admin regeneró el código (hash en BD es newHash)
+    mockDb.displayDevice.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    // Re-lectura: código regenerado — hash y expiración distintos
+    mockDb.displayDevice.findFirst.mockResolvedValueOnce({
+      pairingCodeHash: newHash,
+      pairingExpiresAt: newExpiresAt,
+      pairingAttempts: 0,
+      pairingLockedUntil: null,
+    });
+
+    const res = await pairPOST(makePairReq("11111111", "dev-1", "10.4.0.2"));
+    expect(res.status).toBe(400);
+
+    // Solo 1 llamada a updateMany: se detuvo al detectar código nuevo, no reintentó
+    expect(mockDb.displayDevice.updateMany).toHaveBeenCalledTimes(1);
+    // El único WHERE apuntaba al código ANTIGUO
+    expect(mockDb.displayDevice.updateMany.mock.calls[0][0].where.pairingCodeHash).toBe(oldHash);
+  });
+
+  it("CAS retry: se detiene si el re-read ya muestra bloqueo activo", async () => {
+    // Escenario: el 5º intento concurrente fue aplicado y ya bloqueó el código.
+    // El re-read detecta pairingAttempts>=MAX o pairingLockedUntil activo → parar.
+    const { codeHash } = generatePairingCode();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    mockDb.displayDevice.findFirst.mockResolvedValueOnce({
+      ...deviceWithCode(codeHash, 0),
+      pairingExpiresAt: expiresAt,
+    });
+
+    // 1er updateMany: falla (5º intento concurrente ganó el CAS)
+    mockDb.displayDevice.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    // Re-lectura: pairingAttempts=5 y bloqueo activo
+    mockDb.displayDevice.findFirst.mockResolvedValueOnce({
+      pairingCodeHash: codeHash,
+      pairingExpiresAt: expiresAt,
+      pairingAttempts: 5,
+      pairingLockedUntil: expiresAt, // bloqueado hasta la expiración
+    });
+
+    const res = await pairPOST(makePairReq("11111111", "dev-1", "10.4.0.3"));
+    expect(res.status).toBe(400);
+
+    // Solo 1 intento: detectó bloqueo en re-read y no reintentó
+    expect(mockDb.displayDevice.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("CAS retry: ancla de hash y expiración preservadas en cada retry", async () => {
+    // Verificar que cada iteración del retry usa los mismos pairingCodeHash/pairingExpiresAt
+    // del dispositivo leído originalmente (no los del re-read), excepto para pairingAttempts.
+    const { codeHash } = generatePairingCode();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    mockDb.displayDevice.findFirst.mockResolvedValueOnce({
+      ...deviceWithCode(codeHash, 0),
+      pairingExpiresAt: expiresAt,
+    });
+
+    // 1er updateMany: falla
+    mockDb.displayDevice.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    // Re-lectura: mismo código, attempts=2 (dos peticiones lo incrementaron ya)
+    mockDb.displayDevice.findFirst.mockResolvedValueOnce({
+      pairingCodeHash: codeHash,
+      pairingExpiresAt: expiresAt,
+      pairingAttempts: 2,
+      pairingLockedUntil: null,
+    });
+
+    // 2do updateMany: tiene éxito
+    mockDb.displayDevice.updateMany.mockResolvedValueOnce({ count: 1 });
+
+    await pairPOST(makePairReq("11111111", "dev-1", "10.4.0.4"));
+
+    const calls = mockDb.displayDevice.updateMany.mock.calls;
+    expect(calls).toHaveLength(2);
+
+    // Ambas llamadas anclan al mismo codeHash y expiresAt del dispositivo original
+    expect(calls[0][0].where.pairingCodeHash).toBe(codeHash);
+    expect(calls[0][0].where.pairingExpiresAt).toEqual(expiresAt);
+    expect(calls[1][0].where.pairingCodeHash).toBe(codeHash);
+    expect(calls[1][0].where.pairingExpiresAt).toEqual(expiresAt);
+
+    // Pero pairingAttempts difiere: 0 en la primera, 2 en la segunda (valor del re-read)
+    expect(calls[0][0].where.pairingAttempts).toBe(0);
+    expect(calls[1][0].where.pairingAttempts).toBe(2);
   });
 });

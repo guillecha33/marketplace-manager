@@ -68,7 +68,7 @@ export function isDisplayRoute(pathname: string): boolean {
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
-type Role = "ADMIN" | "SELLER" | "VIEWER" | "INVENTORY";
+type Role = "ADMIN" | "SELLER" | "VIEWER" | "INVENTORY" | "CATALOG_MANAGER";
 
 interface RoutePermission {
   /** Métodos HTTP permitidos para este rol (vacío = todos) */
@@ -94,12 +94,56 @@ const ROUTE_PERMISSIONS: Record<string, RoutePermission[]> = {
   // ],
 };
 
+// ─── Rutas permitidas para CATALOG_MANAGER ────────────────────────────────────
+// Patrón + métodos HTTP (array vacío = todos los métodos).
+// Se revisan en orden; la primera coincidencia concede acceso.
+//
+// CATALOG_MANAGER puede:
+//   - Gestionar el catálogo completo (productos, imágenes, publicaciones)
+//   - Crear, editar, ver y borrar lógicamente cualquier producto
+//   - Gestionar imágenes de cualquier producto
+//   - Crear y actualizar publicaciones en Marketplace
+//
+// CATALOG_MANAGER NO puede:
+//   - Administrar usuarios (/api/users)
+//   - Acceder a finanzas ni ventas
+//   - Dispositivos del escaparate (/api/showcase/devices)
+//   - Eliminar publicaciones (DELETE /api/listings/[id])
+//   - Borrar productos de forma permanente (el handler convierte DELETE en soft delete)
+const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
+  // Páginas del editor móvil (todas las subrutas)
+  { pattern: /^\/editor(\/.*)?$/, methods: [] },
+  // API del editor: borradores (el handler decide qué borradores mostrar según rol)
+  { pattern: /^\/api\/editor\/products(\/.*)?$/, methods: [] },
+  // Productos: listar y crear
+  { pattern: /^\/api\/products$/, methods: ["GET", "POST"] },
+  // Producto individual: ver, editar, eliminar (soft delete en handler para CATALOG_MANAGER)
+  { pattern: /^\/api\/products\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
+  // Imágenes de productos: todas las operaciones
+  { pattern: /^\/api\/products\/[^/]+\/images$/, methods: ["GET", "POST", "DELETE", "PUT"] },
+  // Publicaciones: listar y crear
+  { pattern: /^\/api\/listings$/, methods: ["GET", "POST"] },
+  // Publicación individual: ver y actualizar estado (no eliminar)
+  { pattern: /^\/api\/listings\/[^/]+$/, methods: ["GET", "PUT"] },
+  // Compartir publicación a un grupo de Facebook (flujo de extensión Chrome)
+  { pattern: /^\/api\/listings\/[^/]+\/share$/, methods: ["POST"] },
+];
+
 // ─── Helper: verificar si un rol tiene acceso a una ruta+método ───────────────
 function hasPermission(pathname: string, method: string, userRole: string): boolean {
   // ADMIN siempre tiene acceso
   if (userRole === "ADMIN") return true;
 
-  // Buscar la ruta en la tabla de permisos
+  // CATALOG_MANAGER — tabla de rutas con patrones regex
+  if (userRole === "CATALOG_MANAGER") {
+    return CATALOG_MANAGER_ROUTES.some((route) => {
+      if (!route.pattern.test(pathname)) return false;
+      if (route.methods.length === 0) return true;
+      return route.methods.includes(method);
+    });
+  }
+
+  // Resto de roles — tabla estática de permisos
   const permissions = ROUTE_PERMISSIONS[pathname];
   if (!permissions) return false; // deny-by-default
 

@@ -7,9 +7,9 @@ import { MobileNav } from "@/components/mobile-nav";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
-  // El reproductor TV no usa el layout administrativo.
-  // /display/* se renderiza sin sidebar ni barra de navegación.
-  if (pathname.startsWith("/display")) {
+  // El reproductor TV y el editor móvil no usan el layout administrativo.
+  // /display/* y /editor/* se renderizan sin sidebar ni barra de navegación.
+  if (pathname.startsWith("/display") || pathname.startsWith("/editor")) {
     return <>{children}</>;
   }
 
