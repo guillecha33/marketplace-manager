@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 
 const DISMISSED_KEY = "pwa-install-dismissed";
+/** Días antes de volver a mostrar la invitación tras un dismiss */
+const DISMISS_EXPIRY_DAYS = 30;
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -13,7 +15,6 @@ function isIosSafari(): boolean {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent;
   const isIos = /iphone|ipad|ipod/i.test(ua);
-  // Safari en iOS no tiene CriOS (Chrome) ni FxiOS (Firefox)
   const isSafari = /safari/i.test(ua) && !/CriOS|FxiOS|OPiOS|mercury/i.test(ua);
   return isIos && isSafari;
 }
@@ -27,36 +28,61 @@ function isAlreadyInstalled(): boolean {
   );
 }
 
+/** Retorna true si el usuario descartó el aviso hace menos de DISMISS_EXPIRY_DAYS días */
+function isDismissedRecently(): boolean {
+  try {
+    const raw = localStorage.getItem(DISMISSED_KEY);
+    if (!raw) return false;
+    const ts = parseInt(raw, 10);
+    if (isNaN(ts)) return false;
+    const ageMs = Date.now() - ts;
+    return ageMs < DISMISS_EXPIRY_DAYS * 24 * 60 * 60 * 1000;
+  } catch {
+    return false;
+  }
+}
+
 export function PwaInstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIosHint, setShowIosHint] = useState(false);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    // No mostrar si ya fue descartado por el usuario
-    if (localStorage.getItem(DISMISSED_KEY) === "1") return;
-    // No mostrar si ya está instalado como PWA
+    if (isDismissedRecently()) return;
     if (isAlreadyInstalled()) return;
 
-    // iOS Safari: no hay beforeinstallprompt, mostrar instrucciones manuales
     if (isIosSafari()) {
       setShowIosHint(true);
       setVisible(true);
       return;
     }
 
-    // Android/Chrome: escuchar el evento nativo
     const handler = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
       setVisible(true);
     };
     window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
+
+    // Ocultar el banner si Chrome instala la app desde su propio flujo nativo
+    const installedHandler = () => {
+      setVisible(false);
+      setDeferredPrompt(null);
+    };
+    window.addEventListener("appinstalled", installedHandler);
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handler);
+      window.removeEventListener("appinstalled", installedHandler);
+    };
   }, []);
 
   function dismiss() {
-    localStorage.setItem(DISMISSED_KEY, "1");
+    try {
+      localStorage.setItem(DISMISSED_KEY, String(Date.now()));
+    } catch {
+      // localStorage no disponible (modo privado, etc.)
+    }
     setVisible(false);
   }
 

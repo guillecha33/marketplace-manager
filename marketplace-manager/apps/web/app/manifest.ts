@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     prefer_related_applications: false,
     name: "Publicador de Ventas",
     short_name: "Publicador",

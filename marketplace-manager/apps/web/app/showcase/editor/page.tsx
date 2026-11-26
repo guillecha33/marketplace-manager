@@ -34,6 +34,7 @@ import {
   Loader2,
 } from "lucide-react";
 import Image from "next/image";
+import { SlideCanvas } from "@/components/display/slide-canvas";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/page-header";
@@ -241,21 +242,16 @@ function SlidePreview({ slide }: { slide: Slide | null }) {
   return (
     <div className="relative w-full aspect-video bg-black rounded-xl overflow-hidden">
       {thumb ? (
-        <Image src={thumb} alt="" fill className="object-contain" />
+        <SlideCanvas
+          src={thumb}
+          alt={title}
+          caption={title || undefined}
+          price={price ?? undefined}
+          mode="adapt"
+        />
       ) : (
         <div className="flex items-center justify-center h-full">
           <Package className="h-16 w-16 text-white/20" />
-        </div>
-      )}
-      {/* Overlay con nombre y precio */}
-      {(title || price) && (
-        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-4">
-          {title && (
-            <p className="text-white font-semibold text-sm truncate">{title}</p>
-          )}
-          {price && (
-            <p className="text-dm-gold font-bold text-lg">{price}</p>
-          )}
         </div>
       )}
     </div>

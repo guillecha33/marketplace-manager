@@ -4,7 +4,12 @@ import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
 import { MobileNav } from "@/components/mobile-nav";
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+interface AppShellProps {
+  children: React.ReactNode;
+  role?: string;
+}
+
+export function AppShell({ children, role }: AppShellProps) {
   const pathname = usePathname();
 
   // El reproductor TV y el editor móvil no usan el layout administrativo.
@@ -17,7 +22,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex h-screen bg-dm-bg">
       {/* Sidebar — solo desktop */}
       <div className="hidden md:flex md:flex-shrink-0">
-        <Sidebar />
+        <Sidebar role={role} />
       </div>
 
       {/* Contenido principal */}
@@ -30,7 +35,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Navegación inferior — solo móvil */}
       <div className="fixed bottom-0 left-0 right-0 md:hidden z-50">
-        <MobileNav />
+        <MobileNav role={role} />
       </div>
     </div>
   );

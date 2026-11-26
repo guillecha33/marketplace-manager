@@ -14,8 +14,8 @@
  */
 
 import { useEffect, useState, useRef, useCallback } from "react";
-import Image from "next/image";
 import { Tv2, WifiOff } from "lucide-react";
+import { SlideCanvas } from "@/components/display/slide-canvas";
 
 interface SlideData {
   id: string;
@@ -58,33 +58,17 @@ function SlideView({ slide, visible }: { slide: SlideData; visible: boolean }) {
       }}
     >
       {img ? (
-        <Image
+        <SlideCanvas
           src={img}
           alt={title ?? ""}
-          fill
-          className="object-contain"
+          caption={isProduct ? title ?? undefined : title ?? undefined}
+          price={isProduct && price !== null ? formatPrice(price) : undefined}
           priority={visible}
-          unoptimized
+          mode="adapt"
         />
       ) : (
-        <div className="flex items-center justify-center h-full">
+        <div className="flex items-center justify-center h-full bg-black">
           <Tv2 className="h-24 w-24 text-white/10" />
-        </div>
-      )}
-
-      {/* Overlay de texto para productos */}
-      {isProduct && (title || price !== null) && (
-        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/85 to-transparent px-8 py-6">
-          {title && (
-            <p className="text-white text-2xl font-semibold leading-tight mb-1 drop-shadow">
-              {title}
-            </p>
-          )}
-          {price !== null && (
-            <p className="text-yellow-300 text-3xl font-bold drop-shadow">
-              {formatPrice(price)}
-            </p>
-          )}
         </div>
       )}
     </div>
