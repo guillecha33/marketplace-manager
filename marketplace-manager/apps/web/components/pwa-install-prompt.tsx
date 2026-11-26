@@ -63,7 +63,18 @@ export function PwaInstallPrompt() {
       setVisible(true);
     };
     window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
+
+    // Ocultar el banner si Chrome instala la app desde su propio flujo nativo
+    const installedHandler = () => {
+      setVisible(false);
+      setDeferredPrompt(null);
+    };
+    window.addEventListener("appinstalled", installedHandler);
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handler);
+      window.removeEventListener("appinstalled", installedHandler);
+    };
   }, []);
 
   function dismiss() {
