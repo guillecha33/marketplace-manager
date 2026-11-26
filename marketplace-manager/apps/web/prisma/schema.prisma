@@ -1,38 +1,148 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
 model Product {
-  id          String   @id @default(cuid())
-  sku         String   @unique
-  title       String
-  description String   @default("")
-  price       Float
-  salePrice   Float?
-  category    String
-  status      String   @default("ACTIVE")
-  stock       Int      @default(0)
-  tags        String   @default("")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  images      ProductImage[]
-  variants    ProductVariant[]
-  listings    Listing[]
-  drafts      ListingDraft[]
+  id                  String          @id @default(cuid())
+  sku                 String          @unique
+  title               String
+  description         String          @default("")
+  price               Float
+  salePrice           Float?
+  category            String
+  status              String          @default("ACTIVE")
+  stock               Int             @default(0)
+  tags                String          @default("")
+  disfracesMaryCopyId Int?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  /// ID del usuario que creó este producto (nullable para retrocompatibilidad)
+  createdById         String?
+  createdBy           User?           @relation("ProductCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  /// Borrado lógico reversible — null = activo, fecha = eliminado por CATALOG_MANAGER.
+  deletedAt           DateTime?
+  images              ProductImage[]
+  variants            ProductVariant[]
+  listings            Listing[]
+  drafts              ListingDraft[]
+  syncQueue           SyncQueue[]
+  slides              Slide[]
+  auditLogs           ProductAuditLog[]
+
+  @@map("products")
+}
+
+// ── Módulo TV — Escaparate Digital ─────────────────────────────────────────────
+
+/// Presentación: secuencia ordenada de diapositivas para una o más TVs.
+/// publishedAt=null → borrador; publishedAt!=null → publicada (activa en TV).
+model Presentation {
+  id          String    @id @default(cuid())
+  name        String    @default("Mi televisión")
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  slides      Slide[]
+  devices     DisplayDevice[]
+
+  @@map("presentations")
+}
+
+/// Diapositiva individual de una presentación.
+/// type="product" → productId requerido
+/// type="image"   → imageKey + imageProvider + imageUrl requeridos
+model Slide {
+  id             String       @id @default(cuid())
+  presentationId String
+  presentation   Presentation @relation(fields: [presentationId], references: [id], onDelete: Cascade)
+  /// "product" | "image"
+  type           String
+  order          Int
+  durationMs     Int          @default(10000)
+  active         Boolean      @default(true)
+
+  /// Solo para type="product"
+  productId      String?
+  product        Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  /// Solo para type="image"
+  imageUrl       String?
+  imageKey       String?
+  /// "local" | "spaces"
+  imageProvider  String?
+  imageCaption   String?
+
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([presentationId, order])
+  @@map("slides")
+}
+
+/// Dispositivo de reproducción (TV Box, Smart TV, etc.) vinculado al sistema.
+/// Cada dispositivo tiene asignada una Presentation y se autentica con un token opaco.
+model DisplayDevice {
+  id               String        @id @default(cuid())
+  name             String
+  /// SHA-256 del token de 256 bits entregado al dispositivo al vincular.
+  tokenHash        String        @unique
+  /// SHA-256 del código de 8 dígitos temporal para el proceso de vinculación.
+  pairingCodeHash  String?
+  pairingExpiresAt DateTime?
+  /// Intentos fallidos de pairing para el código actual.
+  /// Se resetea a 0 cuando: pairing exitoso, código expirado, o código nuevo generado.
+  pairingAttempts  Int           @default(0)
+  /// Fecha hasta la que el código está bloqueado (igual a pairingExpiresAt al alcanzar el límite).
+  /// null = sin bloqueo activo.
+  pairingLockedUntil DateTime?
+  /// false hasta que completa el proceso de vinculación.
+  active           Boolean       @default(false)
+  lastSeenAt       DateTime?
+  presentationId   String?
+  presentation     Presentation? @relation(fields: [presentationId], references: [id], onDelete: SetNull)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@map("display_devices")
+}
+
+model SyncQueue {
+  id          String    @id @default(cuid())
+  productId   String
+  operation   String
+  payload     String
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  status      String    @default("PENDING")
+  lastError   String?
+  scheduledAt DateTime  @default(now())
+  doneAt      DateTime?
+  createdAt   DateTime  @default(now())
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("sync_queue")
 }
 
 model ProductImage {
   id        String  @id @default(cuid())
   productId String
   url       String
+  /// Clave interna del archivo en el driver de almacenamiento (path relativo local o key de Spaces).
+  key       String?
+  /// Driver que almacenó el archivo: "local" o "spaces".
+  /// Permite usar el driver correcto al eliminar, incluso si STORAGE_DRIVER cambia después.
+  provider  String?
   order     Int     @default(0)
   isCover   Boolean @default(false)
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_images")
 }
 
 model ProductVariant {
@@ -43,55 +153,65 @@ model ProductVariant {
   stock     Int     @default(0)
   sku       String?
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_variants")
 }
 
 model Template {
-  id        String   @id @default(cuid())
+  id        String         @id @default(cuid())
   name      String
   titleTpl  String
   descTpl   String
-  category  String   @default("general")
-  createdAt DateTime @default(now())
+  category  String         @default("general")
+  createdAt DateTime       @default(now())
   drafts    ListingDraft[]
+
+  @@map("templates")
 }
 
 model ListingDraft {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   productId   String
   title       String
   description String
   templateId  String?
-  generatedAt DateTime @default(now())
-  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  generatedAt DateTime  @default(now())
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
   template    Template? @relation(fields: [templateId], references: [id])
   listings    Listing[]
+
+  @@map("listing_drafts")
 }
 
 model Listing {
-  id          String    @id @default(cuid())
+  id          String        @id @default(cuid())
   productId   String
   draftId     String?
   fbUrl       String?
-  status      String    @default("PENDING")
+  status      String        @default("PENDING")
   publishedAt DateTime?
   confirmedAt DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  product     Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
   draft       ListingDraft? @relation(fields: [draftId], references: [id])
   groups      ListingGroup[]
+
+  @@map("listings")
 }
 
 model Group {
-  id         String   @id @default(cuid())
+  id         String         @id @default(cuid())
   name       String
   fbUrl      String
-  city       String   @default("")
-  categories String   @default("")
-  rules      String   @default("")
-  active     Boolean  @default(true)
-  createdAt  DateTime @default(now())
+  city       String         @default("")
+  categories String         @default("")
+  rules      String         @default("")
+  active     Boolean        @default(true)
+  createdAt  DateTime       @default(now())
   listings   ListingGroup[]
+
+  @@map("groups")
 }
 
 model ListingGroup {
@@ -103,4 +223,72 @@ model ListingGroup {
   status     String    @default("PENDING")
   listing    Listing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
   group      Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@map("listing_groups")
+}
+
+model User {
+  id              String             @id @default(cuid())
+  email           String             @unique
+  name            String
+  passwordHash    String
+  role            String             @default("ADMIN")
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  createdProducts Product[]          @relation("ProductCreatedBy")
+  auditLogs       ProductAuditLog[]  @relation("ProductAuditLogs")
+
+  @@map("users")
+}
+
+/// Registro de archivos en almacenamiento que no pudieron eliminarse de forma síncrona.
+/// Se crea cuando:
+///   - reason = "upload_compensation": la escritura en BD falló tras subir el archivo
+///   - reason = "delete_failed":       el storage falló al eliminar una imagen borrada
+/// El job de limpieza reintenta hasta maxAttempts veces con backoff exponencial.
+/// Registro de archivos en almacenamiento que no pudieron eliminarse de forma síncrona.
+/// Se crea cuando:
+///   - reason = "upload_compensation": la escritura en BD falló tras subir el archivo
+///   - reason = "delete_pending":      DELETE atómico — BD limpia, archivo por borrar
+///   - reason = "delete_failed":       storage falló al eliminar en el flujo legacy
+/// El worker de limpieza reintenta hasta maxAttempts con backoff exponencial.
+model PendingStorageCleanup {
+  id          String    @id @default(cuid())
+  key         String
+  provider    String
+  reason      String    // "upload_compensation" | "delete_pending" | "delete_failed"
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  resolvedAt  DateTime?
+  /// Set mientras un worker procesa esta tarea (control de concurrencia).
+  claimedAt   DateTime?
+  /// Backoff: no reintentar antes de este tiempo.
+  nextRetryAt DateTime?
+
+  @@map("pending_storage_cleanups")
+}
+
+/// Registro de auditoría para operaciones de catálogo que requieren trazabilidad.
+/// Registra cambios de precio, inventario, borrado lógico, restauración y publicaciones.
+model ProductAuditLog {
+  id        String   @id @default(cuid())
+  productId String
+  /// Null si el usuario fue eliminado posteriormente.
+  userId    String?
+  /// "price_change" | "stock_change" | "soft_delete" | "restore" | "publish" | "confirm_publish"
+  action    String
+  /// Valor anterior (JSON serializado) — null para creaciones.
+  oldValue  String?
+  /// Valor nuevo (JSON serializado) — null para eliminaciones.
+  newValue  String?
+  createdAt DateTime @default(now())
+
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User?    @relation("ProductAuditLogs", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([productId])
+  @@index([userId])
+  @@map("product_audit_logs")
 }

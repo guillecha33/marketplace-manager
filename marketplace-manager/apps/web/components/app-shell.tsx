@@ -1,9 +1,18 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
 import { MobileNav } from "@/components/mobile-nav";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
+  // El reproductor TV y el editor móvil no usan el layout administrativo.
+  // /display/* y /editor/* se renderizan sin sidebar ni barra de navegación.
+  if (pathname.startsWith("/display") || pathname.startsWith("/editor")) {
+    return <>{children}</>;
+  }
+
   return (
     <div className="flex h-screen bg-dm-bg">
       {/* Sidebar — solo desktop */}

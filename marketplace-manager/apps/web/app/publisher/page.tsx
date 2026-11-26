@@ -121,8 +121,6 @@ export default function PublisherPage() {
 
   const coverImage = selectedDraft?.product?.images?.find((i) => i.isCover);
 
-  const allChecked = Object.values(checklist).every(Boolean);
-
   return (
     <div className="page-padding max-w-screen-xl mx-auto">
       <PageHeader

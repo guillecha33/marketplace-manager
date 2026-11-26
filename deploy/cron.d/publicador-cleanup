@@ -1,0 +1,37 @@
+# /etc/cron.d/publicador-cleanup
+# Worker de limpieza de almacenamiento — Publicador de Ventas
+#
+# Instalar en producción (como root):
+#   cp deploy/cron.d/publicador-cleanup /etc/cron.d/publicador-cleanup
+#   chmod 644 /etc/cron.d/publicador-cleanup
+#   # Verificar sintaxis:
+#   crontab -u publicador -l
+#
+# REQUISITOS PREVIOS:
+#   - Usuario de servicio 'publicador' creado (ver deploy/DEPLOY.md, Etapa 2)
+#   - /var/www/publicador/current/scripts/run-cleanup.sh con permisos de ejecución
+#   - /var/log/publicador/ con permisos de escritura para 'publicador'
+#   - .env.production en /var/www/publicador/current/ con DATABASE_URL y UPLOAD_DIR
+#
+# FRECUENCIA: cada hora (minuto 0).
+#   Con backoff exponencial, las tareas que fallan no se reprocesen en cada ciclo.
+#   Ajustar a "*/15 * * * *" si el volumen de uploads/deletes es muy alto.
+#
+# USUARIO: 'publicador' — usuario de servicio sin shell ni privilegios de sudo.
+#   No ejecutar como root ni como el usuario del panel de administración.
+#
+# LOGS: /var/log/publicador/cleanup.log
+#   Para rotar: crear /etc/logrotate.d/publicador-cleanup con:
+#     /var/log/publicador/cleanup.log {
+#       daily
+#       rotate 14
+#       compress
+#       missingok
+#       notifempty
+#     }
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+
+# min hora día mes semana usuario       comando
+0 * * * *       publicador    /var/www/publicador/current/scripts/run-cleanup.sh

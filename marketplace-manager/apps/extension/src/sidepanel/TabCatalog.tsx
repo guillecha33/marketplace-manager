@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { Product, Draft } from "../types";
-import { fetchDrafts } from "../api";
+import { fetchDrafts, AuthError } from "../api";
+import { getApiBase } from "../lib/config";
 import { IconSearch, IconCopy, IconCheck } from "./Icons";
 
 interface Props {
@@ -20,6 +21,11 @@ export function TabCatalog({
 }: Props) {
   const [query, setQuery] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [apiBase, setApiBase] = useState("");
+
+  useEffect(() => {
+    getApiBase().then(setApiBase).catch(() => setApiBase(""));
+  }, []);
 
   const filtered = products.filter(
     (p) =>
@@ -28,14 +34,24 @@ export function TabCatalog({
       p.category.toLowerCase().includes(query.toLowerCase())
   );
 
+  /** Construye la URL completa de una imagen relativa o absoluta. */
+  function imageUrl(url: string): string {
+    if (url.startsWith("http://") || url.startsWith("https://")) return url;
+    return `${apiBase}${url}`;
+  }
+
   async function handleSelect(product: Product) {
     onSelectProduct(product);
     try {
       const drafts = await fetchDrafts();
       const productDrafts = drafts.filter((d) => d.product.id === product.id);
       onDraftsLoaded(productDrafts);
-    } catch {
+    } catch (err) {
       onDraftsLoaded([]);
+      if (err instanceof AuthError) {
+        // La sesión expiró; App.tsx se encargará del re-check en el próximo ciclo
+        console.warn("[TabCatalog] Sesión expirada al cargar borradores");
+      }
     }
   }
 
@@ -81,7 +97,7 @@ export function TabCatalog({
               >
                 {cover ? (
                   <img
-                    src={`http://localhost:3000${cover.url}`}
+                    src={imageUrl(cover.url)}
                     alt={product.title}
                     className="w-12 h-12 object-cover rounded-md flex-shrink-0"
                   />

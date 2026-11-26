@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { z } from "zod";
 
@@ -10,6 +11,8 @@ const templateSchema = z.object({
 });
 
 export async function GET() {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const templates = await db.template.findMany({
       orderBy: { createdAt: "desc" },
@@ -22,6 +25,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const body = await request.json();
     const data = templateSchema.parse(body);

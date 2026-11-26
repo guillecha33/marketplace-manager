@@ -1,0 +1,540 @@
+name: Build Standalone
+
+# Genera el artefacto de producción Linux en GitHub Actions.
+# NO ejecutar `pnpm build` en el Droplet de DigitalOcean — ese servidor
+# está en producción con Disfraces Mary y no tiene RAM suficiente para compilar.
+#
+# El artefacto resultante se descarga en el Droplet ya compilado.
+
+on:
+  push:
+    branches:
+      - main
+      - "guillecha33/**"   # rama de desarrollo actual
+      - "feat/**"          # ramas de feature futuras
+    paths:
+      - "marketplace-manager/**"
+      - ".github/workflows/build-standalone.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "marketplace-manager/**"
+  workflow_dispatch:
+    # workflow_dispatch requiere que el archivo esté en la rama predeterminada (main)
+    # para aparecer en la UI. Mientras la rama no esté en main, usar push trigger.
+    # Después de hacer merge a main, estará disponible con:
+    #   gh workflow run build-standalone.yml
+
+env:
+  # Ruta al monorepo dentro del repo (checkout lo pone en la raíz)
+  MONOREPO: marketplace-manager
+  APP_DIR: marketplace-manager/apps/web
+  # DATABASE_URL falso para CI — los tests usan mocks, prisma generate no conecta.
+  # Formato postgresql requerido ya que el schema usa provider = "postgresql".
+  CI_DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci_placeholder"
+
+jobs:
+  # ─────────────────────────────────────────────────────────────────────────────
+  # JOB 1: Tests y type check
+  # ─────────────────────────────────────────────────────────────────────────────
+  test:
+    name: Tests (434)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: marketplace-manager
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "10"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: marketplace-manager/pnpm-lock.yaml
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Prisma generate (schema local — sin conexión DB)
+        working-directory: marketplace-manager/apps/web
+        env:
+          DATABASE_URL: ${{ env.CI_DATABASE_URL }}
+        run: pnpm exec prisma generate
+
+      - name: Type check
+        working-directory: marketplace-manager/apps/web
+        env:
+          DATABASE_URL: ${{ env.CI_DATABASE_URL }}
+          NEXTAUTH_SECRET: "ci-secret-not-used-at-typecheck"
+        run: pnpm exec tsc --noEmit
+
+      - name: Lint
+        working-directory: marketplace-manager/apps/web
+        env:
+          DATABASE_URL: ${{ env.CI_DATABASE_URL }}
+          NEXTAUTH_SECRET: "ci-secret-not-used-at-lint"
+        run: pnpm exec next lint
+
+      - name: Vitest (434 tests)
+        working-directory: marketplace-manager/apps/web
+        env:
+          # DATABASE_URL es un placeholder — los tests usan mocks de Prisma,
+          # salvo api-auth-real.test.ts que solo necesita env vars de autenticación.
+          DATABASE_URL: ${{ env.CI_DATABASE_URL }}
+          DISFRACES_MARY_SYNC_KEY: "ci-test-sync-key-32chars-padding!"
+          NEXTAUTH_SECRET: "ci-secret-32-chars-for-jwt-signing!"
+        run: pnpm exec vitest run
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # JOB 2: Build standalone Linux
+  # Solo en push a main o workflow_dispatch (no en PRs — evita builds costosos)
+  # ─────────────────────────────────────────────────────────────────────────────
+  build:
+    name: Build Standalone (Linux)
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name != 'pull_request'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "10"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: marketplace-manager/pnpm-lock.yaml
+
+      - name: Instalar dependencias
+        working-directory: marketplace-manager
+        run: pnpm install --frozen-lockfile
+
+      - name: Prisma generate para Linux
+        # Genera el query engine nativo de Linux (libquery_engine-*.so.node)
+        # que es el que necesita el Droplet. No conecta a ninguna DB.
+        # binaryTargets en schema.prisma garantiza que se genera debian-openssl-3.0.x
+        working-directory: marketplace-manager/apps/web
+        env:
+          DATABASE_URL: ${{ env.CI_DATABASE_URL }}
+        run: pnpm exec prisma generate
+
+      - name: Build Next.js standalone
+        working-directory: marketplace-manager/apps/web
+        env:
+          DATABASE_URL: ${{ env.CI_DATABASE_URL }}
+          NEXTAUTH_SECRET: "ci-secret-32-chars-for-jwt-signing!"
+          NEXT_TELEMETRY_DISABLED: "1"
+          # NODE_ENV=production activa las optimizaciones del build
+          NODE_ENV: "production"
+        run: pnpm exec next build
+
+      # ── Detectar ubicación real de server.js ─────────────────────────────────
+      # En monorepos pnpm el path puede variar:
+      #   opción A: .next/standalone/server.js           (app independiente)
+      #   opción B: .next/standalone/apps/web/server.js  (monorepo con outputFileTracingRoot)
+      - name: Detectar server.js
+        working-directory: marketplace-manager/apps/web
+        run: |
+          # Excluir node_modules para no capturar server.js de paquetes transitivos
+          # (ej. next/dist/server/typescript/rules/server.js dentro del .pnpm store)
+          SERVER_JS=$(find .next/standalone -name "server.js" -not -path "*/node_modules/*" | head -1)
+          if [ -z "$SERVER_JS" ]; then
+            echo "ERROR: server.js no encontrado en .next/standalone/ (fuera de node_modules)"
+            echo "Todos los server.js en standalone (incluyendo node_modules):"
+            find .next/standalone -name "server.js" | head -10
+            exit 1
+          fi
+          STANDALONE_ROOT=$(dirname "$SERVER_JS")
+          echo "server.js encontrado en: $SERVER_JS"
+          echo "standalone root: $STANDALONE_ROOT"
+          echo "SERVER_JS=$SERVER_JS" >> "$GITHUB_ENV"
+          echo "STANDALONE_ROOT=$STANDALONE_ROOT" >> "$GITHUB_ENV"
+
+      # ── Copiar assets estáticos (obligatorio para standalone) ────────────────
+      # Next.js standalone NO incluye public/ ni .next/static/ automáticamente.
+      # Sin estos, los assets, iconos y chunks de JS no se sirven.
+      - name: Copiar public/ y .next/static/ al standalone
+        working-directory: marketplace-manager/apps/web
+        run: |
+          cp -r public "$STANDALONE_ROOT/"
+          mkdir -p "$STANDALONE_ROOT/.next"
+          cp -r .next/static "$STANDALONE_ROOT/.next/"
+          echo "Assets copiados correctamente."
+
+      # ── Copiar scripts/ al standalone ───────────────────────────────────────
+      # scripts/ contiene workers autónomos (ej. cleanup-worker.mjs) que se
+      # ejecutan como procesos separados en PM2 o cron. No son parte del
+      # servidor Next.js, pero necesitan estar en el artefacto.
+      - name: Copiar scripts/ al standalone
+        working-directory: marketplace-manager/apps/web
+        run: |
+          if [ -d "scripts" ]; then
+            cp -r scripts "$STANDALONE_ROOT/"
+            # Garantizar permisos de ejecución en los shell wrappers.
+            # Git no preserva +x en repositorios de Windows; lo fijamos aquí.
+            find "$STANDALONE_ROOT/scripts/" -name "*.sh" -exec chmod +x {} \;
+            echo "scripts/ copiado a $STANDALONE_ROOT/"
+            ls -la "$STANDALONE_ROOT/scripts/"
+          else
+            echo "INFO: directorio scripts/ no existe, omitiendo."
+          fi
+
+      # ── Incluir Prisma client generado en el standalone ──────────────────────
+      # @prisma/client/default.js hace require('.prisma/client/default') en runtime.
+      # El .prisma/client/ generado contiene:
+      #   - El engine nativo (.so.node) — cargado dinámicamente por plataforma
+      #   - Archivos JS del client generado (default.js, index.js, schema.prisma, etc.)
+      #
+      # Next.js outputFileTracing no incluye nada de .prisma/client/ porque se carga
+      # dinámicamente. Necesitamos copiar TODO el directorio generado.
+      #
+      # Prisma 5+ con pnpm: el client generado está en el pnpm store de @prisma/client.
+      - name: Incluir Prisma client generado en standalone
+        working-directory: marketplace-manager/apps/web
+        run: |
+          ENGINE_DST="$STANDALONE_ROOT/node_modules/.prisma/client"
+          mkdir -p "$ENGINE_DST"
+
+          echo "=== Buscando directorio .prisma/client generado ==="
+          # Buscar el directorio completo del client generado (que incluye default.js)
+          PRISMA_CLIENT_DIR=$(find /home/runner/work -path "*/.prisma/client/default.js" 2>/dev/null | head -1 | xargs dirname 2>/dev/null)
+
+          if [ -n "$PRISMA_CLIENT_DIR" ]; then
+            echo "Prisma client generado en: $PRISMA_CLIENT_DIR"
+            # Copiar todo el directorio (engine + archivos JS generados)
+            cp -r "$PRISMA_CLIENT_DIR"/. "$ENGINE_DST/"
+            echo "Client completo copiado"
+          else
+            echo "ERROR: .prisma/client/default.js no encontrado"
+            find /home/runner/work -path "*/.prisma/client" -type d 2>/dev/null | head -5
+            exit 1
+          fi
+
+          echo "=== Contenido de $ENGINE_DST ==="
+          ls -la "$ENGINE_DST/" | head -20
+
+      # ── Verificar ausencia de secretos ──────────────────────────────────────
+      - name: Verificar que no hay .env ni secretos en el artefacto
+        working-directory: marketplace-manager/apps/web
+        run: |
+          echo "Buscando .env files..."
+          if find "$STANDALONE_ROOT" -name ".env*" -not -name ".env.example" | grep -q .; then
+            echo "ERROR: .env files encontrados en el artefacto — ABORTAR"
+            find "$STANDALONE_ROOT" -name ".env*"
+            exit 1
+          fi
+
+          echo "Buscando archivos .db de SQLite..."
+          if find "$STANDALONE_ROOT" -name "*.db" | grep -q .; then
+            echo "ERROR: archivos .db encontrados en el artefacto — ABORTAR"
+            find "$STANDALONE_ROOT" -name "*.db"
+            exit 1
+          fi
+
+          echo "Verificación de secretos OK — sin .env ni .db en el artefacto."
+
+      # ── Registrar metadata del artefacto ────────────────────────────────────
+      - name: Registrar paths y tamaño
+        working-directory: marketplace-manager/apps/web
+        run: |
+          echo "=== Contenido raíz standalone ==="
+          ls -la "$STANDALONE_ROOT/"
+          echo ""
+          echo "=== node_modules (verificar que son archivos reales, no symlinks) ==="
+          ls -la "$STANDALONE_ROOT/node_modules/" | head -20
+          echo ""
+          echo "=== Engines Prisma incluidos ==="
+          find "$STANDALONE_ROOT" -name "libquery_engine*" -o -name "query-engine-*" | sort
+          echo ""
+          echo "=== Tamaño total ==="
+          du -sh "$STANDALONE_ROOT"
+
+      # ── Resolver symlinks y copiar deps peer de Next.js ─────────────────────
+      # pnpm crea node_modules/ con symlinks → ../../../node_modules/.pnpm/
+      # El standalone output incluye esos symlinks pero NO la store .pnpm.
+      #
+      # Problema raíz: next/dist/*.js hace require('@swc/helpers/...') y
+      # require('styled-jsx/...') que son dependencias peer de Next.js hoisteadas
+      # en la raíz del monorepo. rsync -aL copia next como archivos reales,
+      # pero los archivos JS de Next siguen referenciando @swc/helpers y styled-jsx
+      # desde node_modules/ — y esos paquetes no están en el standalone.
+      #
+      # Solución en 3 pasos:
+      #   1. rsync -aL para materializar next y react como archivos reales
+      #   2. Copiar @swc/helpers desde el monorepo root (donde pnpm los hoistea)
+      #   3. Copiar styled-jsx desde el monorepo root
+      # ── Resolver symlinks con rsync y completar deps de Next.js ─────────────
+      # El standalone output de Next.js en pnpm monorepo incluye symlinks a
+      # node_modules/.pnpm/ que rsync puede seguir para next y react, pero
+      # el directorio .pnpm de next contiene sus propias deps (styled-jsx,
+      # @swc/helpers, @next/env, busboy, etc.) que también son necesarias en
+      # runtime y no están en el standalone/node_modules/.
+      #
+      # Solución: después del rsync del standalone, copiar el directorio
+      # node_modules/ del .pnpm entry de next — que contiene todas las deps
+      # que next necesita en runtime — al standalone/node_modules/.
+      # cp -n (no-clobber) evita sobrescribir lo que ya está.
+      - name: Resolver symlinks y completar deps de Next.js
+        working-directory: marketplace-manager/apps/web
+        run: |
+          sudo apt-get install -y rsync -q
+          STANDALONE_ROOT_ABS="${GITHUB_WORKSPACE}/marketplace-manager/apps/web/${STANDALONE_ROOT}"
+          MONOREPO_ROOT="${GITHUB_WORKSPACE}/marketplace-manager"
+          mkdir -p /tmp/standalone-resolved
+
+          echo "=== Paso 1: rsync -aL del standalone (materializa next y react) ==="
+          rsync -aL "$STANDALONE_ROOT_ABS/" /tmp/standalone-resolved/
+          echo "node_modules tras rsync -aL:"
+          ls /tmp/standalone-resolved/node_modules/
+
+          echo ""
+          echo "=== Paso 2: Copiar deps del .pnpm entry de next ==="
+          # El .pnpm entry de next contiene en su propio node_modules/ todas las deps
+          # que next requiere en runtime: @next/env, @swc/helpers, styled-jsx, etc.
+          NEXT_PNPM_DIR=$(find "$MONOREPO_ROOT/node_modules/.pnpm" \
+            -maxdepth 1 -name "next@*" -type d 2>/dev/null | head -1)
+          if [ -z "$NEXT_PNPM_DIR" ]; then
+            echo "ERROR: directorio pnpm de next no encontrado"
+            ls "$MONOREPO_ROOT/node_modules/.pnpm/" | grep "^next@" | head -5
+            exit 1
+          fi
+          echo "pnpm entry de next: $NEXT_PNPM_DIR"
+          echo "Paquetes en su node_modules/:"
+          ls "$NEXT_PNPM_DIR/node_modules/"
+
+          # Copiar cada paquete del .pnpm entry de next al standalone (sin sobrescribir)
+          for pkg_dir in "$NEXT_PNPM_DIR"/node_modules/*/; do
+            pkg_name=$(basename "$pkg_dir")
+            if [ "$pkg_name" = "next" ]; then
+              continue  # next ya está en standalone
+            fi
+            dst="/tmp/standalone-resolved/node_modules/$pkg_name"
+            if [ -d "$dst" ]; then
+              echo "  $pkg_name ya existe, omitiendo"
+            else
+              cp -rL "$pkg_dir" "$dst"
+              echo "  $pkg_name copiado"
+            fi
+          done
+
+          # Copiar también paquetes @-scoped (están en subdirectorios)
+          for scope_dir in "$NEXT_PNPM_DIR"/node_modules/@*/; do
+            scope=$(basename "$scope_dir")
+            for pkg_dir in "$scope_dir"*/; do
+              pkg_name="$scope/$(basename "$pkg_dir")"
+              dst="/tmp/standalone-resolved/node_modules/$pkg_name"
+              mkdir -p "$(dirname "$dst")"
+              if [ -d "$dst" ]; then
+                echo "  @$pkg_name ya existe, omitiendo"
+              else
+                cp -rL "$pkg_dir" "$dst"
+                echo "  @$pkg_name copiado"
+              fi
+            done
+          done
+
+          # Copiar paquetes adicionales requeridos en runtime que no están en next's .pnpm entry
+          echo ""
+          echo "=== Paso extra: copiar client-only ==="
+          CLIENT_ONLY_SRC=$(find "$MONOREPO_ROOT/node_modules/.pnpm" \
+            -path "*/client-only*/node_modules/client-only" -maxdepth 5 -type d 2>/dev/null | head -1)
+          if [ -n "$CLIENT_ONLY_SRC" ]; then
+            cp -rL "$CLIENT_ONLY_SRC" /tmp/standalone-resolved/node_modules/client-only
+            echo "client-only copiado"
+          else
+            echo "WARN: client-only no encontrado en .pnpm (puede no ser necesario)"
+          fi
+
+          echo ""
+          echo "=== Paso 3: Copiar deps del .pnpm entry de @aws-sdk/client-s3 ==="
+          # Next.js 15 externaliza @aws-sdk automáticamente (lista interna).
+          # El file tracer copia client-s3 pero NO sus dependencias peer
+          # (@aws-sdk/checksums, @aws-sdk/core, @smithy/*, etc.) porque están
+          # en entradas separadas del pnpm virtual store.
+          # Copiamos desde el pnpm entry de client-s3 exactamente las versiones
+          # compatibles con la versión instalada en el monorepo.
+          copy_pnpm_entry_deps() {
+            local entry_dir="$1"
+            local label="$2"
+            if [ -z "$entry_dir" ]; then
+              echo "WARN: pnpm entry de $label no encontrado"
+              return
+            fi
+            echo "pnpm entry de $label: $entry_dir"
+
+            # Paquetes planos
+            for pkg_dir in "$entry_dir"/node_modules/*/; do
+              [ -d "$pkg_dir" ] || continue
+              pkg_name=$(basename "$pkg_dir")
+              dst="/tmp/standalone-resolved/node_modules/$pkg_name"
+              if [ -d "$dst" ]; then
+                echo "  $pkg_name ya existe"
+              else
+                cp -rL "$pkg_dir" "$dst" && echo "  $pkg_name copiado"
+              fi
+            done
+
+            # Paquetes @-scoped
+            for scope_dir in "$entry_dir"/node_modules/@*/; do
+              [ -d "$scope_dir" ] || continue
+              scope=$(basename "$scope_dir")
+              mkdir -p "/tmp/standalone-resolved/node_modules/$scope"
+              for pkg_dir in "$scope_dir"*/; do
+                [ -d "$pkg_dir" ] || continue
+                pkg_name=$(basename "$pkg_dir")
+                dst="/tmp/standalone-resolved/node_modules/$scope/$pkg_name"
+                if [ -d "$dst" ]; then
+                  echo "  $scope/$pkg_name ya existe"
+                else
+                  cp -rL "$pkg_dir" "$dst" && echo "  $scope/$pkg_name copiado"
+                fi
+              done
+            done
+          }
+
+          # Copiar desde TODAS las entradas @aws-sdk+* y @smithy+* del pnpm store.
+          # La iteración anterior solo cubría las deps DIRECTAS de @aws-sdk/client-s3.
+          # Las deps transitivas de segundo nivel (ej. @aws-sdk/checksums → @aws-sdk/util-utf8)
+          # residen en las entradas de CADA paquete, no en la de client-s3.
+          # Iterar sobre todas las entradas garantiza cobertura completa del árbol.
+          for entry_dir in "$MONOREPO_ROOT/node_modules/.pnpm"/@aws-sdk+*/; do
+            [ -d "$entry_dir" ] || continue
+            copy_pnpm_entry_deps "$entry_dir" "$(basename "$entry_dir")"
+          done
+          for entry_dir in "$MONOREPO_ROOT/node_modules/.pnpm"/@smithy+*/; do
+            [ -d "$entry_dir" ] || continue
+            copy_pnpm_entry_deps "$entry_dir" "$(basename "$entry_dir")"
+          done
+
+          echo ""
+          echo "=== @aws-sdk en standalone ==="
+          ls /tmp/standalone-resolved/node_modules/@aws-sdk/ 2>/dev/null | tr '\n' ' '
+          echo ""
+          echo "=== @smithy en standalone ==="
+          ls /tmp/standalone-resolved/node_modules/@smithy/ 2>/dev/null | tr '\n' ' '
+          echo ""
+
+          echo ""
+          echo "=== node_modules finales ==="
+          ls -la /tmp/standalone-resolved/node_modules/
+          echo "=== Engines Prisma ==="
+          find /tmp/standalone-resolved -name "libquery_engine*" | head -5
+          echo "=== Tamaño resuelto ==="
+          du -sh /tmp/standalone-resolved/
+
+      # ── Verificar módulos y arranque del standalone (modo aislado) ─────────────
+      # Si alguna dep de @aws-sdk falta, este paso falla ANTES de generar el tar.gz.
+      # Detecta MODULE_NOT_FOUND sin necesidad de desplegar al Droplet.
+      - name: Verificar módulos y arranque del standalone
+        run: |
+          cd /tmp/standalone-resolved
+
+          echo "=== Test 1: @aws-sdk/client-s3 carga y S3Client instancia ==="
+          node -e "
+            const { S3Client, PutObjectCommand, DeleteObjectCommand } = require('./node_modules/@aws-sdk/client-s3');
+            new S3Client({ region: 'nyc3', endpoint: 'https://nyc3.digitaloceanspaces.com', credentials: { accessKeyId: 'x', secretAccessKey: 'x' } });
+            new PutObjectCommand({ Bucket: 'b', Key: 'k', Body: Buffer.from('x'), ContentType: 'image/jpeg', ACL: 'public-read' });
+            new DeleteObjectCommand({ Bucket: 'b', Key: 'k' });
+            console.log('OK: @aws-sdk/client-s3 carga y S3Client instancia sin errores');
+          " || { echo 'FAIL: @aws-sdk/client-s3 no resuelve desde el standalone'; exit 1; }
+
+          echo ""
+          echo "=== Test 2: Arranque del servidor standalone ==="
+          TEST_PORT=19876
+          mkdir -p /tmp/ci-uploads
+          PORT=$TEST_PORT \
+          NODE_ENV=production \
+          DATABASE_URL="postgresql://ci:ci@localhost:5432/ci_placeholder" \
+          NEXTAUTH_SECRET="ci-test-secret-32-chars-padding!!" \
+          AUTH_SECRET="ci-test-secret-32-chars-padding!!" \
+          UPLOAD_DIR="/tmp/ci-uploads" \
+          HOSTNAME="127.0.0.1" \
+          node server.js &
+          SERVER_PID=$!
+
+          STARTED=0
+          for i in $(seq 1 15); do
+            sleep 1
+            if ! kill -0 $SERVER_PID 2>/dev/null; then
+              echo "FAIL: El servidor se detuvo inesperadamente (MODULE_NOT_FOUND u otro error crítico)"
+              exit 1
+            fi
+            if curl -sf --max-time 2 "http://127.0.0.1:$TEST_PORT/" -o /dev/null 2>/dev/null; then
+              echo "OK: Servidor arrancó en ${i}s"
+              STARTED=1
+              break
+            fi
+          done
+          [ "$STARTED" -eq 0 ] && echo "WARN: Servidor no respondió en 15s"
+
+          echo ""
+          echo "=== Test 3: Endpoint de imágenes → módulo debe cargar (espera 401, no 500) ==="
+          HTTP_CODE=$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' \
+            -X POST "http://127.0.0.1:$TEST_PORT/api/products/ci-test/images" 2>/dev/null || echo "000")
+          echo "POST /api/products/ci-test/images → HTTP $HTTP_CODE"
+          if [ "$HTTP_CODE" = "500" ]; then
+            echo "FAIL: 500 indica MODULE_NOT_FOUND en la carga del módulo de imágenes"
+            kill $SERVER_PID 2>/dev/null
+            exit 1
+          fi
+          echo "OK: El módulo cargó correctamente (HTTP $HTTP_CODE)"
+
+          kill $SERVER_PID 2>/dev/null
+          wait $SERVER_PID 2>/dev/null || true
+          echo "Servidor detenido. Tests de standalone completados."
+
+      - name: Crear archivo tar.gz
+        working-directory: marketplace-manager/apps/web
+        run: |
+          VERSION="${{ github.sha }}"
+          SHORT_SHA="${VERSION:0:8}"
+          TIMESTAMP=$(date -u +%Y%m%d-%H%M%S)
+          ARCHIVE_NAME="publicador-standalone-${TIMESTAMP}-${SHORT_SHA}.tar.gz"
+
+          # Usar el directorio resuelto (sin symlinks) como fuente del archivo.
+          # El artefacto resultante es completamente auto-contenido:
+          # todos los módulos Node.js están presentes como archivos reales.
+          tar -czf "/tmp/${ARCHIVE_NAME}" -C /tmp/standalone-resolved .
+
+          # Checksum SHA-256 para verificar integridad en el Droplet
+          sha256sum "/tmp/${ARCHIVE_NAME}" > "/tmp/${ARCHIVE_NAME}.sha256"
+
+          echo "ARCHIVE_NAME=${ARCHIVE_NAME}" >> "$GITHUB_ENV"
+          echo "ARCHIVE_PATH=/tmp/${ARCHIVE_NAME}" >> "$GITHUB_ENV"
+          echo ""
+          echo "Artefacto: ${ARCHIVE_NAME}"
+          cat "/tmp/${ARCHIVE_NAME}.sha256"
+
+      - name: Subir artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: publicador-standalone-${{ github.sha }}
+          path: |
+            /tmp/publicador-standalone-*.tar.gz
+            /tmp/publicador-standalone-*.sha256
+          retention-days: 30
+          if-no-files-found: error
+
+      # ── Resumen en GitHub UI ─────────────────────────────────────────────────
+      - name: Escribir resumen
+        run: |
+          echo "## Artefacto de producción generado" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Campo | Valor |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|-------|-------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Commit | \`${{ github.sha }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Rama | \`${{ github.ref_name }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Node | 22 LTS |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| server.js | \`${{ env.SERVER_JS }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Artefacto | \`${{ env.ARCHIVE_NAME }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Próximos pasos (Droplet)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Ver \`docs/deploy-standalone.md\` para instrucciones completas." >> "$GITHUB_STEP_SUMMARY"

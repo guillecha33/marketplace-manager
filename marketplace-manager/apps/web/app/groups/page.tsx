@@ -20,7 +20,6 @@ import { toast } from "@/hooks/use-toast";
 import { formatDate, LISTING_STATUS_LABELS, LISTING_STATUS_COLORS } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
-import { StatusBadge } from "@/components/status-badge";
 
 interface Group {
   id: string;

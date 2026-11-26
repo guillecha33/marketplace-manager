@@ -11,6 +11,7 @@ import {
   BarChart3,
   Plus,
   Home,
+  Tv2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +22,7 @@ const navItems = [
   { href: "/publisher", label: "Preparador", icon: Send },
   { href: "/groups",    label: "Grupos",     icon: Users },
   { href: "/inventory", label: "Inventario", icon: BarChart3 },
+  { href: "/showcase",  label: "TV",         icon: Tv2 },
 ];
 
 export function Sidebar() {

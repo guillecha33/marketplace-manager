@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sin conexión — Marketplace DM</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background: #f8f7ff;
+      color: #1a1a2e;
+    }
+    .card {
+      text-align: center;
+      padding: 2.5rem 2rem;
+      background: white;
+      border-radius: 1rem;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+      max-width: 360px;
+      width: 90%;
+    }
+    .icon { font-size: 3.5rem; margin-bottom: 1rem; }
+    h1 { font-size: 1.4rem; font-weight: 700; margin-bottom: 0.5rem; color: #3b0764; }
+    p  { font-size: 0.95rem; color: #6b7280; margin-bottom: 1.5rem; line-height: 1.5; }
+    button {
+      background: #7c3aed;
+      color: white;
+      border: none;
+      padding: 0.75rem 1.75rem;
+      border-radius: 0.5rem;
+      cursor: pointer;
+      font-size: 0.95rem;
+      font-weight: 600;
+      transition: background 0.2s;
+    }
+    button:hover { background: #6d28d9; }
+    .logo {
+      width: 48px;
+      height: 48px;
+      margin: 0 auto 1rem;
+      border-radius: 0.5rem;
+      object-fit: contain;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img src="/logo-dm.png" alt="Disfraces Mary" class="logo" onerror="this.style.display='none'">
+    <div class="icon">📡</div>
+    <h1>Sin conexión</h1>
+    <p>No hay internet disponible. Revisa tu conexión e intenta de nuevo.</p>
+    <button onclick="location.reload()">Reintentar</button>
+  </div>
+</body>
+</html>

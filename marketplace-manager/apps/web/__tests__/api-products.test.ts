@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
+import { mockApiAuth } from "./helpers/mock-auth";
+
+// ─── Mock de autenticación ────────────────────────────────────────────────────
+vi.mock("@/lib/api-auth", () => mockApiAuth);
 
 // ─── Mock de Prisma ───────────────────────────────────────────────────────────
 const mockDb = {

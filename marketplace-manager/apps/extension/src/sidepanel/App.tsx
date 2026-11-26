@@ -1,13 +1,26 @@
 import { useEffect, useState } from "react";
-import type { Product, Draft, Group, PublishResult } from "../types";
-import { fetchProducts, fetchGroups, checkServerAvailable } from "../api";
+import type { Product, Draft, Group } from "../types";
+import {
+  checkConnection,
+  fetchProducts,
+  fetchGroups,
+  AuthError,
+  ServerUnavailableError,
+  type SessionUser,
+} from "../api";
 import { TabCatalog } from "./TabCatalog";
 import { TabPrepare } from "./TabPrepare";
 import { TabGroups } from "./TabGroups";
 import { TabHistory } from "./TabHistory";
 import { IconBox, IconClipboard, IconUsers, IconClock, IconAlertCircle } from "./Icons";
+import type { PublishResult } from "../types";
 
 type Tab = "catalog" | "prepare" | "groups" | "history";
+type ConnectionState =
+  | { status: "loading" }
+  | { status: "unavailable"; message: string }
+  | { status: "unauthenticated"; loginUrl: string }
+  | { status: "ready"; user: SessionUser };
 
 const TABS: { id: Tab; label: string; Icon: React.FC<{ className?: string }> }[] = [
   { id: "catalog", label: "Catálogo", Icon: IconBox },
@@ -18,37 +31,56 @@ const TABS: { id: Tab; label: string; Icon: React.FC<{ className?: string }> }[]
 
 export function App() {
   const [activeTab, setActiveTab] = useState<Tab>("catalog");
-  const [serverAvailable, setServerAvailable] = useState<boolean | null>(null);
+  const [connection, setConnection] = useState<ConnectionState>({ status: "loading" });
   const [products, setProducts] = useState<Product[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [historyTrigger, setHistoryTrigger] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     void bootstrap();
   }, []);
 
   async function bootstrap() {
-    setLoading(true);
-    setLoadError(null);
+    setConnection({ status: "loading" });
+
+    const conn = await checkConnection();
+
+    if (!conn.available) {
+      setConnection({
+        status: "unavailable",
+        message: "El servidor no está disponible. Verifica que Marketplace Manager esté corriendo.",
+      });
+      return;
+    }
+
+    if (!conn.authenticated) {
+      setConnection({ status: "unauthenticated", loginUrl: conn.loginUrl });
+      return;
+    }
+
+    // Autenticado: cargar datos
     try {
-      const available = await checkServerAvailable();
-      setServerAvailable(available);
-      if (!available) {
-        setLoading(false);
-        return;
-      }
       const [prods, grps] = await Promise.all([fetchProducts(), fetchGroups()]);
       setProducts(prods);
       setGroups(grps);
+      setConnection({ status: "ready", user: conn.user });
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Error desconocido");
-      setServerAvailable(false);
-    } finally {
-      setLoading(false);
+      if (err instanceof AuthError) {
+        // La sesión expiró entre el check y el fetch de datos
+        setConnection({ status: "unauthenticated", loginUrl: `${(conn as { loginUrl?: string }).loginUrl ?? ""}` });
+      } else if (err instanceof ServerUnavailableError) {
+        setConnection({
+          status: "unavailable",
+          message: err.message,
+        });
+      } else {
+        setConnection({
+          status: "unavailable",
+          message: err instanceof Error ? err.message : "Error al cargar datos",
+        });
+      }
     }
   }
 
@@ -57,7 +89,9 @@ export function App() {
     setHistoryTrigger((n) => n + 1);
   }
 
-  if (loading) {
+  // ── Estados de carga / error ───────────────────────────────────────────────
+
+  if (connection.status === "loading") {
     return (
       <div className="flex items-center justify-center h-screen text-gray-400">
         <div className="text-center space-y-2">
@@ -68,15 +102,13 @@ export function App() {
     );
   }
 
-  if (serverAvailable === false) {
+  if (connection.status === "unavailable") {
     return (
       <div className="flex flex-col items-center justify-center h-screen p-6 gap-4 text-center">
         <IconAlertCircle className="w-12 h-12 text-orange-400" />
         <div>
-          <p className="font-semibold text-gray-800">Marketplace Manager no disponible</p>
-          <p className="text-sm text-gray-500 mt-1">
-            {loadError ?? "Inicia Marketplace Manager primero en localhost:3000"}
-          </p>
+          <p className="font-semibold text-gray-800">Servidor no disponible</p>
+          <p className="text-sm text-gray-500 mt-1">{connection.message}</p>
         </div>
         <button
           onClick={() => void bootstrap()}
@@ -88,6 +120,38 @@ export function App() {
     );
   }
 
+  if (connection.status === "unauthenticated") {
+    return (
+      <div className="flex flex-col items-center justify-center h-screen p-6 gap-4 text-center">
+        <svg className="w-12 h-12 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75" />
+        </svg>
+        <div>
+          <p className="font-semibold text-gray-800">Inicia sesión primero</p>
+          <p className="text-sm text-gray-500 mt-1">
+            Abre Marketplace Manager en el navegador e inicia sesión para usar la extensión.
+          </p>
+        </div>
+        <button
+          onClick={() => {
+            chrome.tabs.create({ url: connection.loginUrl });
+          }}
+          className="text-sm bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md transition-colors"
+        >
+          Abrir Marketplace Manager
+        </button>
+        <button
+          onClick={() => void bootstrap()}
+          className="text-sm text-gray-500 hover:text-gray-700 underline"
+        >
+          Ya inicié sesión — Reintentar
+        </button>
+      </div>
+    );
+  }
+
+  // ── Pantalla principal ─────────────────────────────────────────────────────
+
   return (
     <div className="flex flex-col h-screen bg-white text-gray-900 overflow-hidden">
       {/* Header */}
@@ -97,9 +161,12 @@ export function App() {
           <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
         </svg>
         <span className="font-semibold text-sm">Marketplace Manager</span>
+        <span className="ml-auto text-xs text-blue-200 truncate max-w-[100px]" title={connection.user.email}>
+          {connection.user.name}
+        </span>
         <button
           onClick={() => void bootstrap()}
-          className="ml-auto text-xs text-blue-200 hover:text-white"
+          className="text-xs text-blue-200 hover:text-white ml-1"
           title="Recargar datos"
         >
           ↺

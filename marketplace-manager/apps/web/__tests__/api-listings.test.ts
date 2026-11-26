@@ -1,10 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
+import { mockApiAuth } from "./helpers/mock-auth";
+vi.mock("@/lib/api-auth", () => mockApiAuth);
 
 const mockDb = {
   listing: {
     findMany: vi.fn(),
     create: vi.fn(),
+  },
+  productAuditLog: {
+    create: vi.fn().mockResolvedValue({}),
   },
 };
 vi.mock("@/lib/db", () => ({ db: mockDb }));

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { z } from "zod";
 
@@ -13,10 +14,16 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
+  const userId = (s.user as { id?: string }).id ?? null;
   try {
     const { id } = await params;
     const body = await request.json();
     const data = updateSchema.parse(body);
+
+    // Cargar estado anterior para detectar confirmación de publicación
+    const previous = await db.listing.findUnique({ where: { id }, select: { status: true, productId: true } });
 
     // If confirming as published, set confirmedAt
     const updateData: Record<string, unknown> = { ...data };
@@ -36,6 +43,19 @@ export async function PUT(
       },
     });
 
+    // Auditoría: registrar confirmación de publicación
+    if (previous && data.status === "PUBLISHED" && previous.status !== "PUBLISHED") {
+      await db.productAuditLog.create({
+        data: {
+          productId: previous.productId,
+          userId,
+          action: "confirm_publish",
+          oldValue: JSON.stringify({ listingStatus: previous.status }),
+          newValue: JSON.stringify({ listingId: id, listingStatus: "PUBLISHED" }),
+        },
+      });
+    }
+
     return NextResponse.json(listing);
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -50,6 +70,8 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const { id } = await params;
     await db.listing.delete({ where: { id } });

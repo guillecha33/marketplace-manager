@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { z } from "zod";
 
@@ -18,6 +19,8 @@ function escapeCsvCell(value: string | number | null | undefined): string {
 }
 
 export async function GET(request: NextRequest) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status");
@@ -89,6 +92,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
+  const userId = (s.user as { id?: string }).id ?? null;
   try {
     const body = await request.json();
     const data = listingSchema.parse(body);
@@ -100,6 +106,17 @@ export async function POST(request: NextRequest) {
           include: { images: { where: { isCover: true } } },
         },
         draft: true,
+      },
+    });
+
+    // Auditoría: registrar la publicación del producto
+    await db.productAuditLog.create({
+      data: {
+        productId: data.productId,
+        userId,
+        action: "publish",
+        oldValue: null,
+        newValue: JSON.stringify({ listingId: listing.id, status: listing.status }),
       },
     });
 

@@ -218,7 +218,7 @@ function createPhotoPanel(
 
   for (let idx = 0; idx < sorted.length; idx++) {
     const imgData = sorted[idx];
-    const fullUrl = `http://localhost:3000${imgData.url}`;
+    const fullUrl = imgData.url.startsWith("/") ? `http://localhost:3000${imgData.url}` : imgData.url;
 
     const wrapper = document.createElement("div");
     Object.assign(wrapper.style, { position: "relative" });
@@ -298,7 +298,7 @@ chrome.runtime.onMessage.addListener(
     document.body.appendChild(panel);
 
     // Pre-cargar blobs en segundo plano
-    const urls = images.map((img) => `http://localhost:3000${img.url}`);
+    const urls = images.map((img) => img.url.startsWith("/") ? `http://localhost:3000${img.url}` : img.url);
     prefetchImages(urls).catch(console.error);
 
     sendResponse({ ok: true });

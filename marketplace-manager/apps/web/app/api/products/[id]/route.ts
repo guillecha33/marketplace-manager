@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { z } from "zod";
+import { requireSession } from "@/lib/api-auth";
 
 const updateSchema = z.object({
   sku: z.string().min(1).optional(),
@@ -11,12 +12,17 @@ const updateSchema = z.object({
   category: z.string().min(1).optional(),
   status: z.enum(["ACTIVE", "PAUSED", "SOLD", "OUT_OF_STOCK"]).optional(),
   stock: z.number().int().min(0).optional(),
+  /** Restaurar producto eliminado lógicamente (solo CATALOG_MANAGER y ADMIN). */
+  restore: z.boolean().optional(),
 });
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
+
   try {
     const { id } = await params;
     const product = await db.product.findUnique({
@@ -46,16 +52,107 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
+
+  const userRole = (s.user as { role?: string }).role;
+  const userId   = (s.user as { id?: string }).id ?? null;
+
   try {
     const { id } = await params;
     const body = await request.json();
     const data = updateSchema.parse(body);
 
+    // CATALOG_MANAGER no puede cambiar el SKU (identificador de catálogo)
+    if (userRole === "CATALOG_MANAGER" && data.sku !== undefined) {
+      return NextResponse.json(
+        { error: "CATALOG_MANAGER no puede modificar el SKU del producto." },
+        { status: 403 }
+      );
+    }
+
+    // Cargar estado actual para auditoría y lógica de restauración
+    const current = await db.product.findUnique({ where: { id }, select: { price: true, stock: true, deletedAt: true, disfracesMaryCopyId: true, status: true } });
+    if (!current) {
+      return NextResponse.json({ error: "Producto no encontrado" }, { status: 404 });
+    }
+
+    // Construir los datos de actualización
+    const { restore, ...updateFields } = data;
+    const updateData: Record<string, unknown> = { ...updateFields };
+
+    if (restore === true) {
+      updateData.deletedAt = null;
+      if (!updateFields.status) updateData.status = "ACTIVE";
+    }
+
     const product = await db.product.update({
       where: { id },
-      data,
+      data: updateData,
       include: { images: true, variants: true },
     });
+
+    // ── Auditoría ──────────────────────────────────────────────────────────────
+    const auditEntries: {
+      productId: string;
+      userId: string | null;
+      action: string;
+      oldValue: string | null;
+      newValue: string | null;
+    }[] = [];
+
+    if (data.price !== undefined && data.price !== current.price) {
+      auditEntries.push({
+        productId: id,
+        userId,
+        action: "price_change",
+        oldValue: JSON.stringify({ price: current.price }),
+        newValue: JSON.stringify({ price: data.price }),
+      });
+    }
+    if (data.stock !== undefined && data.stock !== current.stock) {
+      auditEntries.push({
+        productId: id,
+        userId,
+        action: "stock_change",
+        oldValue: JSON.stringify({ stock: current.stock }),
+        newValue: JSON.stringify({ stock: data.stock }),
+      });
+    }
+    if (restore === true && current.deletedAt !== null) {
+      auditEntries.push({
+        productId: id,
+        userId,
+        action: "restore",
+        oldValue: JSON.stringify({ deletedAt: current.deletedAt }),
+        newValue: null,
+      });
+    }
+
+    if (auditEntries.length > 0) {
+      await db.$transaction(
+        auditEntries.map((entry) =>
+          db.productAuditLog.create({ data: entry })
+        )
+      );
+    }
+
+    // ── Sincronización con Disfraces Mary ─────────────────────────────────────
+    if (product.disfracesMaryCopyId) {
+      const needsSync = data.status !== undefined || data.stock !== undefined;
+      if (needsSync) {
+        const { syncUpdateProduct } = await import("@/lib/disfraces-mary-sync");
+
+        const stockIsZero = data.stock !== undefined ? data.stock === 0 : product.stock === 0;
+        const intentionallyPaused = product.status === "PAUSED" || product.status === "SOLD";
+        const isActive = !stockIsZero && !intentionallyPaused && product.status === "ACTIVE";
+
+        await syncUpdateProduct(product.id, product.disfracesMaryCopyId, {
+          active: isActive,
+          ...(data.stock !== undefined && { stock: data.stock }),
+        });
+      }
+    }
 
     return NextResponse.json(product);
   } catch (error) {
@@ -71,8 +168,44 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
+
+  const userRole = (s.user as { role?: string }).role;
+  const userId   = (s.user as { id?: string }).id ?? null;
+
   try {
     const { id } = await params;
+    const product = await db.product.findUnique({
+      where: { id },
+      select: { title: true, deletedAt: true },
+    });
+    if (!product) {
+      return NextResponse.json({ error: "Producto no encontrado" }, { status: 404 });
+    }
+
+    // CATALOG_MANAGER: borrado lógico reversible (soft delete)
+    if (userRole === "CATALOG_MANAGER") {
+      if (product.deletedAt !== null) {
+        return NextResponse.json({ error: "El producto ya fue eliminado." }, { status: 409 });
+      }
+      const now = new Date();
+      await db.$transaction([
+        db.product.update({ where: { id }, data: { deletedAt: now } }),
+        db.productAuditLog.create({
+          data: {
+            productId: id,
+            userId,
+            action: "soft_delete",
+            oldValue: null,
+            newValue: JSON.stringify({ deletedAt: now.toISOString(), title: product.title }),
+          },
+        }),
+      ]);
+      return NextResponse.json({ success: true, softDeleted: true });
+    }
+
+    // ADMIN: borrado permanente
     await db.product.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (error) {

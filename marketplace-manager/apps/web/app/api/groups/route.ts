@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { z } from "zod";
 
@@ -11,7 +12,9 @@ const groupSchema = z.object({
   active: z.boolean().optional().default(true),
 });
 
-export async function GET() {
+export async function GET(_req: NextRequest) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const groups = await db.group.findMany({
       include: {
@@ -28,6 +31,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const body = await request.json();
     const data = groupSchema.parse(body);

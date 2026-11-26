@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: pg-publicador
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev}
+      POSTGRES_DB: publicador_dev
+    ports:
+      # Puerto 5433 — evita conflicto con el contenedor disfraces-mary-db-1 (5432).
+      # Si usas el PostgreSQL de Disfraces Mary para publicador_dev, no necesitas
+      # levantar este contenedor: la base ya existe en localhost:5432.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - publicador_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d publicador_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  publicador_pgdata:
+    name: publicador_pgdata

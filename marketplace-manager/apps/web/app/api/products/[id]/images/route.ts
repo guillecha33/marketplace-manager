@@ -1,21 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSession } from "@/lib/api-auth";
 import { db } from "@/lib/db";
-import { writeFile, mkdir } from "fs/promises";
-import { join } from "path";
+import { getStorageDriver } from "@/lib/storage";
+import { validateImageBuffer } from "@/lib/image-validator";
+import { compensateUploads } from "@/lib/storage-cleanup";
+import type { UploadedFile } from "@/lib/storage";
 import { z } from "zod";
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const { id } = await params;
 
-    // Verify product exists
     const product = await db.product.findUnique({ where: { id } });
     if (!product) {
       return NextResponse.json({ error: "Producto no encontrado" }, { status: 404 });
     }
+
+    // CATALOG_MANAGER gestiona el catálogo completo — sin restricción de ownership.
+    // Roles futuros con permisos más limitados deberían verificar createdById aquí.
 
     const formData = await request.formData();
     const files = formData.getAll("files") as File[];
@@ -24,60 +31,69 @@ export async function POST(
       return NextResponse.json({ error: "No se enviaron archivos" }, { status: 400 });
     }
 
-    const MAX_SIZE = 2 * 1024 * 1024; // 2 MB
-    const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-
+    // ── Fase 1: validar todos los archivos antes de subir ninguno ──────────────
+    const validatedFiles: { file: File; buffer: Buffer; mimeType: string }[] = [];
     for (const file of files) {
-      if (!ALLOWED_TYPES.includes(file.type)) {
-        return NextResponse.json(
-          { error: `Tipo de archivo no permitido: ${file.type}. Solo se aceptan JPEG, PNG, WebP y GIF.` },
-          { status: 400 }
-        );
+      const buffer = Buffer.from(await file.arrayBuffer());
+      const result = validateImageBuffer(buffer, file.type, file.name);
+      if (!result.ok) {
+        return NextResponse.json({ error: result.error }, { status: 400 });
       }
-      if (file.size > MAX_SIZE) {
-        return NextResponse.json(
-          { error: `El archivo "${file.name}" supera el límite de 2 MB.` },
-          { status: 400 }
-        );
-      }
+      validatedFiles.push({ file, buffer, mimeType: result.mimeType });
     }
 
-    // Create upload directory
-    const uploadDir = join(process.cwd(), "public", "uploads", id);
-    await mkdir(uploadDir, { recursive: true });
-
-    // Get current image count for ordering
+    const storage = getStorageDriver();
     const existingCount = await db.productImage.count({ where: { productId: id } });
 
-    const savedImages = [];
-
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      const bytes = await file.arrayBuffer();
-      const buffer = Buffer.from(bytes);
-
-      const filename = `${Date.now()}-${i}-${file.name.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
-      const filepath = join(uploadDir, filename);
-      await writeFile(filepath, buffer);
-
-      const url = `/uploads/${id}/${filename}`;
-      const isFirstImage = existingCount === 0 && i === 0;
-
-      const image = await db.productImage.create({
-        data: {
+    // ── Fase 2: subir todos los archivos al almacenamiento ─────────────────────
+    // Si falla cualquier subida, se compensan los archivos ya subidos en esta fase.
+    const uploadedFiles: Array<{ result: UploadedFile; order: number }> = [];
+    try {
+      for (let i = 0; i < validatedFiles.length; i++) {
+        const { file, buffer, mimeType } = validatedFiles[i];
+        const result = await storage.upload({
+          buffer,
           productId: id,
-          url,
+          filename: file.name,
+          mimeType,
           order: existingCount + i,
-          isCover: isFirstImage,
-        },
-      });
+        });
+        uploadedFiles.push({ result, order: existingCount + i });
+      }
+    } catch (uploadErr) {
+      if (uploadedFiles.length > 0) {
+        await compensateUploads(uploadedFiles.map((u) => u.result), db);
+      }
+      throw uploadErr;
+    }
 
-      savedImages.push(image);
+    // ── Fase 3: registrar todos en BD (transacción atómica) ────────────────────
+    // Si la transacción falla, se compensan TODOS los archivos subidos en la fase 2:
+    // ninguno tiene registro en BD, todos son huérfanos.
+    let savedImages;
+    try {
+      savedImages = await db.$transaction(
+        uploadedFiles.map(({ result, order }, i) =>
+          db.productImage.create({
+            data: {
+              productId: id,
+              url: result.url,
+              key: result.key,
+              provider: result.provider,
+              order,
+              isCover: existingCount === 0 && i === 0,
+            },
+          })
+        )
+      );
+    } catch (dbErr) {
+      await compensateUploads(uploadedFiles.map((u) => u.result), db);
+      throw dbErr;
     }
 
     return NextResponse.json(savedImages, { status: 201 });
   } catch (error) {
-    console.error("Error uploading images:", error instanceof Error ? error.message : String(error));
+    console.error("Error al subir imagen:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al subir imágenes" }, { status: 500 });
   }
 }
@@ -90,10 +106,11 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const { id } = await params;
-    const body = await request.json();
-    const { moves } = reorderSchema.parse(body);
+    const { moves } = reorderSchema.parse(await request.json());
 
     await Promise.all(
       moves.map(({ imageId, order }) =>
@@ -109,7 +126,7 @@ export async function PUT(
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.errors }, { status: 400 });
     }
-    console.error("Error reordering images:", error instanceof Error ? error.message : String(error));
+    console.error("Error al reordenar:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al reordenar imágenes" }, { status: 500 });
   }
 }
@@ -118,19 +135,52 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const s = await requireSession();
+  if (s instanceof Response) return s;
   try {
     const { id } = await params;
-    const { searchParams } = new URL(request.url);
-    const imageId = searchParams.get("imageId");
+    const imageId = new URL(request.url).searchParams.get("imageId");
 
     if (!imageId) {
       return NextResponse.json({ error: "imageId requerido" }, { status: 400 });
     }
 
-    await db.productImage.delete({ where: { id: imageId, productId: id } });
+    // CATALOG_MANAGER gestiona el catálogo completo — sin restricción de ownership.
+    // Roles futuros con permisos más limitados deberían verificar createdById aquí.
+
+    const image = await db.productImage.findUnique({
+      where: { id: imageId, productId: id },
+    });
+    if (!image) {
+      return NextResponse.json({ error: "Imagen no encontrada" }, { status: 404 });
+    }
+
+    // DELETE atómico: en una sola transacción PostgreSQL se elimina el registro de BD
+    // y se crea la tarea de limpieza del archivo.
+    //
+    // Garantías:
+    //   - Si la transacción falla → la imagen sigue en BD y el archivo intacto (sin referencia rota).
+    //   - Si la transacción tiene éxito → la imagen desaparece del catálogo inmediatamente.
+    //     El archivo físico lo eliminará el worker de limpieza (runPendingCleanups).
+    //   - Si el worker falla → la tarea queda en pending_storage_cleanups para reintento.
+    //   - El archivo nunca se reutiliza con la misma clave (timestamp en el nombre).
+    await db.$transaction([
+      ...(image.key
+        ? [
+            db.pendingStorageCleanup.create({
+              data: {
+                key: image.key,
+                provider: image.provider ?? "local",
+                reason: "delete_pending",
+              },
+            }),
+          ]
+        : []),
+      db.productImage.delete({ where: { id: imageId, productId: id } }),
+    ]);
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Error deleting image:", error instanceof Error ? error.message : String(error));
+    console.error("Error al eliminar imagen:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al eliminar imagen" }, { status: 500 });
   }
 }
