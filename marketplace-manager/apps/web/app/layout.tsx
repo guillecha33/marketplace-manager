@@ -5,6 +5,7 @@ import { AppShell } from "@/components/app-shell";
 import { Toaster } from "@/components/ui/toaster";
 import { PwaRegister } from "@/components/pwa-register";
 import { PwaInstallPrompt } from "@/components/pwa-install-prompt";
+import { auth } from "@/lib/auth";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -26,7 +27,10 @@ export const viewport: Viewport = {
   themeColor: "#7c3aed",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const session = await auth();
+  const role = (session?.user as { role?: string } | undefined)?.role ?? "";
+
   return (
     <html lang="es" className={inter.variable}>
       <head>
@@ -39,7 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <PwaRegister />
         <PwaInstallPrompt />
-        <AppShell>{children}</AppShell>
+        <AppShell role={role}>{children}</AppShell>
         <Toaster />
       </body>
     </html>

@@ -15,18 +15,26 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const navItems = [
+const BASE_NAV_ITEMS = [
   { href: "/dashboard", label: "Inicio",     icon: Home },
   { href: "/catalog",   label: "Catálogo",   icon: ShoppingBag },
   { href: "/generator", label: "Generador",  icon: Wand2 },
   { href: "/publisher", label: "Preparador", icon: Send },
   { href: "/groups",    label: "Grupos",     icon: Users },
   { href: "/inventory", label: "Inventario", icon: BarChart3 },
-  { href: "/showcase",  label: "TV",         icon: Tv2 },
 ];
 
-export function Sidebar() {
+const TV_NAV_ITEM = { href: "/showcase", label: "TV", icon: Tv2 };
+
+interface SidebarProps {
+  role?: string;
+}
+
+export function Sidebar({ role }: SidebarProps) {
   const pathname = usePathname();
+  const navItems = role === "ADMIN"
+    ? [...BASE_NAV_ITEMS, TV_NAV_ITEM]
+    : BASE_NAV_ITEMS;
 
   return (
     <aside className="w-60 bg-dm-surface border-r border-dm-border flex flex-col h-full">

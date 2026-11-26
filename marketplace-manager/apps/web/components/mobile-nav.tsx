@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShoppingBag, Wand2, Send, Users, BarChart3 } from "lucide-react";
+import { ShoppingBag, Wand2, Send, Users, BarChart3, Tv2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const navItems = [
+const BASE_NAV_ITEMS = [
   { href: "/catalog",   label: "Catálogo",   icon: ShoppingBag },
   { href: "/generator", label: "Generador",  icon: Wand2 },
   { href: "/publisher", label: "Preparar",   icon: Send },
@@ -13,8 +13,17 @@ const navItems = [
   { href: "/inventory", label: "Inventario", icon: BarChart3 },
 ];
 
-export function MobileNav() {
+const TV_NAV_ITEM = { href: "/showcase", label: "TV", icon: Tv2 };
+
+interface MobileNavProps {
+  role?: string;
+}
+
+export function MobileNav({ role }: MobileNavProps) {
   const pathname = usePathname();
+  const navItems = role === "ADMIN"
+    ? [...BASE_NAV_ITEMS, TV_NAV_ITEM]
+    : BASE_NAV_ITEMS;
 
   return (
     <nav className="bg-dm-surface border-t border-dm-border flex items-stretch safe-bottom">
