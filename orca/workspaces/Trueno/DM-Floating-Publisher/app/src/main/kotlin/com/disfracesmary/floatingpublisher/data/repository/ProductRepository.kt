@@ -1,6 +1,7 @@
 package com.disfracesmary.floatingpublisher.data.repository
 
 import com.disfracesmary.floatingpublisher.data.api.ApiClient
+import com.disfracesmary.floatingpublisher.data.api.CloudflareBlockedException
 import com.disfracesmary.floatingpublisher.data.local.DeviceTokenStore
 import com.disfracesmary.floatingpublisher.model.PairRequest
 import com.disfracesmary.floatingpublisher.model.PairResponse
@@ -41,6 +42,8 @@ class ProductRepository(private val tokenStore: DeviceTokenStore) {
                     else -> ApiResult.Error("Error del servidor (${response.code()})", response.code())
                 }
             }
+        } catch (e: CloudflareBlockedException) {
+            ApiResult.Error("Acceso bloqueado. Contacta al administrador.", 403)
         } catch (e: Exception) {
             ApiResult.Error("Sin conexión. Verifica tu red.")
         }
@@ -67,6 +70,8 @@ class ProductRepository(private val tokenStore: DeviceTokenStore) {
                     else -> ApiResult.Error("Error al cargar catálogo (${response.code()})", response.code())
                 }
             }
+        } catch (e: CloudflareBlockedException) {
+            ApiResult.Error("Acceso bloqueado. Contacta al administrador.", 403)
         } catch (e: Exception) {
             ApiResult.Error("Sin conexión. Verifica tu red.")
         }
@@ -90,6 +95,8 @@ class ProductRepository(private val tokenStore: DeviceTokenStore) {
                     else -> ApiResult.Error("Error al cargar producto (${response.code()})", response.code())
                 }
             }
+        } catch (e: CloudflareBlockedException) {
+            ApiResult.Error("Acceso bloqueado. Contacta al administrador.", 403)
         } catch (e: Exception) {
             ApiResult.Error("Sin conexión. Verifica tu red.")
         }
