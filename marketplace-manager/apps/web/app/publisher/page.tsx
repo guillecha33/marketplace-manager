@@ -108,17 +108,19 @@ export default function PublisherPage() {
       const files = await Promise.all(
         images.map(async (img, i) => {
           const res = await fetch(img.url);
+          if (!res.ok) throw new Error(`Error al obtener imagen ${i + 1}`);
           const blob = await res.blob();
           const ext = blob.type.split("/")[1] || "jpg";
-          return new File([blob], `foto-${i + 1}.${ext}`, { type: blob.type });
+          return new File([blob], `disfracesmary-foto-${i + 1}.${ext}`, { type: blob.type });
         })
       );
 
       if (navigator.canShare && navigator.canShare({ files })) {
         await navigator.share({ files, title: selectedDraft.title });
+        // Solo marcar si el share completó (no cancelado)
         setChecklist((c) => ({ ...c, photosReady: true }));
       } else {
-        // Fallback: descarga individual
+        // Fallback: descarga individual (desktop o navegadores sin share de archivos)
         files.forEach((file) => {
           const url = URL.createObjectURL(file);
           const a = document.createElement("a");
@@ -133,9 +135,13 @@ export default function PublisherPage() {
         toast({ title: "Fotos descargadas", description: "Revisa tu carpeta de descargas", duration: 4000 });
       }
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
+      const errName = (err as Error).name;
+      // AbortError = usuario canceló el share sheet (Android/iOS) — no es un error
+      // NotAllowedError = iOS Safari cancela con este nombre en algunos casos
+      if (errName !== "AbortError" && errName !== "NotAllowedError") {
         toast({ title: "Error al compartir fotos", variant: "destructive", duration: 3000 });
       }
+      // No marcar photosReady si el usuario canceló o hubo error
     } finally {
       setSharingPhotos(false);
     }
@@ -185,7 +191,13 @@ export default function PublisherPage() {
   );
 
   const coverImage = selectedDraft?.product?.images?.find((i) => i.isCover);
-  const canShareFiles = typeof navigator !== "undefined" && "share" in navigator;
+  // canShareFiles: true solo si el navegador soporta share de archivos (Android Chrome 75+, iOS Safari 15.4+)
+  // En desktop Chrome: navigator.share existe pero canShare({ files }) devuelve false → fallback descarga
+  const canShareFiles =
+    typeof navigator !== "undefined" &&
+    "share" in navigator &&
+    "canShare" in navigator &&
+    navigator.canShare({ files: [new File([], "test.jpg", { type: "image/jpeg" })] });
 
   return (
     <div className="page-padding max-w-screen-xl mx-auto">
@@ -307,7 +319,7 @@ export default function PublisherPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      className="border-dm-border text-dm-text-muted active:text-dm-text active:bg-dm-surface-2 h-9 px-3"
+                      className="border-dm-border text-dm-text-muted active:text-dm-text active:bg-dm-surface-2 h-11 px-3"
                       onClick={() => copyToClipboard(selectedDraft.title, "Título")}
                     >
                       <Copy className="h-4 w-4 mr-1.5" />
@@ -326,7 +338,7 @@ export default function PublisherPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      className="border-dm-border text-dm-text-muted active:text-dm-text active:bg-dm-surface-2 h-9 px-3"
+                      className="border-dm-border text-dm-text-muted active:text-dm-text active:bg-dm-surface-2 h-11 px-3"
                       onClick={() => copyToClipboard(selectedDraft.description, "Descripción")}
                     >
                       <Copy className="h-4 w-4 mr-1.5" />
@@ -348,7 +360,7 @@ export default function PublisherPage() {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="border-dm-border text-dm-text-muted active:text-dm-text active:bg-dm-surface-2 h-9 px-3"
+                        className="border-dm-border text-dm-text-muted active:text-dm-text active:bg-dm-surface-2 h-11 px-3"
                         onClick={handleSharePhotos}
                         disabled={sharingPhotos}
                       >
@@ -419,7 +431,7 @@ export default function PublisherPage() {
                   {[
                     { key: "titleCopied", label: "Título copiado" },
                     { key: "descCopied", label: "Descripción copiada" },
-                    { key: "photosReady", label: "Fotos descargadas / listas" },
+                    { key: "photosReady", label: "Fotos compartidas o guardadas en el celular" },
                     { key: "priceVerified", label: "Precio verificado" },
                   ].map(({ key, label }) => (
                     <div key={key} className="flex items-center gap-3">
