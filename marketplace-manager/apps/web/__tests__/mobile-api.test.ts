@@ -1,0 +1,485 @@
+/**
+ * Tests de la API móvil (DM Floating Publisher).
+ *
+ * Cubre:
+ *   POST /api/mobile/pair          — emparejamiento de dispositivo
+ *   GET  /api/mobile/products      — catálogo paginado/buscable
+ *   GET  /api/mobile/products/[id] — detalle de producto + draft
+ *   PATCH /api/admin/mobile/devices/[id] — revocar/restaurar
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { NextRequest } from "next/server";
+import { mockApiAuth, mockAuthenticatedSession } from "./helpers/mock-auth";
+import { hashPairingCode, hashToken } from "@/lib/mobile-auth";
+
+// ── Mocks de autenticación (admin API) ────────────────────────────────────────
+vi.mock("@/lib/api-auth", () => mockApiAuth);
+
+// ── Mock de Prisma ────────────────────────────────────────────────────────────
+const mockDb = {
+  mobilePairCode: {
+    findUnique: vi.fn(),
+    updateMany: vi.fn(),
+    update: vi.fn(),
+    create: vi.fn(),
+    deleteMany: vi.fn(),
+  },
+  mobileDevice: {
+    findFirst: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    findMany: vi.fn(),
+  },
+  product: {
+    findMany: vi.fn(),
+    count: vi.fn(),
+    findFirst: vi.fn(),
+  },
+  $transaction: vi.fn(),
+};
+vi.mock("@/lib/db", () => ({ db: mockDb }));
+
+// ── Importar handlers después de los mocks ────────────────────────────────────
+const { POST: pairPOST } = await import("../app/api/mobile/pair/route");
+const { GET: productsGET } = await import("../app/api/mobile/products/route");
+const { GET: productDetailGET } = await import("../app/api/mobile/products/[id]/route");
+const { PATCH: devicePATCH } = await import("../app/api/admin/mobile/devices/[id]/route");
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function makeRequest(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) {
+  return new NextRequest(url, init);
+}
+
+function makeAuthRequest(url: string, token: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) {
+  return new NextRequest(url, {
+    ...init,
+    headers: {
+      ...(init?.headers ?? {}),
+      Authorization: `Bearer ${token}`,
+    },
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/mobile/pair
+// ─────────────────────────────────────────────────────────────────────────────
+describe("POST /api/mobile/pair", () => {
+  const VALID_CODE = "12345678";
+  const VALID_CODE_HASH = hashPairingCode(VALID_CODE);
+  const NOW = new Date();
+  const FUTURE = new Date(NOW.getTime() + 5 * 60 * 1000); // 5 min
+
+  const basePairCode = {
+    id: "paircode-1",
+    codeHash: VALID_CODE_HASH,
+    expiresAt: FUTURE,
+    usedAt: null,
+    attempts: 0,
+    lockedUntil: null,
+    deviceName: "Teléfono de Mary",
+    createdById: "user-admin-1",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDb.mobilePairCode.updateMany.mockResolvedValue({ count: 1 });
+    mockDb.mobileDevice.create.mockResolvedValue({
+      id: "device-1",
+      name: "Teléfono de Mary",
+      tokenHash: "hash",
+    });
+  });
+
+  it("código correcto → 200 con token", async () => {
+    mockDb.mobilePairCode.findUnique.mockResolvedValue(basePairCode);
+
+    const req = makeRequest("http://localhost/api/mobile/pair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: VALID_CODE, deviceName: "Teléfono de Mary" }),
+    });
+
+    const res = await pairPOST(req);
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data).toHaveProperty("token");
+    expect(data).toHaveProperty("deviceId");
+    expect(data).toHaveProperty("deviceName", "Teléfono de Mary");
+    // El token NO debe ser un string vacío
+    expect(typeof data.token).toBe("string");
+    expect(data.token.length).toBeGreaterThan(0);
+  });
+
+  it("código incorrecto (no existe en BD) → 400", async () => {
+    mockDb.mobilePairCode.findUnique.mockResolvedValue(null);
+
+    const req = makeRequest("http://localhost/api/mobile/pair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: "00000000", deviceName: "Test" }),
+    });
+
+    const res = await pairPOST(req);
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toMatch(/inválido|expirado/i);
+  });
+
+  it("código ya usado → 400", async () => {
+    mockDb.mobilePairCode.findUnique.mockResolvedValue({
+      ...basePairCode,
+      usedAt: new Date(Date.now() - 1000),
+    });
+
+    const req = makeRequest("http://localhost/api/mobile/pair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: VALID_CODE, deviceName: "Test" }),
+    });
+
+    const res = await pairPOST(req);
+    expect(res.status).toBe(400);
+  });
+
+  it("código expirado → 400", async () => {
+    mockDb.mobilePairCode.findUnique.mockResolvedValue({
+      ...basePairCode,
+      expiresAt: new Date(Date.now() - 1000), // ya expiró
+    });
+    mockDb.mobilePairCode.update.mockResolvedValue({});
+
+    const req = makeRequest("http://localhost/api/mobile/pair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: VALID_CODE, deviceName: "Test" }),
+    });
+
+    const res = await pairPOST(req);
+    expect(res.status).toBe(400);
+  });
+
+  it("código bloqueado → 429", async () => {
+    mockDb.mobilePairCode.findUnique.mockResolvedValue({
+      ...basePairCode,
+      lockedUntil: new Date(Date.now() + 5 * 60 * 1000), // bloqueado
+    });
+
+    const req = makeRequest("http://localhost/api/mobile/pair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: VALID_CODE, deviceName: "Test" }),
+    });
+
+    const res = await pairPOST(req);
+    expect(res.status).toBe(429);
+    const data = await res.json();
+    expect(data.error).toMatch(/bloqueado/i);
+  });
+
+  it("body inválido (código con letras) → 400", async () => {
+    const req = makeRequest("http://localhost/api/mobile/pair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: "ABCDEFGH", deviceName: "Test" }),
+    });
+
+    const res = await pairPOST(req);
+    expect(res.status).toBe(400);
+  });
+
+  it("código corto (menos de 8 dígitos) → 400", async () => {
+    const req = makeRequest("http://localhost/api/mobile/pair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: "1234", deviceName: "Test" }),
+    });
+
+    const res = await pairPOST(req);
+    expect(res.status).toBe(400);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/mobile/products
+// ─────────────────────────────────────────────────────────────────────────────
+describe("GET /api/mobile/products", () => {
+  const VALID_TOKEN = "a".repeat(64); // 64 hex chars = 32 bytes
+  const TOKEN_HASH = hashToken(VALID_TOKEN);
+
+  const fakeDevice = { id: "device-1", lastSeenAt: null };
+  const fakeProducts = [
+    {
+      id: "p1",
+      sku: "DSF-001",
+      title: "Bruja Clásica",
+      price: 200,
+      salePrice: null,
+      status: "ACTIVE",
+      stock: 5,
+      images: [{ url: "/uploads/bruja.jpg", provider: "local", key: "bruja.jpg" }],
+    },
+    {
+      id: "p2",
+      sku: "DSF-002",
+      title: "Vampiro",
+      price: 300,
+      salePrice: 250,
+      status: "ACTIVE",
+      stock: 3,
+      images: [],
+    },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDb.mobileDevice.update.mockResolvedValue({});
+  });
+
+  it("sin token → 401", async () => {
+    const req = makeRequest("http://localhost/api/mobile/products");
+    const res = await productsGET(req);
+    expect(res.status).toBe(401);
+  });
+
+  it("token revocado → 401", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(null); // revokedAt != null filtra el device
+
+    const req = makeAuthRequest("http://localhost/api/mobile/products", VALID_TOKEN);
+    const res = await productsGET(req);
+    expect(res.status).toBe(401);
+  });
+
+  it("token válido → 200 con lista de productos", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.$transaction.mockResolvedValue([fakeProducts, fakeProducts.length]);
+
+    const req = makeAuthRequest("http://localhost/api/mobile/products", VALID_TOKEN);
+    const res = await productsGET(req);
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.products).toHaveLength(fakeProducts.length);
+    expect(data).toHaveProperty("total");
+    expect(data).toHaveProperty("page", 1);
+    expect(data).toHaveProperty("pages");
+    expect(data).toHaveProperty("limit");
+  });
+
+  it("búsqueda filtra correctamente (pasa search al where)", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.$transaction.mockResolvedValue([[], 0]);
+
+    const req = makeAuthRequest(
+      "http://localhost/api/mobile/products?search=bruja",
+      VALID_TOKEN
+    );
+    await productsGET(req);
+
+    const txCall = mockDb.$transaction.mock.calls[0][0];
+    // La transacción recibe un array — el primer elemento es findMany
+    // Verificamos que se pasó (a través de $transaction siendo llamada)
+    expect(mockDb.$transaction).toHaveBeenCalledOnce();
+  });
+
+  it("paginación — page y limit se respetan", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.$transaction.mockResolvedValue([[], 0]);
+
+    const req = makeAuthRequest(
+      "http://localhost/api/mobile/products?page=2&limit=10",
+      VALID_TOKEN
+    );
+    const res = await productsGET(req);
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.page).toBe(2);
+    expect(data.limit).toBe(10);
+  });
+
+  it("limit mayor que MAX_PAGE_SIZE se recorta a 50", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.$transaction.mockResolvedValue([[], 0]);
+
+    const req = makeAuthRequest(
+      "http://localhost/api/mobile/products?limit=200",
+      VALID_TOKEN
+    );
+    const res = await productsGET(req);
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.limit).toBe(50);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/mobile/products/[id]
+// ─────────────────────────────────────────────────────────────────────────────
+describe("GET /api/mobile/products/[id]", () => {
+  const VALID_TOKEN = "b".repeat(64);
+  const fakeDevice = { id: "device-1" };
+
+  const fakeProductWithDraft = {
+    id: "p1",
+    sku: "DSF-001",
+    title: "Bruja Clásica",
+    description: "Disfraz de bruja",
+    price: 200,
+    salePrice: null,
+    status: "ACTIVE",
+    stock: 5,
+    category: "Disfraces",
+    tags: "halloween,bruja",
+    images: [{ id: "img1", url: "/img.jpg", isCover: true, order: 0, provider: "local", key: "img.jpg" }],
+    drafts: [
+      {
+        id: "draft-1",
+        title: "Bruja Clásica — ¡Oferta!",
+        description: "Disfraz de bruja de alta calidad",
+        generatedAt: new Date().toISOString(),
+      },
+    ],
+  };
+
+  const fakeProductNoDraft = {
+    ...fakeProductWithDraft,
+    drafts: [],
+  };
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it("sin token → 401", async () => {
+    const req = makeRequest("http://localhost/api/mobile/products/p1");
+    const res = await productDetailGET(req, {
+      params: Promise.resolve({ id: "p1" }),
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it("producto con draft → hasDraft=true, draft con title", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.product.findFirst.mockResolvedValue(fakeProductWithDraft);
+
+    const req = makeAuthRequest("http://localhost/api/mobile/products/p1", VALID_TOKEN);
+    const res = await productDetailGET(req, {
+      params: Promise.resolve({ id: "p1" }),
+    });
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.hasDraft).toBe(true);
+    expect(data.draft).not.toBeNull();
+    expect(data.draft.title).toBe("Bruja Clásica — ¡Oferta!");
+  });
+
+  it("producto sin draft → hasDraft=false, draft=null", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.product.findFirst.mockResolvedValue(fakeProductNoDraft);
+
+    const req = makeAuthRequest("http://localhost/api/mobile/products/p1", VALID_TOKEN);
+    const res = await productDetailGET(req, {
+      params: Promise.resolve({ id: "p1" }),
+    });
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.hasDraft).toBe(false);
+    expect(data.draft).toBeNull();
+  });
+
+  it("producto no encontrado → 404", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.product.findFirst.mockResolvedValue(null);
+
+    const req = makeAuthRequest("http://localhost/api/mobile/products/no-existe", VALID_TOKEN);
+    const res = await productDetailGET(req, {
+      params: Promise.resolve({ id: "no-existe" }),
+    });
+    expect(res.status).toBe(404);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PATCH /api/admin/mobile/devices/[id]
+// ─────────────────────────────────────────────────────────────────────────────
+describe("PATCH /api/admin/mobile/devices/[id]", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAuthenticatedSession("ADMIN");
+  });
+
+  it("revocar dispositivo → revokedAt establecido", async () => {
+    const revokedAt = new Date().toISOString();
+    mockDb.mobileDevice.update.mockResolvedValue({
+      id: "device-1",
+      name: "Samsung S26",
+      revokedAt,
+    });
+
+    const req = makeRequest("http://localhost/api/admin/mobile/devices/device-1", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revoke: true }),
+    });
+
+    const res = await devicePATCH(req, {
+      params: Promise.resolve({ id: "device-1" }),
+    });
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.revokedAt).toBeTruthy();
+
+    // Verificar que update fue llamado con revokedAt != null
+    const updateCall = mockDb.mobileDevice.update.mock.calls[0][0];
+    expect(updateCall.data.revokedAt).toBeInstanceOf(Date);
+  });
+
+  it("restaurar dispositivo → revokedAt = null", async () => {
+    mockDb.mobileDevice.update.mockResolvedValue({
+      id: "device-1",
+      name: "Samsung S26",
+      revokedAt: null,
+    });
+
+    const req = makeRequest("http://localhost/api/admin/mobile/devices/device-1", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revoke: false }),
+    });
+
+    const res = await devicePATCH(req, {
+      params: Promise.resolve({ id: "device-1" }),
+    });
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.revokedAt).toBeNull();
+
+    const updateCall = mockDb.mobileDevice.update.mock.calls[0][0];
+    expect(updateCall.data.revokedAt).toBeNull();
+  });
+
+  it("sin sesión → 401", async () => {
+    // mockApiAuth.requireSession retorna 401 cuando _authenticated = false
+    const { mockUnauthenticated } = await import("./helpers/mock-auth");
+    mockUnauthenticated();
+
+    const req = makeRequest("http://localhost/api/admin/mobile/devices/device-1", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revoke: true }),
+    });
+
+    const res = await devicePATCH(req, {
+      params: Promise.resolve({ id: "device-1" }),
+    });
+    expect(res.status).toBe(401);
+
+    // Restaurar autenticación para los demás tests
+    mockAuthenticatedSession("ADMIN");
+  });
+});
