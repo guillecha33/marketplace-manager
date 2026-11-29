@@ -7,9 +7,11 @@ import { MobileNav } from "@/components/mobile-nav";
 interface AppShellProps {
   children: React.ReactNode;
   role?: string;
+  userName?: string;
+  userEmail?: string;
 }
 
-export function AppShell({ children, role }: AppShellProps) {
+export function AppShell({ children, role, userName, userEmail }: AppShellProps) {
   const pathname = usePathname();
 
   // El reproductor TV y el editor móvil no usan el layout administrativo.
@@ -22,7 +24,7 @@ export function AppShell({ children, role }: AppShellProps) {
     <div className="flex h-screen bg-dm-bg">
       {/* Sidebar — solo desktop */}
       <div className="hidden md:flex md:flex-shrink-0">
-        <Sidebar role={role} />
+        <Sidebar role={role} userName={userName} userEmail={userEmail} />
       </div>
 
       {/* Contenido principal */}
