@@ -138,7 +138,20 @@ export async function POST(request: NextRequest) {
     });
 
     if (updated.count === 0) {
-      // Otra petición concurrente consumió el código, o condición de seguridad falló
+      // Otra petición concurrente consumió el código, o condición de seguridad falló.
+      // Incrementar attempts y bloquear si se supera el límite.
+      const newAttempts = pairCode.attempts + 1;
+      db.mobilePairCode
+        .update({
+          where: { id: pairCode.id, usedAt: null },
+          data: {
+            attempts: { increment: 1 },
+            ...(newAttempts >= MAX_PAIRING_ATTEMPTS && {
+              lockedUntil: new Date(now.getTime() + 15 * 60 * 1000),
+            }),
+          },
+        })
+        .catch(() => {});
       return INVALID;
     }
 
