@@ -24,7 +24,7 @@ object ApiClient {
 
     /**
      * Interceptor que detecta respuestas HTML de Cloudflare Access.
-     * Cuando CF no tiene configurada una excepción para /api/mobile/*,
+     * Cuando CF no tiene configurada una excepción para /api/mobile/[*],
      * devuelve una redirección 302 o una página HTML 403.
      * Retrofit intentaría parsear ese HTML como JSON y tiraría JsonSyntaxException;
      * aquí lanzamos una excepción específica para darle un mensaje útil al usuario.
