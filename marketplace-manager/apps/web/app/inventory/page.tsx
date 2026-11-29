@@ -79,10 +79,10 @@ export default function InventoryPage() {
         body: JSON.stringify({ status }),
       });
       if (!res.ok) throw new Error();
-      toast({ title: "Estado actualizado" });
+      toast({ title: "Estado actualizado", duration: 3000 });
       fetchListings();
     } catch {
-      toast({ title: "Error", description: "No se pudo actualizar el estado", variant: "destructive" });
+      toast({ title: "Error", description: "No se pudo actualizar el estado", variant: "destructive", duration: 3000 });
     }
   };
 
@@ -103,7 +103,7 @@ export default function InventoryPage() {
           <Button
             variant="outline"
             size="sm"
-            className="border-dm-border text-dm-text-muted hover:text-dm-text"
+            className="border-dm-border text-dm-text-muted active:text-dm-text h-9"
             onClick={() => {
               const a = document.createElement("a");
               a.href = "/api/listings?format=csv";
@@ -184,7 +184,7 @@ export default function InventoryPage() {
         </Select>
       </div>
 
-      {/* Table */}
+      {/* Listings */}
       {loading ? (
         <div className="text-center text-dm-text-muted py-8 text-sm">Cargando...</div>
       ) : listings.length === 0 ? (
@@ -194,88 +194,79 @@ export default function InventoryPage() {
           description="Confirma publicaciones desde el Preparador."
         />
       ) : (
-        <Card className="card-base shadow-none overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow className="border-dm-border hover:bg-dm-bg">
-                <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Producto</TableHead>
-                <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Título publicación</TableHead>
-                <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Precio</TableHead>
-                <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Estado</TableHead>
-                <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Fecha</TableHead>
-                <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Acciones</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {listings.map((listing) => {
-                const coverImg = listing.product.images.find((i) => i.isCover);
-                return (
-                  <TableRow key={listing.id} className="border-dm-border hover:bg-dm-bg">
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 bg-dm-bg rounded-lg overflow-hidden shrink-0 border border-dm-border">
-                          {coverImg ? (
-                            <Image
-                              src={coverImg.url}
-                              alt={listing.product.title}
-                              width={32}
-                              height={32}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center">
-                              <Package className="h-3 w-3 text-dm-border-strong" />
-                            </div>
-                          )}
-                        </div>
-                        <span className="text-sm font-medium text-dm-text line-clamp-1 max-w-32">
-                          {listing.product.title}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <span className="text-sm text-dm-text-muted line-clamp-1 max-w-48">
-                        {listing.draft?.title || "—"}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <span className="text-sm font-medium text-dm-text">
-                        {formatPrice(listing.product.price)}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                          LISTING_STATUS_COLORS[listing.status] ||
-                          "bg-gray-100 text-gray-700"
-                        }`}
-                      >
-                        {LISTING_STATUS_LABELS[listing.status] || listing.status}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <span className="text-xs text-dm-text-muted">
-                        {formatDate(listing.createdAt)}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        {listing.fbUrl && (
-                          <a
-                            href={listing.fbUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-dm-gold hover:text-dm-gold-dark"
-                          >
-                            <ExternalLink className="h-4 w-4" />
-                          </a>
+        <>
+          {/* Mobile cards (< md) */}
+          <div className="md:hidden space-y-3">
+            {listings.map((listing) => {
+              const coverImg = listing.product.images.find((i) => i.isCover);
+              return (
+                <Card key={listing.id} className="card-base shadow-none">
+                  <CardContent className="p-3">
+                    <div className="flex gap-3 items-start">
+                      <div className="w-12 h-12 bg-dm-bg rounded-lg overflow-hidden shrink-0 border border-dm-border">
+                        {coverImg ? (
+                          <Image
+                            src={coverImg.url}
+                            alt={listing.product.title}
+                            width={48}
+                            height={48}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center">
+                            <Package className="h-4 w-4 text-dm-border-strong" />
+                          </div>
                         )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-medium text-dm-text line-clamp-1">
+                            {listing.product.title}
+                          </p>
+                          <span
+                            className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${
+                              LISTING_STATUS_COLORS[listing.status] || "bg-gray-100 text-gray-700"
+                            }`}
+                          >
+                            {LISTING_STATUS_LABELS[listing.status] || listing.status}
+                          </span>
+                        </div>
+                        {listing.draft?.title && (
+                          <p className="text-xs text-dm-text-muted line-clamp-1 mt-0.5">
+                            {listing.draft.title}
+                          </p>
+                        )}
+                        <div className="flex items-center gap-2 mt-1">
+                          <span className="text-sm font-bold text-dm-text">
+                            {formatPrice(listing.product.price)}
+                          </span>
+                          <span className="text-xs text-dm-text-muted">
+                            {formatDate(listing.createdAt)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Actions row */}
+                    <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-dm-border">
+                      {listing.fbUrl && (
+                        <a
+                          href={listing.fbUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1.5 text-dm-gold active:text-dm-gold-dark text-sm font-medium"
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                          Ver en Facebook
+                        </a>
+                      )}
+                      <div className="flex gap-2 ml-auto flex-wrap justify-end">
                         {listing.status === "PUBLISHED" && (
                           <>
                             <Button
                               size="sm"
                               variant="outline"
-                              className="text-xs h-7 border-dm-border text-dm-text-muted hover:text-dm-text"
+                              className="text-xs h-9 border-dm-border text-dm-text-muted active:text-dm-text px-3"
                               onClick={() => updateStatus(listing.id, "SOLD")}
                             >
                               Vendido
@@ -283,7 +274,7 @@ export default function InventoryPage() {
                             <Button
                               size="sm"
                               variant="outline"
-                              className="text-xs h-7 border-dm-border text-dm-text-muted hover:text-dm-text"
+                              className="text-xs h-9 border-dm-border text-dm-text-muted active:text-dm-text px-3"
                               onClick={() => updateStatus(listing.id, "PAUSED")}
                             >
                               Pausar
@@ -294,7 +285,7 @@ export default function InventoryPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="text-xs h-7 border-dm-border text-dm-text-muted hover:text-dm-text"
+                            className="text-xs h-9 border-dm-border text-dm-text-muted active:text-dm-text px-3"
                             onClick={() => updateStatus(listing.id, "PUBLISHED")}
                           >
                             Reactivar
@@ -304,20 +295,150 @@ export default function InventoryPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="text-xs h-7 border-dm-border text-dm-text-muted hover:text-dm-text"
+                            className="text-xs h-9 border-dm-border text-dm-text-muted active:text-dm-text px-3"
                             onClick={() => updateStatus(listing.id, "NEEDS_UPDATE")}
                           >
                             Actualizar
                           </Button>
                         )}
                       </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </Card>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+
+          {/* Desktop table (>= md) */}
+          <div className="hidden md:block">
+            <Card className="card-base shadow-none overflow-hidden">
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="border-dm-border hover:bg-dm-bg">
+                      <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Producto</TableHead>
+                      <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Título publicación</TableHead>
+                      <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Precio</TableHead>
+                      <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Estado</TableHead>
+                      <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Fecha</TableHead>
+                      <TableHead className="text-dm-text-muted text-xs uppercase tracking-wide">Acciones</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {listings.map((listing) => {
+                      const coverImg = listing.product.images.find((i) => i.isCover);
+                      return (
+                        <TableRow key={listing.id} className="border-dm-border hover:bg-dm-bg">
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <div className="w-8 h-8 bg-dm-bg rounded-lg overflow-hidden shrink-0 border border-dm-border">
+                                {coverImg ? (
+                                  <Image
+                                    src={coverImg.url}
+                                    alt={listing.product.title}
+                                    width={32}
+                                    height={32}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center">
+                                    <Package className="h-3 w-3 text-dm-border-strong" />
+                                  </div>
+                                )}
+                              </div>
+                              <span className="text-sm font-medium text-dm-text line-clamp-1 max-w-32">
+                                {listing.product.title}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <span className="text-sm text-dm-text-muted line-clamp-1 max-w-48">
+                              {listing.draft?.title || "—"}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <span className="text-sm font-medium text-dm-text">
+                              {formatPrice(listing.product.price)}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <span
+                              className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                                LISTING_STATUS_COLORS[listing.status] ||
+                                "bg-gray-100 text-gray-700"
+                              }`}
+                            >
+                              {LISTING_STATUS_LABELS[listing.status] || listing.status}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <span className="text-xs text-dm-text-muted">
+                              {formatDate(listing.createdAt)}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1">
+                              {listing.fbUrl && (
+                                <a
+                                  href={listing.fbUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-dm-gold hover:text-dm-gold-dark"
+                                >
+                                  <ExternalLink className="h-4 w-4" />
+                                </a>
+                              )}
+                              {listing.status === "PUBLISHED" && (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="text-xs h-7 border-dm-border text-dm-text-muted hover:text-dm-text"
+                                    onClick={() => updateStatus(listing.id, "SOLD")}
+                                  >
+                                    Vendido
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="text-xs h-7 border-dm-border text-dm-text-muted hover:text-dm-text"
+                                    onClick={() => updateStatus(listing.id, "PAUSED")}
+                                  >
+                                    Pausar
+                                  </Button>
+                                </>
+                              )}
+                              {listing.status === "PAUSED" && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="text-xs h-7 border-dm-border text-dm-text-muted hover:text-dm-text"
+                                  onClick={() => updateStatus(listing.id, "PUBLISHED")}
+                                >
+                                  Reactivar
+                                </Button>
+                              )}
+                              {listing.status !== "NEEDS_UPDATE" && listing.status !== "SOLD" && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="text-xs h-7 border-dm-border text-dm-text-muted hover:text-dm-text"
+                                  onClick={() => updateStatus(listing.id, "NEEDS_UPDATE")}
+                                >
+                                  Actualizar
+                                </Button>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </Card>
+          </div>
+        </>
       )}
     </div>
   );

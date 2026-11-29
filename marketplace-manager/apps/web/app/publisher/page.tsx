@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import Image from "next/image";
 import {
   Copy,
@@ -9,6 +9,8 @@ import {
   AlertTriangle,
   Package,
   Send,
+  Download,
+  Share2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,12 +44,15 @@ export default function PublisherPage() {
   const [selectedDraft, setSelectedDraft] = useState<Draft | null>(null);
   const [fbUrl, setFbUrl] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [sharingPhotos, setSharingPhotos] = useState(false);
+  const [visiblePhoto, setVisiblePhoto] = useState(0);
   const [checklist, setChecklist] = useState({
     titleCopied: false,
     descCopied: false,
     photosReady: false,
     priceVerified: false,
   });
+  const photoScrollRef = useRef<HTMLDivElement>(null);
 
   const fetchDrafts = useCallback(async () => {
     setLoading(true);
@@ -69,24 +74,90 @@ export default function PublisherPage() {
   const handleSelectDraft = (draft: Draft) => {
     setSelectedDraft(draft);
     setFbUrl("");
+    setVisiblePhoto(0);
     setChecklist({ titleCopied: false, descCopied: false, photosReady: false, priceVerified: false });
   };
 
   const copyToClipboard = async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      toast({ title: `${label} copiado` });
+      toast({ title: `${label} copiado`, duration: 3000 });
       if (label === "Título") setChecklist((c) => ({ ...c, titleCopied: true }));
       if (label === "Descripción") setChecklist((c) => ({ ...c, descCopied: true }));
     } catch {
-      toast({ title: "Error al copiar", variant: "destructive" });
+      toast({ title: "Error al copiar", variant: "destructive", duration: 3000 });
     }
+  };
+
+  const downloadImage = (url: string, index: number) => {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `foto-${index + 1}.jpg`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setChecklist((c) => ({ ...c, photosReady: true }));
+  };
+
+  const handleSharePhotos = async () => {
+    if (!selectedDraft || sharingPhotos) return;
+    const images = selectedDraft.product.images;
+
+    setSharingPhotos(true);
+    try {
+      const files = await Promise.all(
+        images.map(async (img, i) => {
+          const res = await fetch(img.url);
+          if (!res.ok) throw new Error(`Error al obtener imagen ${i + 1}`);
+          const blob = await res.blob();
+          const ext = blob.type.split("/")[1] || "jpg";
+          return new File([blob], `disfracesmary-foto-${i + 1}.${ext}`, { type: blob.type });
+        })
+      );
+
+      if (navigator.canShare && navigator.canShare({ files })) {
+        await navigator.share({ files, title: selectedDraft.title });
+        // Solo marcar si el share completó (no cancelado)
+        setChecklist((c) => ({ ...c, photosReady: true }));
+      } else {
+        // Fallback: descarga individual (desktop o navegadores sin share de archivos)
+        files.forEach((file) => {
+          const url = URL.createObjectURL(file);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = file.name;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        });
+        setChecklist((c) => ({ ...c, photosReady: true }));
+        toast({ title: "Fotos descargadas", description: "Revisa tu carpeta de descargas", duration: 4000 });
+      }
+    } catch (err) {
+      const errName = (err as Error).name;
+      // AbortError = usuario canceló el share sheet (Android/iOS) — no es un error
+      // NotAllowedError = iOS Safari cancela con este nombre en algunos casos
+      if (errName !== "AbortError" && errName !== "NotAllowedError") {
+        toast({ title: "Error al compartir fotos", variant: "destructive", duration: 3000 });
+      }
+      // No marcar photosReady si el usuario canceló o hubo error
+    } finally {
+      setSharingPhotos(false);
+    }
+  };
+
+  const handlePhotoScroll = () => {
+    const el = photoScrollRef.current;
+    if (!el) return;
+    const index = Math.round(el.scrollLeft / el.clientWidth);
+    setVisiblePhoto(index);
   };
 
   const handleConfirm = async () => {
     if (!selectedDraft) return;
     if (!fbUrl) {
-      toast({ title: "Ingresa la URL de Facebook", variant: "destructive" });
+      toast({ title: "Ingresa la URL de Facebook", variant: "destructive", duration: 3000 });
       return;
     }
 
@@ -105,11 +176,11 @@ export default function PublisherPage() {
 
       if (!res.ok) throw new Error("Error al confirmar");
 
-      toast({ title: "¡Publicado!", description: "La publicación fue confirmada correctamente" });
+      toast({ title: "¡Publicado!", description: "La publicación fue confirmada correctamente", duration: 4000 });
       setSelectedDraft(null);
       fetchDrafts();
     } catch {
-      toast({ title: "Error", description: "No se pudo confirmar", variant: "destructive" });
+      toast({ title: "Error", description: "No se pudo confirmar", variant: "destructive", duration: 3000 });
     } finally {
       setConfirming(false);
     }
@@ -120,6 +191,13 @@ export default function PublisherPage() {
   );
 
   const coverImage = selectedDraft?.product?.images?.find((i) => i.isCover);
+  // canShareFiles: true solo si el navegador soporta share de archivos (Android Chrome 75+, iOS Safari 15.4+)
+  // En desktop Chrome: navigator.share existe pero canShare({ files }) devuelve false → fallback descarga
+  const canShareFiles =
+    typeof navigator !== "undefined" &&
+    "share" in navigator &&
+    "canShare" in navigator &&
+    navigator.canShare({ files: [new File([], "test.jpg", { type: "image/jpeg" })] });
 
   return (
     <div className="page-padding max-w-screen-xl mx-auto">
@@ -152,10 +230,10 @@ export default function PublisherPage() {
                   <div
                     key={draft.id}
                     onClick={() => handleSelectDraft(draft)}
-                    className={`p-3 border rounded-lg cursor-pointer transition-colors ${
+                    className={`p-3 border rounded-lg cursor-pointer transition-colors select-none ${
                       isSelected
                         ? "border-dm-gold bg-dm-surface-2"
-                        : "border-dm-border hover:border-dm-border-strong bg-dm-surface"
+                        : "border-dm-border active:border-dm-border-strong active:bg-dm-surface-2 bg-dm-surface"
                     }`}
                   >
                     <div className="flex gap-3 items-start">
@@ -241,10 +319,10 @@ export default function PublisherPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      className="border-dm-border text-dm-text-muted hover:text-dm-text h-7"
+                      className="border-dm-border text-dm-text-muted active:text-dm-text active:bg-dm-surface-2 h-11 px-3"
                       onClick={() => copyToClipboard(selectedDraft.title, "Título")}
                     >
-                      <Copy className="h-3 w-3 mr-1" />
+                      <Copy className="h-4 w-4 mr-1.5" />
                       Copiar título
                     </Button>
                   </div>
@@ -260,14 +338,14 @@ export default function PublisherPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      className="border-dm-border text-dm-text-muted hover:text-dm-text h-7"
+                      className="border-dm-border text-dm-text-muted active:text-dm-text active:bg-dm-surface-2 h-11 px-3"
                       onClick={() => copyToClipboard(selectedDraft.description, "Descripción")}
                     >
-                      <Copy className="h-3 w-3 mr-1" />
+                      <Copy className="h-4 w-4 mr-1.5" />
                       Copiar descripción
                     </Button>
                   </div>
-                  <div className="p-3 bg-dm-bg rounded-lg text-sm whitespace-pre-wrap max-h-32 overflow-y-auto text-dm-text border border-dm-border">
+                  <div className="p-3 bg-dm-bg rounded-lg text-sm whitespace-pre-wrap max-h-40 overflow-y-auto text-dm-text border border-dm-border">
                     {selectedDraft.description}
                   </div>
                 </div>
@@ -275,42 +353,97 @@ export default function PublisherPage() {
                 {/* Photos */}
                 {selectedDraft.product.images.length > 0 && (
                   <div>
-                    <Label className="text-label mb-2 block">
-                      Fotos ({selectedDraft.product.images.length})
-                    </Label>
-                    <div className="flex gap-2 overflow-x-auto">
+                    <div className="flex items-center justify-between mb-2">
+                      <Label className="text-label">
+                        Fotos ({selectedDraft.product.images.length})
+                      </Label>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-dm-border text-dm-text-muted active:text-dm-text active:bg-dm-surface-2 h-11 px-3"
+                        onClick={handleSharePhotos}
+                        disabled={sharingPhotos}
+                      >
+                        {canShareFiles ? (
+                          <>
+                            <Share2 className="h-4 w-4 mr-1.5" />
+                            {sharingPhotos ? "Compartiendo..." : "Compartir fotos"}
+                          </>
+                        ) : (
+                          <>
+                            <Download className="h-4 w-4 mr-1.5" />
+                            {sharingPhotos ? "Descargando..." : "Descargar fotos"}
+                          </>
+                        )}
+                      </Button>
+                    </div>
+
+                    {/* Photo carousel with snap */}
+                    <div
+                      ref={photoScrollRef}
+                      onScroll={handlePhotoScroll}
+                      className="flex gap-2 overflow-x-auto pb-2 snap-x snap-mandatory"
+                      style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+                    >
                       {selectedDraft.product.images.map((img, i) => (
-                        <Image
-                          key={i}
-                          src={img.url}
-                          alt={`Foto ${i + 1}`}
-                          width={56}
-                          height={56}
-                          className="w-14 h-14 object-cover rounded-lg shrink-0 border border-dm-border"
-                        />
+                        <div key={i} className="relative shrink-0 snap-start group">
+                          <Image
+                            src={img.url}
+                            alt={`Foto ${i + 1}`}
+                            width={88}
+                            height={88}
+                            className="w-22 h-22 object-cover rounded-lg border border-dm-border"
+                            style={{ width: 88, height: 88 }}
+                          />
+                          {/* Download overlay per photo */}
+                          <button
+                            onClick={() => downloadImage(img.url, i)}
+                            className="absolute inset-0 flex items-end justify-center pb-1.5 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-active:opacity-100 rounded-lg transition-opacity"
+                            aria-label={`Descargar foto ${i + 1}`}
+                          >
+                            <Download className="h-4 w-4 text-white drop-shadow" />
+                          </button>
+                        </div>
                       ))}
                     </div>
+
+                    {/* Dot indicators */}
+                    {selectedDraft.product.images.length > 1 && (
+                      <div className="flex justify-center gap-1.5 mt-2">
+                        {selectedDraft.product.images.map((_, i) => (
+                          <div
+                            key={i}
+                            className={`rounded-full transition-all ${
+                              i === visiblePhoto
+                                ? "w-2.5 h-2.5 bg-dm-gold"
+                                : "w-1.5 h-1.5 bg-dm-border-strong"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {/* Checklist */}
-                <div className="space-y-2 p-3 bg-dm-bg rounded-lg border border-dm-border">
-                  <p className="text-label mb-2">Checklist</p>
+                <div className="space-y-3 p-3 bg-dm-bg rounded-lg border border-dm-border">
+                  <p className="text-label">Checklist</p>
                   {[
                     { key: "titleCopied", label: "Título copiado" },
                     { key: "descCopied", label: "Descripción copiada" },
-                    { key: "photosReady", label: "Fotos listas" },
+                    { key: "photosReady", label: "Fotos compartidas o guardadas en el celular" },
                     { key: "priceVerified", label: "Precio verificado" },
                   ].map(({ key, label }) => (
-                    <div key={key} className="flex items-center gap-2">
+                    <div key={key} className="flex items-center gap-3">
                       <Checkbox
                         id={key}
                         checked={checklist[key as keyof typeof checklist]}
                         onCheckedChange={(checked) =>
                           setChecklist((c) => ({ ...c, [key]: !!checked }))
                         }
+                        className="w-5 h-5"
                       />
-                      <label htmlFor={key} className="text-sm text-dm-text cursor-pointer">
+                      <label htmlFor={key} className="text-sm text-dm-text cursor-pointer select-none">
                         {label}
                       </label>
                     </div>
@@ -318,19 +451,15 @@ export default function PublisherPage() {
                 </div>
 
                 {/* Open FB */}
-                <Button
-                  variant="outline"
-                  className="w-full border-dm-border text-dm-text-muted hover:text-dm-text"
-                  onClick={() =>
-                    window.open(
-                      "https://www.facebook.com/marketplace/create/item",
-                      "_blank"
-                    )
-                  }
+                <a
+                  href="https://www.facebook.com/marketplace/create/item"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-center gap-2 w-full h-11 rounded-md border border-dm-border text-dm-text-muted active:text-dm-text active:bg-dm-surface-2 text-sm font-medium transition-colors"
                 >
-                  <ExternalLink className="h-4 w-4 mr-2" />
+                  <ExternalLink className="h-4 w-4" />
                   Abrir Facebook Marketplace
-                </Button>
+                </a>
 
                 {/* FB URL */}
                 <div className="space-y-2">
@@ -339,10 +468,12 @@ export default function PublisherPage() {
                   </Label>
                   <Input
                     id="fbUrl"
+                    type="url"
+                    inputMode="url"
                     placeholder="https://www.facebook.com/marketplace/item/..."
                     value={fbUrl}
                     onChange={(e) => setFbUrl(e.target.value)}
-                    className="input-base"
+                    className="input-base h-11 text-base"
                   />
                 </div>
 
@@ -350,9 +481,9 @@ export default function PublisherPage() {
                 <Button
                   onClick={handleConfirm}
                   disabled={confirming || !fbUrl}
-                  className="w-full bg-dm-gold hover:bg-dm-gold-dark text-white border-0"
+                  className="w-full h-12 bg-dm-gold active:bg-dm-gold-dark text-white border-0 text-base font-semibold"
                 >
-                  <CheckCircle2 className="h-4 w-4 mr-2" />
+                  <CheckCircle2 className="h-5 w-5 mr-2" />
                   {confirming ? "Confirmando..." : "Confirmar publicado"}
                 </Button>
               </CardContent>

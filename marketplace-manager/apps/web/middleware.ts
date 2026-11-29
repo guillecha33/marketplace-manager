@@ -66,6 +66,31 @@ export function isDisplayRoute(pathname: string): boolean {
   return false;
 }
 
+/**
+ * Verifica si un pathname es una ruta de la APK móvil permitida sin NextAuth.
+ * Allowlist explícita — cada handler verifica internamente el Bearer token.
+ *
+ * Rutas:
+ *   /api/mobile/pair          → emparejamiento de dispositivo (Bearer no requerido aún)
+ *   /api/mobile/products      → catálogo paginado (Bearer requerido)
+ *   /api/mobile/products/*    → detalle de producto (Bearer requerido)
+ *   /api/mobile/images/*      → proxy de imágenes locales (Bearer requerido)
+ */
+export function isMobileRoute(pathname: string): boolean {
+  if (pathname === "/api/mobile/pair") return true;
+  if (
+    pathname.startsWith("/api/mobile/products") &&
+    pathname.length >= "/api/mobile/products".length
+  )
+    return true;
+  if (
+    pathname.startsWith("/api/mobile/images/") &&
+    pathname.length > "/api/mobile/images/".length
+  )
+    return true;
+  return false;
+}
+
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
 type Role = "ADMIN" | "SELLER" | "VIEWER" | "INVENTORY" | "CATALOG_MANAGER";
@@ -174,6 +199,14 @@ export default auth((req) => {
   // Cualquier ruta nueva bajo /api/display/* NO aparece aquí hasta que se añada
   // explícitamente, garantizando que no quede exenta de autenticación por accidente.
   if (isDisplayRoute(pathname)) {
+    return NextResponse.next();
+  }
+
+  // ── Rutas de la APK móvil — allowlist explícita ───────────────────────────
+  // No requieren sesión NextAuth. Cada handler verifica el Bearer token internamente.
+  // Cualquier ruta nueva bajo /api/mobile/* NO aparece aquí hasta que se añada
+  // explícitamente a isMobileRoute.
+  if (isMobileRoute(pathname)) {
     return NextResponse.next();
   }
 

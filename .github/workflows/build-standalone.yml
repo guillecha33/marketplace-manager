@@ -38,7 +38,7 @@ jobs:
   # JOB 1: Tests y type check
   # ─────────────────────────────────────────────────────────────────────────────
   test:
-    name: Tests (434)
+    name: Tests (446)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -80,7 +80,7 @@ jobs:
           NEXTAUTH_SECRET: "ci-secret-not-used-at-lint"
         run: pnpm exec next lint
 
-      - name: Vitest (434 tests)
+      - name: Vitest (446 tests)
         working-directory: marketplace-manager/apps/web
         env:
           # DATABASE_URL es un placeholder — los tests usan mocks de Prisma,

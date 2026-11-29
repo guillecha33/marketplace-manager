@@ -237,6 +237,8 @@ model User {
   updatedAt       DateTime           @updatedAt
   createdProducts Product[]          @relation("ProductCreatedBy")
   auditLogs       ProductAuditLog[]  @relation("ProductAuditLogs")
+  mobileDevices      MobileDevice[]  @relation("MobileDeviceCreatedBy")
+  mobilePairCodes    MobilePairCode[] @relation("MobilePairCodeCreatedBy")
 
   @@map("users")
 }
@@ -268,6 +270,48 @@ model PendingStorageCleanup {
   nextRetryAt DateTime?
 
   @@map("pending_storage_cleanups")
+}
+
+// ── Módulo Mobile — DM Floating Publisher ──────────────────────────────────────
+
+/// Dispositivo móvil (Android APK) vinculado para acceso al catálogo.
+/// Independiente de DisplayDevice — credenciales separadas, permisos distintos.
+model MobileDevice {
+  id          String    @id @default(cuid())
+  name        String    // "Samsung S26 de Mary"
+  /// SHA-256 del token de 256 bits entregado al dispositivo al vincular.
+  tokenHash   String    @unique
+  /// ID del admin que autorizó este dispositivo.
+  createdById String
+  createdBy   User      @relation("MobileDeviceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime  @default(now())
+  lastSeenAt  DateTime?
+  /// null = activo, fecha = revocado
+  revokedAt   DateTime?
+
+  @@map("mobile_devices")
+}
+
+/// Código temporal de emparejamiento para vincular un dispositivo móvil.
+/// Generado por ADMIN, consumido una sola vez, expira en 10 minutos.
+model MobilePairCode {
+  id          String    @id @default(cuid())
+  /// SHA-256 del código de 8 dígitos. Nunca texto plano en BD.
+  codeHash    String    @unique
+  expiresAt   DateTime
+  /// null = no usado aún
+  usedAt      DateTime?
+  /// Intentos fallidos de consumo
+  attempts    Int       @default(0)
+  /// Bloqueado hasta (igual a expiresAt al alcanzar el límite)
+  lockedUntil DateTime?
+  /// Nombre descriptivo del dispositivo a vincular
+  deviceName  String    @default("Dispositivo móvil")
+  createdById String
+  createdBy   User      @relation("MobilePairCodeCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime  @default(now())
+
+  @@map("mobile_pair_codes")
 }
 
 /// Registro de auditoría para operaciones de catálogo que requieren trazabilidad.
