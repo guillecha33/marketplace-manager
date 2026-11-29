@@ -12,7 +12,11 @@ import {
   Plus,
   Home,
   Tv2,
+  Smartphone,
+  LogOut,
+  UserRound,
 } from "lucide-react";
+import { signOut } from "next-auth/react";
 import { cn } from "@/lib/utils";
 
 const BASE_NAV_ITEMS = [
@@ -24,16 +28,21 @@ const BASE_NAV_ITEMS = [
   { href: "/inventory", label: "Inventario", icon: BarChart3 },
 ];
 
-const TV_NAV_ITEM = { href: "/showcase", label: "TV", icon: Tv2 };
+const ADMIN_NAV_ITEMS = [
+  { href: "/showcase",    label: "TV",                  icon: Tv2 },
+  { href: "/admin/mobile", label: "Dispositivos móviles", icon: Smartphone },
+];
 
 interface SidebarProps {
   role?: string;
+  userName?: string;
+  userEmail?: string;
 }
 
-export function Sidebar({ role }: SidebarProps) {
+export function Sidebar({ role, userName, userEmail }: SidebarProps) {
   const pathname = usePathname();
   const navItems = role === "ADMIN"
-    ? [...BASE_NAV_ITEMS, TV_NAV_ITEM]
+    ? [...BASE_NAV_ITEMS, ...ADMIN_NAV_ITEMS]
     : BASE_NAV_ITEMS;
 
   return (
@@ -104,9 +113,39 @@ export function Sidebar({ role }: SidebarProps) {
         })}
       </nav>
 
-      {/* Footer */}
-      <div className="px-5 py-4 border-t border-dm-border">
-        <p className="text-xs text-dm-text-muted">v1.0 · Local</p>
+      {/* Footer — usuario */}
+      <div className="px-4 py-3 border-t border-dm-border">
+        {/* Info de cuenta */}
+        <div className="flex items-center gap-2.5 mb-3">
+          <div className="w-8 h-8 rounded-full bg-dm-surface-2 flex items-center justify-center flex-shrink-0">
+            <UserRound className="h-4 w-4 text-dm-text-muted" />
+          </div>
+          <div className="min-w-0">
+            {userName && (
+              <p className="text-xs font-medium text-dm-text truncate">{userName}</p>
+            )}
+            {userEmail && (
+              <p className="text-[10px] text-dm-text-muted truncate">{userEmail}</p>
+            )}
+          </div>
+        </div>
+        {/* Acciones */}
+        <div className="flex flex-col gap-1">
+          <button
+            onClick={() => signOut({ callbackUrl: "/login" })}
+            className="flex items-center gap-2 w-full px-2 py-1.5 rounded-md text-xs text-dm-text-muted hover:bg-dm-bg hover:text-dm-text transition-colors text-left"
+          >
+            <UserRound className="h-3.5 w-3.5 flex-shrink-0" />
+            Cambiar cuenta
+          </button>
+          <button
+            onClick={() => signOut({ callbackUrl: "/login" })}
+            className="flex items-center gap-2 w-full px-2 py-1.5 rounded-md text-xs text-red-500 hover:bg-red-50 hover:text-red-600 transition-colors text-left"
+          >
+            <LogOut className="h-3.5 w-3.5 flex-shrink-0" />
+            Cerrar sesión
+          </button>
+        </div>
       </div>
     </aside>
   );

@@ -30,6 +30,8 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
   const role = (session?.user as { role?: string } | undefined)?.role ?? "";
+  const userName = session?.user?.name ?? "";
+  const userEmail = session?.user?.email ?? "";
 
   return (
     <html lang="es" className={inter.variable}>
@@ -43,7 +45,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <PwaRegister />
         <PwaInstallPrompt />
-        <AppShell role={role}>{children}</AppShell>
+        <AppShell role={role} userName={userName} userEmail={userEmail}>{children}</AppShell>
         <Toaster />
       </body>
     </html>
