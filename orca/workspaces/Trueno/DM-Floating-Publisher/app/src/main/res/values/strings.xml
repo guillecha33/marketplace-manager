@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DM Floating Publisher</string>
+    <string name="activate_bubble">Activar burbuja DM</string>
+    <string name="deactivate_bubble">Desactivar burbuja</string>
+    <string name="bubble_active">Burbuja activa</string>
+    <string name="bubble_inactive">Burbuja inactiva</string>
+    <string name="notification_title">Burbuja DM activa</string>
+    <string name="notification_text">Toca para abrir la app</string>
+    <string name="copy_title">Copiar título</string>
+    <string name="copy_description">Copiar descripción</string>
+    <string name="open_publisher">Abrir Publicador web</string>
+    <string name="close_panel">Cerrar panel</string>
+</resources>

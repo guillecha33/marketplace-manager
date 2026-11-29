@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.DMFloatingPublisher" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/dm_gold</item>
+        <item name="android:colorPrimaryDark">@color/dm_gold_dark</item>
+        <item name="android:colorAccent">@color/dm_gold</item>
+        <item name="android:windowBackground">@color/dm_background</item>
+        <item name="android:statusBarColor">@color/dm_gold_dark</item>
+    </style>
+</resources>
