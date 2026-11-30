@@ -1,0 +1,27 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Gradle Wrapper JAR (se genera con `./gradlew wrapper` o Android Studio)
+gradle/wrapper/gradle-wrapper.jar
+
+# APKs generados
+*.apk
+*.aab
+
+# Keystore (nunca al repo)
+*.jks
+*.keystore
+release-key.properties

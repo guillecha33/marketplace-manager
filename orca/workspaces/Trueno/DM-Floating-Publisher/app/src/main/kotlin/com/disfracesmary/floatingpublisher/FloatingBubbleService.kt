@@ -4,17 +4,14 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.Typeface
 import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.ImageView
 import androidx.compose.runtime.Recomposer
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
@@ -65,6 +62,7 @@ class FloatingBubbleService : Service(),
     private var panelView: ComposeView? = null
     private var isPanelVisible = false
     private lateinit var bubbleParams: WindowManager.LayoutParams
+    private var panelLayoutParams: WindowManager.LayoutParams? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -135,32 +133,15 @@ class FloatingBubbleService : Service(),
         val bubbleSizePx = (60 * density).toInt()
         val dragThresholdPx = DRAG_THRESHOLD_DP * density
 
-        val bubble = object : View(this) {
-            private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#B88A44")
-                style = Paint.Style.FILL
-            }
-            private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#40000000")
-                style = Paint.Style.FILL
-            }
-            private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                textSize = 22 * density
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                textAlign = Paint.Align.CENTER
-            }
-
-            override fun onDraw(canvas: Canvas) {
-                val cx = width / 2f
-                val cy = height / 2f
-                val r = width / 2f - 2 * density
-                canvas.drawCircle(cx, cy + 3 * density, r, shadowPaint)
-                canvas.drawCircle(cx, cy, r, circlePaint)
-                val textY = cy - (textPaint.descent() + textPaint.ascent()) / 2f
-                canvas.drawText("DM", cx, textY, textPaint)
-            }
+        val bubble = ImageView(this).apply {
+            setImageResource(R.drawable.logo_dm_bubble)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(4, 4, 4, 4)
         }
+
+        val prefs = getSharedPreferences("panel_prefs", MODE_PRIVATE)
+        val savedBubbleX = prefs.getInt("bubble_x", 100)
+        val savedBubbleY = prefs.getInt("bubble_y", 300)
 
         bubbleParams = WindowManager.LayoutParams(
             bubbleSizePx,
@@ -174,8 +155,8 @@ class FloatingBubbleService : Service(),
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 100
-            y = 300
+            x = savedBubbleX
+            y = savedBubbleY
         }
 
         var initialX = 0
@@ -209,7 +190,13 @@ class FloatingBubbleService : Service(),
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!isDragging) {
+                    if (isDragging) {
+                        // Guardar posición de la burbuja
+                        getSharedPreferences("panel_prefs", MODE_PRIVATE).edit()
+                            .putInt("bubble_x", bubbleParams.x)
+                            .putInt("bubble_y", bubbleParams.y)
+                            .apply()
+                    } else {
                         if (isPanelVisible) removePanel() else showPanel()
                     }
                     true
@@ -229,13 +216,42 @@ class FloatingBubbleService : Service(),
         }
     }
 
+    // ── Tamaño del panel (persistido) ─────────────────────────────────────────
+
+    private fun getSavedPanelSize(): Pair<Int, Int> {
+        val density = resources.displayMetrics.density
+        val defW = (320 * density).toInt()
+        val defH = (560 * density).toInt()
+        val prefs = getSharedPreferences("panel_prefs", MODE_PRIVATE)
+        return Pair(
+            prefs.getInt("panel_width_px", defW),
+            prefs.getInt("panel_height_px", defH),
+        )
+    }
+
+    private fun savePanelSize(widthPx: Int, heightPx: Int) {
+        getSharedPreferences("panel_prefs", MODE_PRIVATE).edit()
+            .putInt("panel_width_px", widthPx)
+            .putInt("panel_height_px", heightPx)
+            .apply()
+    }
+
     // ── Panel Compose flotante ────────────────────────────────────────────────
 
     private fun showPanel() {
         if (isPanelVisible) return
         val density = resources.displayMetrics.density
-        val panelWidth = (320 * density).toInt()
         val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+
+        val minWPx = (200 * density).toInt()
+        val maxWPx = screenWidth - (16 * density).toInt()
+        val minHPx = (280 * density).toInt()
+        val maxHPx = screenHeight - (80 * density).toInt()
+
+        val (savedW, savedH) = getSavedPanelSize()
+        val panelWidth = savedW.coerceIn(minWPx, maxWPx)
+        val panelHeight = savedH.coerceIn(minHPx, maxHPx)
 
         val panelX = if (bubbleParams.x + (60 * density).toInt() + (8 * density).toInt() + panelWidth < screenWidth) {
             bubbleParams.x + (60 * density).toInt() + (8 * density).toInt()
@@ -243,9 +259,9 @@ class FloatingBubbleService : Service(),
             bubbleParams.x - panelWidth - (8 * density).toInt()
         }
 
-        val panelParams = WindowManager.LayoutParams(
+        val params = WindowManager.LayoutParams(
             panelWidth,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            panelHeight,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else
@@ -259,6 +275,7 @@ class FloatingBubbleService : Service(),
             x = maxOf(0, panelX)
             y = maxOf(0, bubbleParams.y)
         }
+        panelLayoutParams = params
 
         val composeView = ComposeView(this).apply {
             // Registrar owners para que Compose funcione en el overlay
@@ -271,6 +288,15 @@ class FloatingBubbleService : Service(),
                     OverlayContainer(
                         context = this@FloatingBubbleService,
                         onClose = { removePanel() },
+                        onResizeDrag = { dx, dy ->
+                            val lp = panelLayoutParams ?: return@OverlayContainer
+                            val newW = (lp.width + dx.toInt()).coerceIn(minWPx, maxWPx)
+                            val newH = (lp.height + dy.toInt()).coerceIn(minHPx, maxHPx)
+                            lp.width = newW
+                            lp.height = newH
+                            try { windowManager.updateViewLayout(panelView, lp) } catch (_: Exception) {}
+                            savePanelSize(newW, newH)
+                        },
                     )
                 }
             }
@@ -283,7 +309,7 @@ class FloatingBubbleService : Service(),
         composeScope.launch { recomposer.runRecomposeAndApplyChanges() }
 
         panelView = composeView
-        windowManager.addView(composeView, panelParams)
+        windowManager.addView(composeView, params)
         isPanelVisible = true
     }
 

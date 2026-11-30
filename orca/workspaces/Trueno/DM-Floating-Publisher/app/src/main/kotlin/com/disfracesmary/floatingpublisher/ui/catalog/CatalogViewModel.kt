@@ -20,6 +20,8 @@ data class CatalogUiState(
     val error: String? = null,
     val isUnauthorized: Boolean = false,
     val query: String = "",
+    val category: String = "",
+    val availableCategories: List<String> = emptyList(),
     val page: Int = 1,
     val totalPages: Int = 1,
     val hasMore: Boolean = false,
@@ -35,7 +37,22 @@ class CatalogViewModel(private val repository: ProductRepository) : ViewModel() 
     private val debounceMs = 400L
 
     init {
-        loadProducts()
+        // Solo cargar si ya hay token — evita setear isUnauthorized=true antes
+        // del emparejamiento, lo que causaría que CatalogScreen borrara el token
+        // recién guardado al navegar a Catalog por primera vez.
+        if (repository.isPaired) {
+            loadCategories()
+            loadProducts()
+        }
+    }
+
+    private fun loadCategories() {
+        viewModelScope.launch {
+            val result = repository.getCategories()
+            if (result is ApiResult.Success) {
+                _state.value = _state.value.copy(availableCategories = result.data.categories)
+            }
+        }
     }
 
     fun onSearchQuery(query: String) {
@@ -45,6 +62,11 @@ class CatalogViewModel(private val repository: ProductRepository) : ViewModel() 
             delay(debounceMs)
             loadProducts(reset = true)
         }
+    }
+
+    fun onCategoryFilter(category: String) {
+        _state.value = _state.value.copy(category = category, page = 1)
+        loadProducts(reset = true)
     }
 
     fun loadProducts(reset: Boolean = true) {
@@ -63,6 +85,7 @@ class CatalogViewModel(private val repository: ProductRepository) : ViewModel() 
 
             when (val result = repository.getProducts(
                 search = currentState.query,
+                category = currentState.category,
                 page = page,
                 limit = 20,
             )) {

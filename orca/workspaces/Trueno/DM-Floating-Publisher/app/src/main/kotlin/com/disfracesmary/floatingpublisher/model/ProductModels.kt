@@ -69,6 +69,12 @@ data class ListingDraft(
     @SerializedName("generatedAt") val generatedAt: String,
 )
 
+// ── Categorías ────────────────────────────────────────────────────────────────
+
+data class CategoriesResponse(
+    @SerializedName("categories") val categories: List<String>,
+)
+
 // ── Emparejamiento ────────────────────────────────────────────────────────────
 
 data class PairRequest(

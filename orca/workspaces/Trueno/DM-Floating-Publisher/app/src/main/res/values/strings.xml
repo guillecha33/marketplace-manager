@@ -11,4 +11,5 @@
     <string name="copy_description">Copiar descripción</string>
     <string name="open_publisher">Abrir Publicador web</string>
     <string name="close_panel">Cerrar panel</string>
+    <string name="accessibility_service_description">Permite a DM Floating Publisher pegar imágenes de productos directamente en el chat de Messenger.</string>
 </resources>
