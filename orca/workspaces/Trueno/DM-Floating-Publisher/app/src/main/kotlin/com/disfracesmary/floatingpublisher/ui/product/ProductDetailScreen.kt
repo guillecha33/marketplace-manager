@@ -2,10 +2,14 @@ package com.disfracesmary.floatingpublisher.ui.product
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -32,13 +36,24 @@ import coil.compose.AsyncImage
 import com.disfracesmary.floatingpublisher.ColorDMGold
 import com.disfracesmary.floatingpublisher.ColorDMGoldDark
 import com.disfracesmary.floatingpublisher.ColorDMText
+import com.disfracesmary.floatingpublisher.accessibility.MessengerAutopasteService
 import com.disfracesmary.floatingpublisher.model.ProductDetail
+import com.disfracesmary.floatingpublisher.model.ProductImage
 import com.disfracesmary.floatingpublisher.model.ProductStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URL
+
+// ── Estado de compartir todas las fotos ───────────────────────────────────────
+
+private sealed class ShareAllState {
+    object Idle : ShareAllState()
+    data class Preparing(val done: Int, val total: Int) : ShareAllState()
+}
+
+// ── Pantalla principal ────────────────────────────────────────────────────────
 
 @Composable
 fun ProductDetailScreen(
@@ -148,6 +163,18 @@ private fun ProductDetailContent(
     val scrollState = rememberScrollState()
     val pagerState = rememberPagerState(pageCount = { product.images.size })
 
+    // Estado compartido para "copiar imagen" — usado tanto en el toque de imagen como en el botón
+    var isCopyingImage by remember { mutableStateOf(false) }
+    var tapCopyMessage by remember { mutableStateOf<String?>(null) }
+
+    // Limpiar mensaje de toque tras 2 segundos
+    LaunchedEffect(tapCopyMessage) {
+        if (tapCopyMessage != null) {
+            kotlinx.coroutines.delay(2000)
+            tapCopyMessage = null
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -196,8 +223,45 @@ private fun ProductDetailContent(
                         model = product.images[page].url,
                         contentDescription = "Foto ${page + 1}",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(enabled = !isCopyingImage) {
+                                scope.launch {
+                                    isCopyingImage = true
+                                    tapCopyMessage = null
+                                    val img = product.images[page]
+                                    val galleryUri = saveImageToGallery(context, img.url, product.publishTitle)
+                                    tapCopyMessage = if (galleryUri != null) {
+                                        copyImageToClipboard(context, galleryUri)
+                                        "✓ Copiada"
+                                    } else {
+                                        "Error al copiar"
+                                    }
+                                    isCopyingImage = false
+                                }
+                            },
                     )
+                }
+
+                // Badge de feedback al tocar imagen
+                tapCopyMessage?.let { msg ->
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .background(Color(0xCC000000), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Text(msg, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                // Indicador de copia en progreso
+                if (isCopyingImage) {
+                    Box(
+                        modifier = Modifier.align(Alignment.Center),
+                    ) {
+                        CircularProgressIndicator(color = ColorDMGold, modifier = Modifier.size(32.dp))
+                    }
                 }
                 // Indicadores de página
                 if (product.images.size > 1) {
@@ -332,24 +396,163 @@ private fun ProductDetailContent(
                 }
             }
 
-            // Compartir fotos
+            // ── Fotografías ───────────────────────────────────────────────────
             if (product.images.isNotEmpty()) {
                 SectionLabel("FOTOGRAFÍAS")
-                var isSharingPhotos by remember { mutableStateOf(false) }
 
+                var shareAllState by remember { mutableStateOf<ShareAllState>(ShareAllState.Idle) }
+                var shareMessage by remember { mutableStateOf<String?>(null) }
+                var isSharingCurrent by remember { mutableStateOf(false) }
+                var isSavingGallery by remember { mutableStateOf(false) }
+                val anySharing = shareAllState !is ShareAllState.Idle
+                        || isSharingCurrent || isSavingGallery || isCopyingImage
+
+                // Copiar imagen al portapapeles (mismo mecanismo que el toque en la imagen)
                 ActionButton(
-                    label = if (isSharingPhotos) "Preparando fotos…" else "Compartir fotos (${product.images.size})",
-                    bgColor = Color(0xFF2C2C2C),
+                    label = if (isCopyingImage) "Copiando…" else "Copiar imagen",
+                    bgColor = Color(0xFF0084FF),
                     textColor = Color.White,
-                    enabled = !isSharingPhotos,
+                    enabled = !anySharing,
                     onClick = {
                         scope.launch {
-                            isSharingPhotos = true
-                            shareImages(context, product)
-                            isSharingPhotos = false
+                            isCopyingImage = true
+                            shareMessage = null
+                            try {
+                                val img = product.images[pagerState.currentPage]
+                                val galleryUri = saveImageToGallery(context, img.url, product.publishTitle)
+                                shareMessage = if (galleryUri != null) {
+                                    copyImageToClipboard(context, galleryUri)
+                                    "✓ Imagen copiada — pégala en Messenger"
+                                } else {
+                                    "No se pudo copiar la imagen. Verifica tu conexión."
+                                }
+                            } finally {
+                                isCopyingImage = false
+                            }
                         }
                     },
                 )
+
+                Spacer(Modifier.height(6.dp))
+
+                // Guardar en galería
+                ActionButton(
+                    label = if (isSavingGallery) "Guardando…" else "Guardar en galería",
+                    bgColor = Color(0xFF4CAF50),
+                    textColor = Color.White,
+                    enabled = !anySharing,
+                    onClick = {
+                        scope.launch {
+                            isSavingGallery = true
+                            shareMessage = null
+                            try {
+                                val currentPage = pagerState.currentPage
+                                val img = product.images[currentPage]
+                                val saved = saveImageToGallery(context, img.url, product.publishTitle) != null
+                                shareMessage = if (saved)
+                                    "Guardada en Galería › DM-Catalog"
+                                else
+                                    "No se pudo guardar la imagen."
+                            } finally {
+                                isSavingGallery = false
+                            }
+                        }
+                    },
+                )
+
+                Spacer(Modifier.height(6.dp))
+
+                // Mejora D — Compartir esta foto (la visible en el pager)
+                ActionButton(
+                    label = when {
+                        isSharingCurrent -> "Compartiendo…"
+                        product.images.size > 1 ->
+                            "Compartir esta foto (${pagerState.currentPage + 1}/${product.images.size})"
+                        else -> "Compartir foto"
+                    },
+                    bgColor = Color(0xFF555555),
+                    textColor = Color.White,
+                    enabled = !anySharing,
+                    onClick = {
+                        scope.launch {
+                            isSharingCurrent = true
+                            shareMessage = null
+                            try {
+                                val currentPage = pagerState.currentPage
+                                val img = product.images[currentPage]
+                                val ok = shareSingleImage(context, img.url, currentPage + 1)
+                                if (!ok) {
+                                    shareMessage = "No se pudo descargar la foto. Verifica tu conexión."
+                                }
+                            } finally {
+                                isSharingCurrent = false
+                            }
+                        }
+                    },
+                )
+
+                // Compartir todas (solo cuando hay más de una imagen)
+                if (product.images.size > 1) {
+                    Spacer(Modifier.height(6.dp))
+
+                    // Mejora B — Progreso real y manejo de errores parciales
+                    ActionButton(
+                        label = when (val s = shareAllState) {
+                            is ShareAllState.Idle -> "Compartir todas (${product.images.size})"
+                            is ShareAllState.Preparing -> "Preparando: ${s.done}/${s.total}"
+                        },
+                        bgColor = Color(0xFF2C2C2C),
+                        textColor = Color.White,
+                        enabled = !anySharing,
+                        onClick = {
+                            scope.launch {
+                                shareAllState = ShareAllState.Preparing(0, product.images.size)
+                                shareMessage = null
+                                try {
+                                    val (uris, failed) = downloadImages(
+                                        context = context,
+                                        images = product.images,
+                                        onProgress = { done, total ->
+                                            shareAllState = ShareAllState.Preparing(done, total)
+                                        },
+                                    )
+                                    when {
+                                        uris.isEmpty() -> {
+                                            // Todas fallaron — no abrir el chooser
+                                            shareMessage = "No se pudo descargar ninguna foto. Verifica tu conexión."
+                                        }
+                                        failed > 0 -> {
+                                            // Parcial — compartir las disponibles e informar
+                                            launchShareIntent(context, uris, product.publishTitle)
+                                            shareMessage =
+                                                "${uris.size} de ${product.images.size} fotos disponibles ($failed no descargó)."
+                                        }
+                                        else -> {
+                                            // Éxito total
+                                            launchShareIntent(context, uris, product.publishTitle)
+                                        }
+                                    }
+                                } finally {
+                                    shareAllState = ShareAllState.Idle
+                                }
+                            }
+                        },
+                    )
+                }
+
+                // Mensaje de error o advertencia parcial
+                shareMessage?.let { msg ->
+                    LaunchedEffect(msg) {
+                        kotlinx.coroutines.delay(5000)
+                        shareMessage = null
+                    }
+                    Text(
+                        text = msg,
+                        fontSize = 12.sp,
+                        color = if (msg.startsWith("No se pudo")) Color(0xFFE53935) else Color(0xFFB88A44),
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
             }
 
             Spacer(Modifier.height(4.dp))
@@ -438,35 +641,157 @@ private fun openUrl(context: Context, url: String) {
     }
 }
 
-private suspend fun shareImages(context: Context, product: ProductDetail) {
+/**
+ * Descarga las imágenes una a una, reportando progreso tras cada intento.
+ * Devuelve (URIs descargadas, cantidad de fallos).
+ * Las imágenes que fallan se omiten — el caller decide si compartir las disponibles.
+ */
+private suspend fun downloadImages(
+    context: Context,
+    images: List<ProductImage>,
+    onProgress: (done: Int, total: Int) -> Unit,
+): Pair<List<Uri>, Int> = withContext(Dispatchers.IO) {
+    var done = 0
+    var failed = 0
+    val uris = images.mapIndexedNotNull { index, img ->
+        val uri = try {
+            val bytes = URL(img.url).readBytes()
+            val ext = img.url.substringAfterLast('.', "jpg").take(4)
+            val file = File(context.cacheDir, "dm-foto-${index + 1}.$ext")
+            file.writeBytes(bytes)
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        } catch (_: Exception) {
+            failed++
+            null
+        }
+        done++
+        withContext(Dispatchers.Main) { onProgress(done, images.size) }
+        uri
+    }
+    Pair(uris, failed)
+}
+
+/**
+ * Descarga y comparte una sola imagen (la foto actualmente visible en el pager).
+ * Devuelve true si tuvo éxito, false si falló la descarga.
+ */
+private suspend fun shareSingleImage(
+    context: Context,
+    imageUrl: String,
+    index: Int,
+): Boolean = withContext(Dispatchers.IO) {
+    try {
+        val bytes = URL(imageUrl).readBytes()
+        val ext = imageUrl.substringAfterLast('.', "jpg").take(4)
+        val file = File(context.cacheDir, "dm-foto-current.$ext")
+        file.writeBytes(bytes)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        launchShareIntent(context, listOf(uri), "Foto $index")
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
+/**
+ * Copia la URI de una imagen al portapapeles del sistema.
+ * El usuario puede pegarla directamente en Messenger u otras apps.
+ */
+private fun copyImageToClipboard(context: Context, uri: Uri) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val clip = ClipData.newUri(context.contentResolver, "DM producto", uri)
+    clipboard.setPrimaryClip(clip)
+}
+
+/**
+ * Descarga la imagen y la envía directamente a Messenger via ACTION_SEND con
+ * setPackage("com.facebook.orca"). No muestra el chooser de Android — abre
+ * Messenger directamente con la imagen adjunta. El usuario elige la conversación
+ * y toca Enviar.
+ * Devuelve true si el intent se lanzó, false si la descarga o el launch falló.
+ */
+private suspend fun sendDirectToMessenger(context: Context, imageUrl: String): Boolean =
     withContext(Dispatchers.IO) {
         try {
-            val files = product.images.mapIndexedNotNull { index, img ->
-                try {
-                    val bytes = URL(img.url).readBytes()
-                    val ext = img.url.substringAfterLast('.', "jpg").take(4)
-                    val file = File(context.cacheDir, "dm-foto-${index + 1}.$ext")
-                    file.writeBytes(bytes)
-                    FileProvider.getUriForFile(
-                        context,
-                        "${context.packageName}.fileprovider",
-                        file,
-                    )
-                } catch (_: Exception) { null }
-            }
-
-            if (files.isEmpty()) return@withContext
-
-            val shareIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            val bytes = URL(imageUrl).readBytes()
+            val ext = imageUrl.substringAfterLast('.', "jpg").take(4)
+            val file = File(context.cacheDir, "dm-messenger-share.$ext")
+            file.writeBytes(bytes)
+            val uri = FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", file
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/*"
-                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(files))
-                putExtra(Intent.EXTRA_SUBJECT, product.publishTitle)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                setPackage(MessengerAutopasteService.MESSENGER_PACKAGE)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-
-            context.startActivity(Intent.createChooser(shareIntent, "Compartir fotos").apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            })
-        } catch (_: Exception) {}
+            // Si Messenger no está instalado, lanzar el chooser normal como fallback
+            if (context.packageManager.resolveActivity(intent, 0) != null) {
+                context.startActivity(intent)
+            } else {
+                launchShareIntent(context, listOf(uri), "Foto")
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
+
+/**
+ * Guarda una imagen (URL remota) en la galería del dispositivo usando MediaStore.
+ * Carpeta: Imágenes / DM-Catalog
+ * No requiere permisos en Android 10+ (minSdk = 29).
+ * Devuelve la URI pública del archivo o null si falló.
+ */
+private suspend fun saveImageToGallery(context: Context, imageUrl: String, productTitle: String): Uri? =
+    withContext(Dispatchers.IO) {
+        try {
+            val bytes = URL(imageUrl).readBytes()
+            val filename = "${productTitle.take(30).replace(Regex("[^a-zA-Z0-9_\\-]"), "_")}" +
+                    "_${System.currentTimeMillis()}.jpg"
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH,
+                    "${Environment.DIRECTORY_PICTURES}/DM-Catalog")
+            }
+            val uri = context.contentResolver.insert(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
+            ) ?: return@withContext null
+            context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            uri
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+/**
+ * Lanza el chooser de Android para compartir una o varias imágenes.
+ * Una imagen → ACTION_SEND. Varias → ACTION_SEND_MULTIPLE.
+ */
+private fun launchShareIntent(context: Context, uris: List<Uri>, title: String) {
+    val intent = if (uris.size == 1) {
+        Intent(Intent.ACTION_SEND).apply {
+            type = "image/*"
+            putExtra(Intent.EXTRA_STREAM, uris[0])
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    } else {
+        Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "image/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+    context.startActivity(
+        Intent.createChooser(
+            intent,
+            if (uris.size == 1) "Compartir foto" else "Compartir fotos",
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    )
 }
