@@ -4,9 +4,10 @@
  * Autenticación: Bearer token (Authorization: Bearer {token})
  *
  * Query params:
- *   search  — texto libre (título, SKU, descripción)
- *   page    — número de página (default 1)
- *   limit   — resultados por página (default 20, máximo 50)
+ *   search    — texto libre (título, SKU, descripción)
+ *   category  — categoría exacta (ej. "Disfraces", "Accesorios", "Calzado")
+ *   page      — número de página (default 1)
+ *   limit     — resultados por página (default 20, máximo 50)
  *
  * Solo devuelve productos no eliminados y no DRAFT.
  * Incluye la imagen de portada (isCover=true o primer orden).
@@ -47,8 +48,9 @@ export async function GET(request: NextRequest) {
   }
 
   const { searchParams } = new URL(request.url);
-  const search = searchParams.get("search")?.trim() ?? "";
-  const page = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
+  const search   = searchParams.get("search")?.trim() ?? "";
+  const category = searchParams.get("category")?.trim() ?? "";
+  const page  = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
   const limit = Math.min(
     MAX_PAGE_SIZE,
     Math.max(1, parseInt(searchParams.get("limit") ?? String(DEFAULT_PAGE_SIZE), 10))
@@ -58,6 +60,7 @@ export async function GET(request: NextRequest) {
   const where = {
     deletedAt: null,
     status: { not: "DRAFT" },
+    ...(category ? { category: { equals: category, mode: "insensitive" as const } } : {}),
     ...(search
       ? {
           OR: [
