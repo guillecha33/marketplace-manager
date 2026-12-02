@@ -133,33 +133,25 @@ header "A. CI — Verificando build exitoso en '${BRANCH}'"
 
 log "Buscando el run más reciente exitoso de build-standalone.yml en ${BRANCH}..."
 
-GH_RUN_JSON=$(gh run list \
+GH_RUN_ID=$(gh run list \
   --repo "${GITHUB_REPO}" \
   --branch "${BRANCH}" \
-  --workflow build-standalone.yml \
+  --workflow "Build Standalone" \
   --status success \
-  --limit 5 \
-  --json databaseId,headSha,createdAt \
-  2>/dev/null || echo "[]")
+  --limit 1 \
+  --json databaseId \
+  --jq '.[0].databaseId' \
+  2>/dev/null || true)
 
-GH_RUN_ID=$(echo "${GH_RUN_JSON}" | python3 -c "
-import json, sys
-runs = json.load(sys.stdin)
-if not runs:
-    print('')
-else:
-    # El más reciente (primero en la lista)
-    print(str(runs[0]['databaseId']))
-" 2>/dev/null || true)
-
-GH_RUN_SHA=$(echo "${GH_RUN_JSON}" | python3 -c "
-import json, sys
-runs = json.load(sys.stdin)
-if not runs:
-    print('')
-else:
-    print(runs[0]['headSha'][:8])
-" 2>/dev/null || true)
+GH_RUN_SHA=$(gh run list \
+  --repo "${GITHUB_REPO}" \
+  --branch "${BRANCH}" \
+  --workflow "Build Standalone" \
+  --status success \
+  --limit 1 \
+  --json headSha \
+  --jq '.[0].headSha[:8]' \
+  2>/dev/null || true)
 
 if [[ -z "${GH_RUN_ID}" ]]; then
   err "No se encontró ningún run exitoso de build-standalone.yml en la rama '${BRANCH}'"
@@ -318,16 +310,32 @@ if [[ -n "${EXPECTED_MIGRATION}" ]]; then
     fi
   fi
 
+  # prisma migrate deploy es idempotente: aplica pendientes y salta ya aplicadas.
+  # Verificar que la migración esperada esté en el historial (pendiente o aplicada).
+  ALREADY_APPLIED=$(echo "${MIGRATE_STATUS}" | grep -c "${EXPECTED_MIGRATION}" || true)
   PENDING_NAME=$(echo "${MIGRATE_STATUS}" | grep -oE "[0-9]{14}_[a-z_]+" | tail -1 || true)
-  if [[ "${PENDING_NAME}" != "${EXPECTED_MIGRATION}" ]]; then
+
+  if echo "${MIGRATE_STATUS}" | grep -q "Database schema is up to date"; then
+    # Verificar en _prisma_migrations que la migración esperada está registrada
+    MIG_APPLIED=$(${SSH} "sudo -u postgres psql '${DB_NAME}' -tAc \
+      \"SELECT count(*) FROM _prisma_migrations WHERE migration_name='${EXPECTED_MIGRATION}' AND finished_at IS NOT NULL;\" \
+      2>/dev/null || echo 0")
+    if [[ "${MIG_APPLIED}" -gt 0 ]]; then
+      ok "Migración ${EXPECTED_MIGRATION} ya aplicada (registrada en _prisma_migrations)"
+    else
+      warn "DB up to date pero '${EXPECTED_MIGRATION}' no está en _prisma_migrations"
+      ${SSH} "rm -rf '${TEMP_REPO}' '${PRISMA_TOOL_DIR}'"
+      exit 1
+    fi
+  elif [[ "${PENDING_NAME}" != "${EXPECTED_MIGRATION}" ]]; then
     warn "Migración pendiente '${PENDING_NAME:-ninguna}' no coincide con '${EXPECTED_MIGRATION}'"
-    warn "Verifica si la migración ya fue aplicada o el nombre es distinto."
     ${SSH} "rm -rf '${TEMP_REPO}' '${PRISMA_TOOL_DIR}'"
     exit 1
+  else
+    ok "Migración pendiente detectada: ${EXPECTED_MIGRATION}"
   fi
-  ok "Migración pendiente detectada: ${EXPECTED_MIGRATION}"
 
-  log "Aplicando migración en ${DB_NAME}..."
+  log "Aplicando migración en ${DB_NAME} (idempotente)..."
   PRISMA_DEPLOY_TMP="/tmp/prisma-staging-deploy-${TIMESTAMP}"
   ${SSH} "bash -c '
     set -a
@@ -355,7 +363,7 @@ if [[ -n "${EXPECTED_MIGRATION}" ]]; then
     ${SSH} "rm -rf '${TEMP_REPO}' '${PRISMA_TOOL_DIR}'"
     exit 1
   fi
-  ok "Migración aplicada en ${DB_NAME}"
+  ok "Migración verificada en ${DB_NAME}"
 
   ${SSH} "rm -rf '${TEMP_REPO}' '${PRISMA_TOOL_DIR}'"
 
@@ -401,13 +409,19 @@ ok "Symlink staging actualizado"
 # ══════════════════════════════════════════════════════════════════════════════
 header "H. Reinicio de PM2 staging"
 
+# Subir el config de PM2 al shared del servidor (el artefacto no incluye deploy/)
+log "Copiando pm2-staging.config.js al servidor..."
+"${WIN_SCP}" -i "${SSH_KEY}" -o StrictHostKeyChecking=no \
+  "deploy/pm2-staging.config.js" "${SSH_HOST}:${APP_DIR}/shared/pm2-staging.config.js"
+ok "pm2-staging.config.js → ${APP_DIR}/shared/"
+
 log "Iniciando o reiniciando ${PM2_APP}..."
 ${SSH} "
   if pm2 describe '${PM2_APP}' > /dev/null 2>&1; then
     pm2 restart '${PM2_APP}'
     echo 'PM2 restart OK'
   else
-    pm2 start '${APP_DIR}/current/deploy/pm2-staging.config.js'
+    pm2 start '${APP_DIR}/shared/pm2-staging.config.js'
     echo 'PM2 start OK (primer deploy)'
   fi
 " || {
