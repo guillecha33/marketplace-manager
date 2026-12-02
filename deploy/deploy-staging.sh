@@ -401,10 +401,17 @@ ok "Symlink staging actualizado"
 # ══════════════════════════════════════════════════════════════════════════════
 header "H. Reinicio de PM2 staging"
 
-log "Reiniciando ${PM2_APP}..."
-${SSH} "pm2 restart '${PM2_APP}'" || {
-  err "pm2 restart falló. ¿Fue iniciado con pm2-staging.config.js?"
-  err "Iniciar manualmente: pm2 start /var/www/publicador-staging/deploy/pm2-staging.config.js"
+log "Iniciando o reiniciando ${PM2_APP}..."
+${SSH} "
+  if pm2 describe '${PM2_APP}' > /dev/null 2>&1; then
+    pm2 restart '${PM2_APP}'
+    echo 'PM2 restart OK'
+  else
+    pm2 start '${APP_DIR}/current/deploy/pm2-staging.config.js'
+    echo 'PM2 start OK (primer deploy)'
+  fi
+" || {
+  err "pm2 start/restart falló para ${PM2_APP}"
   exit 1
 }
 sleep 5
