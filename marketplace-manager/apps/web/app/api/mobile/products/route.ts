@@ -6,6 +6,10 @@
  * Query params:
  *   search    — texto libre (título, SKU, descripción)
  *   category  — categoría exacta (ej. "Disfraces", "Accesorios", "Calzado")
+ *   season    — temporada exacta (ej. "Halloween", "Navidad")
+ *   status    — estado(s) separados por coma (ej. "ACTIVE,SOLD"). Solo acepta
+ *               valores definidos en lib/product-statuses.ts. Valores desconocidos
+ *               se ignoran; si ninguno es válido, se devuelve array vacío.
  *   page      — número de página (default 1)
  *   limit     — resultados por página (default 20, máximo 50)
  *
@@ -15,8 +19,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { extractBearerToken, hashToken } from "@/lib/mobile-auth";
+import { isValidMobileStatus } from "@/lib/product-statuses";
 
-const LAST_SEEN_INTERVAL_MS = 60_000; // 1 minuto
+const LAST_SEEN_INTERVAL_MS = 60_000;
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
 
@@ -29,7 +34,6 @@ async function authenticateMobile(request: NextRequest) {
     select: { id: true, lastSeenAt: true },
   });
   if (!device) return null;
-  // Actualizar lastSeenAt de forma no bloqueante (máximo 1 vez por minuto)
   if (
     !device.lastSeenAt ||
     Date.now() - device.lastSeenAt.getTime() > LAST_SEEN_INTERVAL_MS
@@ -50,6 +54,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const search   = searchParams.get("search")?.trim() ?? "";
   const category = searchParams.get("category")?.trim() ?? "";
+  const season   = searchParams.get("season")?.trim() ?? "";
   const page  = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
   const limit = Math.min(
     MAX_PAGE_SIZE,
@@ -57,10 +62,29 @@ export async function GET(request: NextRequest) {
   );
   const skip = (page - 1) * limit;
 
+  // Parsear y validar estados — rechazar valores desconocidos silenciosamente
+  const rawStatuses = (searchParams.get("status") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && isValidMobileStatus(s));
+
+  // Construir condición de status:
+  //   - Si no hay filtro → excluir DRAFT (comportamiento original)
+  //   - Si hay filtros válidos → aplicar IN (AND implícito con la exclusión de DRAFT)
+  const statusCondition =
+    rawStatuses.length > 0
+      ? { in: rawStatuses }
+      : { not: "DRAFT" };
+
   const where = {
     deletedAt: null,
-    status: { not: "DRAFT" },
-    ...(category ? { category: { equals: category, mode: "insensitive" as const } } : {}),
+    status: statusCondition,
+    ...(category
+      ? { category: { equals: category, mode: "insensitive" as const } }
+      : {}),
+    ...(season
+      ? { season: { equals: season, mode: "insensitive" as const } }
+      : {}),
     ...(search
       ? {
           OR: [
@@ -86,6 +110,7 @@ export async function GET(request: NextRequest) {
         salePrice: true,
         status: true,
         stock: true,
+        season: true,
         images: {
           where: { OR: [{ isCover: true }, { order: 0 }] },
           orderBy: [{ isCover: "desc" }, { order: "asc" }],
@@ -105,6 +130,7 @@ export async function GET(request: NextRequest) {
     salePrice: p.salePrice,
     status: p.status,
     stock: p.stock,
+    season: p.season,
     coverImage: p.images[0] ?? null,
   }));
 
