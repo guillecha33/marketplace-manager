@@ -96,6 +96,8 @@ const CATEGORIES = [
   "General",
 ];
 
+const DEFAULT_SEASONS = ["General", "Halloween", "Navidad", "Carnaval", "Primavera", "Verano"];
+
 interface ProductVariant {
   id: string;
   size?: string | null;
@@ -121,6 +123,7 @@ interface Product {
   category: string;
   status: string;
   stock: number;
+  season: string;
   images: ProductImage[];
   variants: ProductVariant[];
 }
@@ -149,7 +152,11 @@ export default function EditProductPage({
     category: "Disfraces",
     status: "ACTIVE",
     stock: "0",
+    season: "General",
   });
+  const [extraSeasons, setExtraSeasons] = useState<string[]>([]);
+  const [addingNewSeason, setAddingNewSeason] = useState(false);
+  const [newSeasonText, setNewSeasonText] = useState("");
   const [newVariant, setNewVariant] = useState({ size: "", color: "", stock: "0", sku: "" });
 
   const fetchProduct = useCallback(async () => {
@@ -167,7 +174,17 @@ export default function EditProductPage({
         category: data.category,
         status: data.status,
         stock: data.stock.toString(),
+        season: data.season || "General",
       });
+      // Cargar temporadas personalizadas de la BD
+      fetch("/api/seasons")
+        .then((r) => r.ok ? r.json() : null)
+        .then((d: { seasons: string[] } | null) => {
+          if (!d) return;
+          const custom = d.seasons.filter((s) => !DEFAULT_SEASONS.includes(s));
+          if (custom.length > 0) setExtraSeasons(custom);
+        })
+        .catch(() => {});
     } catch (err) {
       console.error(err);
       toast({ title: "Error", description: "No se pudo cargar el producto", variant: "destructive" });
@@ -192,6 +209,7 @@ export default function EditProductPage({
           price: parseFloat(form.price),
           salePrice: form.salePrice ? parseFloat(form.salePrice) : null,
           stock: parseInt(form.stock),
+          season: form.season,
         }),
       });
 
@@ -371,6 +389,66 @@ export default function EditProductPage({
                         ))}
                       </SelectContent>
                     </Select>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Temporada</Label>
+                  <div className="flex gap-2">
+                    {addingNewSeason ? (
+                      <form
+                        className="flex gap-2 flex-1"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const name = newSeasonText.trim();
+                          const all = [...DEFAULT_SEASONS, ...extraSeasons];
+                          if (name && !all.map((s) => s.toLowerCase()).includes(name.toLowerCase())) {
+                            setExtraSeasons((prev) => [...prev, name]);
+                          }
+                          if (name) setForm({ ...form, season: name });
+                          setAddingNewSeason(false);
+                          setNewSeasonText("");
+                        }}
+                      >
+                        <Input
+                          autoFocus
+                          value={newSeasonText}
+                          onChange={(e) => setNewSeasonText(e.target.value)}
+                          placeholder="Nueva temporada"
+                          className="flex-1"
+                        />
+                        <Button type="submit" size="sm" variant="outline">✓</Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => { setAddingNewSeason(false); setNewSeasonText(""); }}
+                        >✕</Button>
+                      </form>
+                    ) : (
+                      <>
+                        <Select
+                          value={form.season}
+                          onValueChange={(v) => setForm({ ...form, season: v })}
+                        >
+                          <SelectTrigger className="flex-1">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {[...DEFAULT_SEASONS, ...extraSeasons].map((s) => (
+                              <SelectItem key={s} value={s}>{s}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setAddingNewSeason(true)}
+                          title="Nueva temporada"
+                        >+</Button>
+                      </>
+                    )}
                   </div>
                 </div>
 

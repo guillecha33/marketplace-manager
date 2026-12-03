@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { z } from "zod";
 import { requireSession } from "@/lib/api-auth";
+import { normalizeSeason } from "@/lib/product-service";
 
 const productSchema = z.object({
   sku: z.string().min(1),
@@ -75,7 +76,7 @@ export async function POST(request: NextRequest) {
     const data = productSchema.parse(body);
 
     const product = await db.product.create({
-      data,
+      data: { ...data, season: normalizeSeason(data.season ?? "") },
       include: { images: true, variants: true },
     });
 
