@@ -72,6 +72,15 @@ async function uniqueSku(base: string): Promise<string> {
   return sku;
 }
 
+/** Normaliza el nombre de una temporada: trim + primera letra en mayúscula de cada palabra. */
+export function normalizeSeason(raw: string): string {
+  return raw
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(" ") || "General";
+}
+
 // ─── Servicio principal ────────────────────────────────────────────────────────
 
 export async function createQuickProduct(input: QuickProductInput): Promise<CreateProductResult> {
@@ -96,7 +105,7 @@ export async function createQuickProduct(input: QuickProductInput): Promise<Crea
       status: finalStatus,
       stock: data.stock,
       tags: data.tags ?? "",
-      season: data.season ?? "General",
+      season: normalizeSeason(data.season ?? "General"),
     },
   });
 

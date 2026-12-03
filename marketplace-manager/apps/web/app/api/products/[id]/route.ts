@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { z } from "zod";
 import { requireSession } from "@/lib/api-auth";
+import { normalizeSeason } from "@/lib/product-service";
 
 const updateSchema = z.object({
   sku: z.string().min(1).optional(),
@@ -81,6 +82,9 @@ export async function PUT(
     // Construir los datos de actualización
     const { restore, ...updateFields } = data;
     const updateData: Record<string, unknown> = { ...updateFields };
+    if (updateData.season !== undefined && typeof updateData.season === "string") {
+      updateData.season = normalizeSeason(updateData.season);
+    }
 
     if (restore === true) {
       updateData.deletedAt = null;
