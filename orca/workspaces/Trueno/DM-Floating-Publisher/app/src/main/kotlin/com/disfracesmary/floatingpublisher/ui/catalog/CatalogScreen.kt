@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.disfracesmary.floatingpublisher.ColorDMGold
 import com.disfracesmary.floatingpublisher.model.ProductStatus
@@ -63,75 +62,79 @@ fun CatalogScreen(
         if (state.isUnauthorized) onUnauthorized()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(ColorBackground)
-    ) {
-        // Barra de búsqueda
-        SearchBar(
-            query = state.query,
-            onQueryChange = viewModel::onSearchQuery,
-            onClearQuery = { viewModel.onSearchQuery("") },
-        )
+    // Box raíz: permite superponer los diálogos inline sin crear ventanas Android
+    // (Dialog{} de Compose necesita token de Activity — no disponible en un Service)
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(ColorBackground)
+        ) {
+            // Barra de búsqueda
+            SearchBar(
+                query = state.query,
+                onQueryChange = viewModel::onSearchQuery,
+                onClearQuery = { viewModel.onSearchQuery("") },
+            )
 
-        // Barra de filtros: botones Filtro / Estado + indicador de filtros activos
-        FilterBar(
-            hasActiveFilters = state.hasActiveFilters,
-            activeFilterLabel = buildActiveFilterLabel(state),
-            onFilterClick = { showFilterDialog = true },
-            onStatusClick = { showStatusDialog = true },
-            onClearFilters = viewModel::onClearAllFilters,
-        )
+            // Barra de filtros: botones Filtro / Estado + indicador de filtros activos
+            FilterBar(
+                hasActiveFilters = state.hasActiveFilters,
+                activeFilterLabel = buildActiveFilterLabel(state),
+                onFilterClick = { showFilterDialog = true },
+                onStatusClick = { showStatusDialog = true },
+                onClearFilters = viewModel::onClearAllFilters,
+            )
 
-        HorizontalDivider(color = Color(0xFFEBDFC4), thickness = 0.5.dp)
+            HorizontalDivider(color = Color(0xFFEBDFC4), thickness = 0.5.dp)
 
-        Box(modifier = Modifier.fillMaxWidth()) {
-            when {
-                state.isLoading -> {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(200.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(
-                            color = ColorDMGold,
-                            modifier = Modifier.size(28.dp),
-                            strokeWidth = 2.5.dp,
-                        )
-                    }
-                }
-
-                state.error != null -> {
-                    ErrorState(message = state.error!!, onRetry = viewModel::loadProducts)
-                }
-
-                state.products.isEmpty() -> {
-                    EmptyState(query = state.query, hasFilters = state.hasActiveFilters)
-                }
-
-                else -> {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(bottom = 8.dp, top = 4.dp),
-                    ) {
-                        items(state.products, key = { it.id }) { product ->
-                            ProductCard(
-                                product = product,
-                                onClick = { onProductClick(product.id) },
+            Box(modifier = Modifier.fillMaxWidth()) {
+                when {
+                    state.isLoading -> {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(200.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                color = ColorDMGold,
+                                modifier = Modifier.size(28.dp),
+                                strokeWidth = 2.5.dp,
                             )
                         }
-                        if (state.isLoadingMore) {
-                            item {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator(
-                                        color = ColorDMGold,
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.dp,
-                                    )
+                    }
+
+                    state.error != null -> {
+                        ErrorState(message = state.error!!, onRetry = viewModel::loadProducts)
+                    }
+
+                    state.products.isEmpty() -> {
+                        EmptyState(query = state.query, hasFilters = state.hasActiveFilters)
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(bottom = 8.dp, top = 4.dp),
+                        ) {
+                            items(state.products, key = { it.id }) { product ->
+                                ProductCard(
+                                    product = product,
+                                    onClick = { onProductClick(product.id) },
+                                )
+                            }
+                            if (state.isLoadingMore) {
+                                item {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = ColorDMGold,
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -139,31 +142,31 @@ fun CatalogScreen(
                 }
             }
         }
-    }
 
-    // Dialog: Filtro (categoría + temporada)
-    if (showFilterDialog) {
-        FilterDialog(
-            categories = state.availableCategories,
-            selectedCategory = state.category,
-            seasons = state.availableSeasons,
-            selectedSeason = state.season,
-            isLoadingSeasons = state.isLoadingSeasons,
-            onCategorySelect = viewModel::onCategoryFilter,
-            onSeasonSelect = viewModel::onSeasonFilter,
-            onDismiss = { showFilterDialog = false },
-        )
-    }
+        // Overlay inline: Filtro (categoría + temporada)
+        if (showFilterDialog) {
+            FilterDialog(
+                categories = state.availableCategories,
+                selectedCategory = state.category,
+                seasons = state.availableSeasons,
+                selectedSeason = state.season,
+                isLoadingSeasons = state.isLoadingSeasons,
+                onCategorySelect = viewModel::onCategoryFilter,
+                onSeasonSelect = viewModel::onSeasonFilter,
+                onDismiss = { showFilterDialog = false },
+            )
+        }
 
-    // Dialog: Estado (multiselección)
-    if (showStatusDialog) {
-        StatusDialog(
-            availableStatuses = state.availableStatuses,
-            selectedStatuses = state.selectedStatuses,
-            onToggle = viewModel::onStatusToggle,
-            onClearAll = viewModel::onClearStatuses,
-            onDismiss = { showStatusDialog = false },
-        )
+        // Overlay inline: Estado (multiselección)
+        if (showStatusDialog) {
+            StatusDialog(
+                availableStatuses = state.availableStatuses,
+                selectedStatuses = state.selectedStatuses,
+                onToggle = viewModel::onStatusToggle,
+                onClearAll = viewModel::onClearStatuses,
+                onDismiss = { showStatusDialog = false },
+            )
+        }
     }
 }
 
@@ -306,11 +309,21 @@ private fun FilterDialog(
     onSeasonSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
+    // Overlay inline — no usa Dialog{} para evitar BadTokenException en Service
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.45f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = ColorSurface,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clickable(enabled = false) {},
             tonalElevation = 2.dp,
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -430,11 +443,21 @@ private fun StatusDialog(
 ) {
     val allSelected = selectedStatuses.isEmpty()
 
-    Dialog(onDismissRequest = onDismiss) {
+    // Overlay inline — no usa Dialog{} para evitar BadTokenException en Service
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.45f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = ColorSurface,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clickable(enabled = false) {},
             tonalElevation = 2.dp,
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
