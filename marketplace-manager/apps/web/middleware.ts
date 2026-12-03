@@ -75,6 +75,9 @@ export function isDisplayRoute(pathname: string): boolean {
  *   /api/mobile/products      → catálogo paginado (Bearer requerido)
  *   /api/mobile/products/*    → detalle de producto (Bearer requerido)
  *   /api/mobile/images/*      → proxy de imágenes locales (Bearer requerido)
+ *   /api/mobile/categories    → categorías disponibles (Bearer requerido)
+ *   /api/mobile/statuses      → estados disponibles (Bearer requerido)
+ *   /api/mobile/seasons       → temporadas por categoría (Bearer requerido)
  */
 export function isMobileRoute(pathname: string): boolean {
   if (pathname === "/api/mobile/pair") return true;
@@ -88,6 +91,9 @@ export function isMobileRoute(pathname: string): boolean {
     pathname.length > "/api/mobile/images/".length
   )
     return true;
+  if (pathname === "/api/mobile/categories") return true;
+  if (pathname === "/api/mobile/statuses") return true;
+  if (pathname === "/api/mobile/seasons") return true;
   return false;
 }
 
