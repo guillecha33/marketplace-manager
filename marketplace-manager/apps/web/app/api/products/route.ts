@@ -12,6 +12,7 @@ const productSchema = z.object({
   category: z.string().min(1),
   status: z.enum(["ACTIVE", "PAUSED", "SOLD", "OUT_OF_STOCK"]).optional().default("ACTIVE"),
   stock: z.number().int().min(0).optional().default(0),
+  season: z.string().optional().default(""),
 });
 
 function escapeLike(value: string): string {

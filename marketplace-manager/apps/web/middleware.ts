@@ -146,6 +146,8 @@ const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/editor(\/.*)?$/, methods: [] },
   // API del editor: borradores (el handler decide qué borradores mostrar según rol)
   { pattern: /^\/api\/editor\/products(\/.*)?$/, methods: [] },
+  // Temporadas: listar
+  { pattern: /^\/api\/seasons$/, methods: ["GET"] },
   // Productos: listar y crear
   { pattern: /^\/api\/products$/, methods: ["GET", "POST"] },
   // Producto individual: ver, editar, eliminar (soft delete en handler para CATALOG_MANAGER)

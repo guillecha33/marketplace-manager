@@ -32,7 +32,7 @@ const CATEGORIES = [
   "Disfraces", "Accesorios", "Decoración", "Calzado",
   "Maquillaje", "Pelucas", "General",
 ];
-const SEASONS = ["General", "Halloween", "Navidad", "Carnaval", "Primavera", "Verano"];
+const DEFAULT_SEASONS = ["General", "Halloween", "Navidad", "Carnaval", "Primavera", "Verano"];
 const SIZES_BY_AUDIENCE = {
   baby:  ["0-6m", "6-12m", "12-18m", "18-24m", "Única"],
   child: ["2", "3", "4", "5", "6", "7", "8", "10", "12", "14", "Única"],
@@ -230,6 +230,9 @@ export default function QuickAddPage() {
   const [sizes, setSizes]       = useState<string[]>([]);
   const [season, setSeason]     = useState("General");
   const [seasonManual, setSeasonManual] = useState(false);
+  const [extraSeasons, setExtraSeasons] = useState<string[]>([]);
+  const [addingNewSeason, setAddingNewSeason] = useState(false);
+  const [newSeasonText, setNewSeasonText] = useState("");
   const [condition, setCondition] = useState<"new" | "used">("new");
   const [price, setPrice]       = useState("");
   const [salePrice, setSalePrice] = useState("");
@@ -253,6 +256,18 @@ export default function QuickAddPage() {
   const [skuState, setSkuState] = useState<GenState>("idle");
 
   // ── Efectos ────────────────────────────────────────────────────────────────
+
+  // Cargar temporadas personalizadas ya existentes en la BD
+  useEffect(() => {
+    fetch("/api/seasons")
+      .then((r) => r.ok ? r.json() : null)
+      .then((data: { seasons: string[] } | null) => {
+        if (!data) return;
+        const custom = data.seasons.filter((s) => !DEFAULT_SEASONS.includes(s));
+        if (custom.length > 0) setExtraSeasons(custom);
+      })
+      .catch(() => {});
+  }, []);
 
   // Auto-detectar temporada
   useEffect(() => {
@@ -442,6 +457,7 @@ export default function QuickAddPage() {
           tags:        tagsValue,
           sku:         sku || undefined,
           category,
+          season,
           status:      asDraft || priceNum === 0 ? "DRAFT" : "ACTIVE",
         }),
       });
@@ -822,7 +838,7 @@ export default function QuickAddPage() {
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {SEASONS.map((s) => (
+                  {[...DEFAULT_SEASONS, ...extraSeasons].map((s) => (
                     <button
                       key={s} type="button"
                       onClick={() => { setSeason(s); setSeasonManual(true); }}
@@ -836,6 +852,50 @@ export default function QuickAddPage() {
                       {s}
                     </button>
                   ))}
+                  {addingNewSeason ? (
+                    <form
+                      className="flex gap-1"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const name = newSeasonText.trim();
+                        if (name && ![...DEFAULT_SEASONS, ...extraSeasons].includes(name)) {
+                          setExtraSeasons((prev) => [...prev, name]);
+                        }
+                        if (name) { setSeason(name); setSeasonManual(true); }
+                        setAddingNewSeason(false);
+                        setNewSeasonText("");
+                      }}
+                    >
+                      <Input
+                        autoFocus
+                        value={newSeasonText}
+                        onChange={(e) => setNewSeasonText(e.target.value)}
+                        placeholder="Nueva temporada"
+                        className="h-8 text-sm w-36 input-base"
+                      />
+                      <button
+                        type="submit"
+                        className="px-2 py-1 rounded-lg text-sm font-medium border border-dm-gold text-dm-gold hover:bg-dm-gold hover:text-white transition-colors"
+                      >
+                        ✓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setAddingNewSeason(false); setNewSeasonText(""); }}
+                        className="px-2 py-1 rounded-lg text-sm font-medium border border-dm-border text-dm-text-muted hover:border-dm-error hover:text-dm-error transition-colors"
+                      >
+                        ✕
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAddingNewSeason(true)}
+                      className="px-3 py-1.5 rounded-lg text-sm font-medium border border-dashed border-dm-border text-dm-text-muted hover:border-dm-gold hover:text-dm-gold transition-colors"
+                    >
+                      +
+                    </button>
+                  )}
                 </div>
                 {seasonManual && (
                   <button
