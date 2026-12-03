@@ -2,12 +2,10 @@ package com.disfracesmary.floatingpublisher.ui.catalog
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
@@ -21,12 +19,13 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.disfracesmary.floatingpublisher.ColorDMGold
-import com.disfracesmary.floatingpublisher.ColorDMText
 import com.disfracesmary.floatingpublisher.model.ProductStatus
 import com.disfracesmary.floatingpublisher.model.ProductSummary
 
@@ -44,6 +43,9 @@ fun CatalogScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val listState = rememberLazyListState()
+
+    var showFilterDialog by remember { mutableStateOf(false) }
+    var showStatusDialog by remember { mutableStateOf(false) }
 
     val shouldLoadMore by remember {
         derivedStateOf {
@@ -73,14 +75,14 @@ fun CatalogScreen(
             onClearQuery = { viewModel.onSearchQuery("") },
         )
 
-        // Chips de categoría
-        if (state.availableCategories.isNotEmpty()) {
-            CategoryChips(
-                categories = state.availableCategories,
-                selected = state.category,
-                onSelect = viewModel::onCategoryFilter,
-            )
-        }
+        // Barra de filtros: botones Filtro / Estado + indicador de filtros activos
+        FilterBar(
+            hasActiveFilters = state.hasActiveFilters,
+            activeFilterLabel = buildActiveFilterLabel(state),
+            onFilterClick = { showFilterDialog = true },
+            onStatusClick = { showStatusDialog = true },
+            onClearFilters = viewModel::onClearAllFilters,
+        )
 
         HorizontalDivider(color = Color(0xFFEBDFC4), thickness = 0.5.dp)
 
@@ -88,9 +90,7 @@ fun CatalogScreen(
             when {
                 state.isLoading -> {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
+                        modifier = Modifier.fillMaxWidth().height(200.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator(
@@ -106,7 +106,7 @@ fun CatalogScreen(
                 }
 
                 state.products.isEmpty() -> {
-                    EmptyState(query = state.query)
+                    EmptyState(query = state.query, hasFilters = state.hasActiveFilters)
                 }
 
                 else -> {
@@ -124,9 +124,7 @@ fun CatalogScreen(
                         if (state.isLoadingMore) {
                             item {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     CircularProgressIndicator(
@@ -142,7 +140,34 @@ fun CatalogScreen(
             }
         }
     }
+
+    // Dialog: Filtro (categoría + temporada)
+    if (showFilterDialog) {
+        FilterDialog(
+            categories = state.availableCategories,
+            selectedCategory = state.category,
+            seasons = state.availableSeasons,
+            selectedSeason = state.season,
+            isLoadingSeasons = state.isLoadingSeasons,
+            onCategorySelect = viewModel::onCategoryFilter,
+            onSeasonSelect = viewModel::onSeasonFilter,
+            onDismiss = { showFilterDialog = false },
+        )
+    }
+
+    // Dialog: Estado (multiselección)
+    if (showStatusDialog) {
+        StatusDialog(
+            availableStatuses = state.availableStatuses,
+            selectedStatuses = state.selectedStatuses,
+            onToggle = viewModel::onStatusToggle,
+            onClearAll = viewModel::onClearStatuses,
+            onDismiss = { showStatusDialog = false },
+        )
+    }
 }
+
+// ── Barra de búsqueda ─────────────────────────────────────────────────────────
 
 @Composable
 private fun SearchBar(
@@ -161,22 +186,12 @@ private fun SearchBar(
             onValueChange = onQueryChange,
             placeholder = { Text("Buscar disfraces…", fontSize = 13.sp, color = ColorGoldMuted) },
             leadingIcon = {
-                Icon(
-                    Icons.Default.Search,
-                    contentDescription = null,
-                    tint = ColorGoldMuted,
-                    modifier = Modifier.size(18.dp),
-                )
+                Icon(Icons.Default.Search, contentDescription = null, tint = ColorGoldMuted, modifier = Modifier.size(18.dp))
             },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = onClearQuery, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            Icons.Default.Clear,
-                            contentDescription = "Limpiar",
-                            tint = ColorGoldMuted,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        Icon(Icons.Default.Clear, contentDescription = "Limpiar", tint = ColorGoldMuted, modifier = Modifier.size(16.dp))
                     }
                 }
             },
@@ -185,7 +200,6 @@ private fun SearchBar(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = ColorDMGold,
                 unfocusedBorderColor = Color(0xFFDDC98A),
-                focusedLabelColor = ColorDMGold,
                 cursorColor = ColorDMGold,
                 unfocusedContainerColor = Color.White,
                 focusedContainerColor = Color.White,
@@ -196,113 +210,188 @@ private fun SearchBar(
     }
 }
 
-private const val CHIPS_VISIBLE = 3
+// ── Barra de filtros ──────────────────────────────────────────────────────────
 
 @Composable
-private fun CategoryChips(
-    categories: List<String>,
-    selected: String,
-    onSelect: (String) -> Unit,
+private fun FilterBar(
+    hasActiveFilters: Boolean,
+    activeFilterLabel: String,
+    onFilterClick: () -> Unit,
+    onStatusClick: () -> Unit,
+    onClearFilters: () -> Unit,
 ) {
-    val visible = categories.take(CHIPS_VISIBLE)
-    val overflow = categories.drop(CHIPS_VISIBLE)
-    var showDropdown by remember { mutableStateOf(false) }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(ColorGoldLight)
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 10.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val allSelected = selected.isEmpty()
-        FilterChip(
-            selected = allSelected,
-            onClick = { if (!allSelected) onSelect("") },
-            label = { Text("Todos", fontSize = 11.sp) },
-            colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = ColorDMGold,
-                selectedLabelColor = Color.White,
-                containerColor = Color.White,
-                labelColor = ColorGoldDark,
+        // Botón Filtro
+        OutlinedButton(
+            onClick = onFilterClick,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+            modifier = Modifier.height(32.dp),
+            colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = ColorGoldDark,
             ),
-            border = FilterChipDefaults.filterChipBorder(
-                enabled = true,
-                selected = allSelected,
-                borderColor = Color(0xFFDDC98A),
-                selectedBorderColor = ColorDMGold,
-            ),
-        )
-
-        visible.forEach { cat ->
-            val isSelected = selected.equals(cat, ignoreCase = true)
-            FilterChip(
-                selected = isSelected,
-                onClick = { onSelect(if (isSelected) "" else cat) },
-                label = { Text(cat, fontSize = 11.sp) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = ColorDMGold,
-                    selectedLabelColor = Color.White,
-                    containerColor = Color.White,
-                    labelColor = ColorGoldDark,
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = isSelected,
-                    borderColor = Color(0xFFDDC98A),
-                    selectedBorderColor = ColorDMGold,
-                ),
-            )
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDDC98A)),
+            shape = RoundedCornerShape(8.dp),
+        ) {
+            Text("Filtro", fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
 
-        if (overflow.isNotEmpty()) {
-            val overflowSelected = overflow.any { it.equals(selected, ignoreCase = true) }
-            Box {
-                FilterChip(
-                    selected = overflowSelected,
-                    onClick = { showDropdown = true },
-                    label = {
-                        Text(
-                            text = if (overflowSelected) selected else "Más ▾",
-                            fontSize = 11.sp,
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = ColorDMGold,
-                        selectedLabelColor = Color.White,
-                        containerColor = Color.White,
-                        labelColor = ColorGoldDark,
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = overflowSelected,
-                        borderColor = Color(0xFFDDC98A),
-                        selectedBorderColor = ColorDMGold,
-                    ),
+        // Botón Estado
+        OutlinedButton(
+            onClick = onStatusClick,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+            modifier = Modifier.height(32.dp),
+            colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = ColorGoldDark,
+            ),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDDC98A)),
+            shape = RoundedCornerShape(8.dp),
+        ) {
+            Text("Estado", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+
+        // Indicador de filtros activos
+        if (hasActiveFilters) {
+            Spacer(Modifier.weight(1f))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = activeFilterLabel,
+                    fontSize = 10.sp,
+                    color = ColorDMGold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 120.dp),
                 )
-                DropdownMenu(
-                    expanded = showDropdown,
-                    onDismissRequest = { showDropdown = false },
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .background(Color(0xFFE53935), RoundedCornerShape(4.dp))
+                        .clickable { onClearFilters() },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    overflow.forEach { cat ->
-                        val isSelected = selected.equals(cat, ignoreCase = true)
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = cat,
-                                    fontSize = 13.sp,
-                                    color = if (isSelected) ColorDMGold else ColorGoldDark,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    Text("✕", fontSize = 10.sp, color = Color.White, lineHeight = 10.sp)
+                }
+            }
+        }
+    }
+}
+
+private fun buildActiveFilterLabel(state: CatalogUiState): String {
+    val parts = mutableListOf<String>()
+    if (state.category.isNotEmpty()) parts.add(state.category)
+    if (state.season.isNotEmpty()) parts.add(state.season)
+    if (state.selectedStatuses.isNotEmpty()) parts.add("${state.selectedStatuses.size} estado(s)")
+    return parts.joinToString(" · ")
+}
+
+// ── Dialog: Filtro de categoría y temporada ───────────────────────────────────
+
+@Composable
+private fun FilterDialog(
+    categories: List<String>,
+    selectedCategory: String,
+    seasons: List<String>,
+    selectedSeason: String,
+    isLoadingSeasons: Boolean,
+    onCategorySelect: (String) -> Unit,
+    onSeasonSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = ColorSurface,
+            modifier = Modifier.fillMaxWidth(),
+            tonalElevation = 2.dp,
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    "Filtrar por categoría y temporada",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ColorGoldDark,
+                )
+                Spacer(Modifier.height(12.dp))
+
+                // Sección: categoría
+                Text("Categoría", fontSize = 11.sp, color = ColorGoldMuted, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(4.dp))
+
+                FilterOption(
+                    label = "Todas las categorías",
+                    selected = selectedCategory.isEmpty(),
+                    onClick = { onCategorySelect("") },
+                )
+                categories.forEach { cat ->
+                    FilterOption(
+                        label = cat,
+                        selected = selectedCategory.equals(cat, ignoreCase = true),
+                        onClick = { onCategorySelect(cat) },
+                    )
+                }
+
+                // Sección: temporada (solo si hay categoría seleccionada)
+                if (selectedCategory.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = Color(0xFFEBDFC4))
+                    Spacer(Modifier.height(12.dp))
+                    Text("Temporada", fontSize = 11.sp, color = ColorGoldMuted, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.height(4.dp))
+
+                    when {
+                        isLoadingSeasons -> {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().height(40.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    color = ColorDMGold,
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
                                 )
-                            },
-                            onClick = {
-                                onSelect(if (isSelected) "" else cat)
-                                showDropdown = false
-                            },
-                        )
+                            }
+                        }
+                        seasons.isEmpty() -> {
+                            Text(
+                                "Sin temporadas asignadas en esta categoría",
+                                fontSize = 12.sp,
+                                color = ColorGoldMuted,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            )
+                        }
+                        else -> {
+                            FilterOption(
+                                label = "Todas las temporadas",
+                                selected = selectedSeason.isEmpty(),
+                                onClick = { onSeasonSelect("") },
+                            )
+                            seasons.forEach { season ->
+                                FilterOption(
+                                    label = season,
+                                    selected = selectedSeason.equals(season, ignoreCase = true),
+                                    onClick = { onSeasonSelect(season) },
+                                )
+                            }
+                        }
                     }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text("Listo", color = ColorDMGold, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -310,10 +399,121 @@ private fun CategoryChips(
 }
 
 @Composable
-private fun ProductCard(
-    product: ProductSummary,
-    onClick: () -> Unit,
+private fun FilterOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = onClick,
+            colors = RadioButtonDefaults.colors(selectedColor = ColorDMGold),
+            modifier = Modifier.size(20.dp),
+        )
+        Text(label, fontSize = 13.sp, color = if (selected) ColorGoldDark else Color(0xFF555555))
+    }
+}
+
+// ── Dialog: Estado multiselección ─────────────────────────────────────────────
+
+@Composable
+private fun StatusDialog(
+    availableStatuses: List<String>,
+    selectedStatuses: List<String>,
+    onToggle: (String) -> Unit,
+    onClearAll: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
+    val allSelected = selectedStatuses.isEmpty()
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = ColorSurface,
+            modifier = Modifier.fillMaxWidth(),
+            tonalElevation = 2.dp,
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    "Filtrar por estado",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ColorGoldDark,
+                )
+                Spacer(Modifier.height(12.dp))
+
+                // Opción "Todos" — exclusiva
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { if (!allSelected) onClearAll() }
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Checkbox(
+                        checked = allSelected,
+                        onCheckedChange = { if (!allSelected) onClearAll() },
+                        colors = CheckboxDefaults.colors(checkedColor = ColorDMGold),
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text("Todos", fontSize = 13.sp, color = if (allSelected) ColorGoldDark else Color(0xFF555555))
+                }
+
+                if (availableStatuses.isEmpty()) {
+                    Text(
+                        "Cargando estados…",
+                        fontSize = 12.sp,
+                        color = ColorGoldMuted,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                } else {
+                    availableStatuses.forEach { status ->
+                        val isChecked = selectedStatuses.contains(status)
+                        val label = ProductStatus.from(status).label
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onToggle(status) }
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Checkbox(
+                                checked = isChecked,
+                                onCheckedChange = { onToggle(status) },
+                                colors = CheckboxDefaults.colors(checkedColor = ColorDMGold),
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                label,
+                                fontSize = 13.sp,
+                                color = if (isChecked) ColorGoldDark else Color(0xFF555555),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text("Listo", color = ColorDMGold, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+// ── Product card ──────────────────────────────────────────────────────────────
+
+@Composable
+private fun ProductCard(product: ProductSummary, onClick: () -> Unit) {
     val status = ProductStatus.from(product.status)
     val (statusColor, statusBg) = when (product.status) {
         "ACTIVE"       -> Color(0xFF2E7D32) to Color(0xFFE8F5E9)
@@ -334,12 +534,11 @@ private fun ProductCard(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Imagen de portada
         Box(
             modifier = Modifier
                 .size(52.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(ColorGoldLight),
+                .background(Color(0xFFF5EDD8)),
             contentAlignment = Alignment.Center,
         ) {
             if (product.coverImage != null) {
@@ -350,16 +549,10 @@ private fun ProductCard(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                Text(
-                    "DM",
-                    color = ColorGoldMuted,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+                Text("DM", color = ColorGoldMuted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
 
-        // Texto
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = product.title,
@@ -374,7 +567,6 @@ private fun ProductCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Precio con monospace visual
                 Text(
                     text = "$${"%.2f".format(product.price)}",
                     fontSize = 14.sp,
@@ -382,7 +574,6 @@ private fun ProductCard(
                     color = ColorDMGold,
                     letterSpacing = (-0.3).sp,
                 )
-                // Pill de estado
                 Box(
                     modifier = Modifier
                         .background(statusBg, RoundedCornerShape(4.dp))
@@ -395,33 +586,38 @@ private fun ProductCard(
                         color = statusColor,
                     )
                 }
+                // Pill de temporada (si tiene)
+                if (!product.season.isNullOrEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0xFFF5EDD8), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    ) {
+                        Text(
+                            text = product.season,
+                            fontSize = 9.sp,
+                            color = ColorGoldMuted,
+                        )
+                    }
+                }
             }
         }
 
-        // Flecha
         Text("›", fontSize = 18.sp, color = Color(0xFFDDC98A))
     }
 }
 
+// ── Estados vacíos y error ────────────────────────────────────────────────────
+
 @Composable
 private fun ErrorState(message: String, onRetry: () -> Unit) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(24.dp),
+        modifier = Modifier.fillMaxWidth().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = "⚠️",
-            fontSize = 32.sp,
-        )
-        Text(
-            message,
-            color = ColorGoldMuted,
-            fontSize = 13.sp,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
+        Text("⚠️", fontSize = 32.sp)
+        Text(message, color = ColorGoldMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
         TextButton(onClick = onRetry) {
             Text("Reintentar", color = ColorDMGold, fontWeight = FontWeight.SemiBold)
         }
@@ -429,21 +625,22 @@ private fun ErrorState(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun EmptyState(query: String) {
+private fun EmptyState(query: String, hasFilters: Boolean) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(32.dp),
+        modifier = Modifier.fillMaxWidth().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("🔍", fontSize = 32.sp)
         Text(
-            text = if (query.isEmpty()) "No hay productos disponibles"
-            else "Sin resultados para\n\"$query\"",
+            text = when {
+                query.isNotEmpty() -> "Sin resultados para\n\"$query\""
+                hasFilters         -> "Sin productos con estos filtros"
+                else               -> "No hay productos disponibles"
+            },
             color = ColorGoldMuted,
             fontSize = 13.sp,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            textAlign = TextAlign.Center,
         )
     }
 }

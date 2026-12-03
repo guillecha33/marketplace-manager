@@ -20,6 +20,7 @@ data class ProductSummary(
     @SerializedName("salePrice")  val salePrice: Double?,
     @SerializedName("status")     val status: String,
     @SerializedName("stock")      val stock: Int,
+    @SerializedName("season")     val season: String? = null,
     @SerializedName("coverImage") val coverImage: ProductImageMeta?,
 )
 
@@ -73,6 +74,18 @@ data class ListingDraft(
 
 data class CategoriesResponse(
     @SerializedName("categories") val categories: List<String>,
+)
+
+// ── Temporadas ────────────────────────────────────────────────────────────────
+
+data class SeasonsResponse(
+    @SerializedName("seasons") val seasons: List<String>,
+)
+
+// ── Estados ───────────────────────────────────────────────────────────────────
+
+data class StatusesResponse(
+    @SerializedName("statuses") val statuses: List<String>,
 )
 
 // ── Emparejamiento ────────────────────────────────────────────────────────────
