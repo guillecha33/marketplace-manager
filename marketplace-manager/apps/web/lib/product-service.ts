@@ -23,6 +23,7 @@ export const quickProductSchema = z.object({
   sku: z.string().optional(),
   category: z.string().default("Disfraces"),
   status: z.enum(["ACTIVE", "DRAFT"]).default("DRAFT"),
+  season: z.string().optional().default("General"),
 });
 
 export type QuickProductInput = z.input<typeof quickProductSchema>;
@@ -42,20 +43,22 @@ const AUDIENCE_LABEL: Record<string, string> = {
   adult: "Adulto",
 };
 
-function buildSku(title: string, description: string, category: string): string {
+function buildSku(title: string, description: string, category: string, seasonOverride?: string): string {
   const word =
     title
       .split(/[\s|,\-\/]+/)
       .map((w) => w.replace(/[^\wáéíóúñüÁÉÍÓÚÑÜ]/g, ""))
       .find((w) => w.length >= 3 && !/^\d+$/.test(w)) ?? category;
 
-  const text = (title + " " + description).toLowerCase();
-  let season = "General";
-  if (["halloween", "terror", "muertos", "catrina"].some((k) => text.includes(k))) season = "Halloween";
-  else if (["navidad", "navideño", "christmas"].some((k) => text.includes(k))) season = "Navidad";
-  else if (text.includes("carnaval")) season = "Carnaval";
-  else if (text.includes("primavera")) season = "Primavera";
-  else if (text.includes("verano")) season = "Verano";
+  let season = seasonOverride ?? "General";
+  if (!seasonOverride || seasonOverride === "General") {
+    const text = (title + " " + description).toLowerCase();
+    if (["halloween", "terror", "muertos", "catrina"].some((k) => text.includes(k))) season = "Halloween";
+    else if (["navidad", "navideño", "christmas"].some((k) => text.includes(k))) season = "Navidad";
+    else if (text.includes("carnaval")) season = "Carnaval";
+    else if (text.includes("primavera")) season = "Primavera";
+    else if (text.includes("verano")) season = "Verano";
+  }
 
   return `${word}-${season}-${new Date().getFullYear()}`;
 }
@@ -77,7 +80,7 @@ export async function createQuickProduct(input: QuickProductInput): Promise<Crea
   const audienceLabel = AUDIENCE_LABEL[data.audience] ?? "Adulto";
 
   // Usar SKU sugerido por el cliente o generarlo desde el título
-  const skuBase = data.sku ?? buildSku(data.title, data.description ?? "", data.category);
+  const skuBase = data.sku ?? buildSku(data.title, data.description ?? "", data.category, data.season);
   const sku = await uniqueSku(skuBase);
 
   // Precio 0 = pendiente → siempre DRAFT
@@ -93,6 +96,7 @@ export async function createQuickProduct(input: QuickProductInput): Promise<Crea
       status: finalStatus,
       stock: data.stock,
       tags: data.tags ?? "",
+      season: data.season ?? "General",
     },
   });
 
