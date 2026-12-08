@@ -66,8 +66,9 @@ const nextConfig: NextConfig = {
    */
   images: {
     remotePatterns: [
-      { protocol: "http", hostname: "localhost" },
+      { protocol: "http",  hostname: "localhost" },
       { protocol: "https", hostname: "manager.disfracesmary.com" },
+      { protocol: "https", hostname: "staging-manager.disfracesmary.com" },
     ],
   },
 };
