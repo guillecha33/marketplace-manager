@@ -28,6 +28,7 @@ interface Product {
   category: string;
   status: string;
   stock: number;
+  season: string;
   images: { url: string; isCover: boolean }[];
   _count?: { listings: number };
 }
@@ -38,6 +39,7 @@ export default function CatalogPage() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");
+  const [season, setSeason] = useState("");
 
   const fetchProducts = useCallback(async () => {
     setLoading(true);
@@ -54,6 +56,9 @@ export default function CatalogPage() {
       setLoading(false);
     }
   }, [search, category, status]);
+
+  // Temporadas disponibles (derivadas de los productos cargados)
+  const seasons = [...new Set(products.map((p) => p.season).filter(Boolean))].sort();
 
   useEffect(() => { fetchProducts(); }, [fetchProducts]);
 
@@ -121,6 +126,19 @@ export default function CatalogPage() {
             ))}
           </SelectContent>
         </Select>
+        {seasons.length > 0 && (
+          <Select value={season} onValueChange={setSeason}>
+            <SelectTrigger className="w-36 h-9 border-dm-border text-sm">
+              <SelectValue placeholder="Temporada" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas</SelectItem>
+              {seasons.map((s) => (
+                <SelectItem key={s} value={s}>{s}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
 
       {/* Grid */}
@@ -144,7 +162,9 @@ export default function CatalogPage() {
         />
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-          {products.map((product) => {
+          {products
+            .filter((p) => !season || season === "all" || p.season === season)
+            .map((product) => {
             const cover = product.images.find((i) => i.isCover);
             return (
               <Link key={product.id} href={`/catalog/${product.id}`}>
@@ -175,9 +195,14 @@ export default function CatalogPage() {
                       </span>
                       <StatusBadge status={product.status} />
                     </div>
-                    <p className="text-[10px] text-dm-text-muted mt-1.5">
-                      Stock: {product.stock}
-                    </p>
+                    <div className="flex items-center justify-between mt-1.5">
+                      <p className="text-[10px] text-dm-text-muted">Stock: {product.stock}</p>
+                      {product.season && product.season !== "General" && (
+                        <span className="text-[9px] bg-dm-surface-2 text-dm-gold px-1.5 py-0.5 rounded-full border border-dm-gold/20 truncate max-w-[70px]">
+                          {product.season}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </article>
               </Link>

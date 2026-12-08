@@ -13,7 +13,11 @@ import type { NextAuthConfig } from "next-auth";
 
 export const authConfig: NextAuthConfig = {
   pages: { signIn: "/login" },
-  session: { strategy: "jwt" },
+  session: {
+    strategy: "jwt",
+    maxAge:    30 * 24 * 60 * 60, // 30 días — sesión duradera para uso familiar
+    updateAge: 24 * 60 * 60,      // renueva la cookie una vez al día
+  },
   providers: [],
   callbacks: {
     jwt({ token, user }) {

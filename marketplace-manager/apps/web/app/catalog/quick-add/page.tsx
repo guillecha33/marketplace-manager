@@ -469,8 +469,9 @@ export default function QuickAddPage() {
 
       const product = await res.json();
 
-      // Subir fotos — una sola petición con clave "files" (lo que espera la API)
-      // La portada va primero para que la API la marque como cover automáticamente
+      // Subir fotos — portada primero para que la API la marque como cover
+      let photoFailed = false;
+      let photoFailReason = "";
       if (photos.length > 0) {
         const fd = new FormData();
         const ordered = [
@@ -478,12 +479,23 @@ export default function QuickAddPage() {
           ...photos.filter((_, i) => i !== coverIndex),
         ];
         ordered.forEach((p) => fd.append("files", p.file));
-        await fetch(`/api/products/${product.productId}/images`, {
-          method: "POST", body: fd,
-        }).catch(() => {});
+        try {
+          const photoRes = await fetch(`/api/products/${product.productId}/images`, {
+            method: "POST", body: fd,
+          });
+          if (!photoRes.ok) {
+            const photoErr = await photoRes.json().catch(() => ({}));
+            photoFailed = true;
+            photoFailReason = (photoErr as { error?: string }).error
+              ?? `Error ${photoRes.status} al subir fotos`;
+          }
+        } catch {
+          photoFailed = true;
+          photoFailReason = "Sin conexión al subir las fotos";
+        }
       }
 
-      // Actualizar salePrice si se proporcionó (PATCH adicional)
+      // Actualizar salePrice si se proporcionó
       if (salePriceNum > 0) {
         await fetch(`/api/products/${product.productId}`, {
           method: "PUT",
@@ -492,10 +504,18 @@ export default function QuickAddPage() {
         }).catch(() => {});
       }
 
-      toast({
-        title: asDraft ? "Borrador guardado" : "¡Producto registrado!",
-        description: product.title,
-      });
+      if (photoFailed) {
+        toast({
+          title: asDraft ? "Borrador guardado — fotos no subidas" : "Producto registrado — fotos no subidas",
+          description: `${photoFailReason}. Puedes agregar las fotos desde la página del producto.`,
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: asDraft ? "Borrador guardado" : "¡Producto registrado!",
+          description: product.title,
+        });
+      }
       window.location.href = `/catalog/${product.productId}`;
     } catch (err) {
       toast({
