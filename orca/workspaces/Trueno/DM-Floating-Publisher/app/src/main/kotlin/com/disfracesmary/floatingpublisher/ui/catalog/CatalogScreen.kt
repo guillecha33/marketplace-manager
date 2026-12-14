@@ -62,6 +62,10 @@ fun CatalogScreen(
         if (state.isUnauthorized) onUnauthorized()
     }
 
+    LaunchedEffect(showFilterDialog) {
+        if (showFilterDialog) viewModel.refreshSeasons()
+    }
+
     // Box raíz: permite superponer los diálogos inline sin crear ventanas Android
     // (Dialog{} de Compose necesita token de Activity — no disponible en un Service)
     Box(modifier = Modifier.fillMaxSize()) {

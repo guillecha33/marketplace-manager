@@ -19,13 +19,26 @@ data class CatalogUiState(
     val isLoadingMore: Boolean = false,
     val error: String? = null,
     val isUnauthorized: Boolean = false,
+    // Búsqueda
     val query: String = "",
+    // Filtro: categoría
     val category: String = "",
     val availableCategories: List<String> = emptyList(),
+    // Filtro: temporada (dependiente de categoría)
+    val season: String = "",
+    val availableSeasons: List<String> = emptyList(),
+    val isLoadingSeasons: Boolean = false,
+    // Filtro: estados (multiselección)
+    val selectedStatuses: List<String> = emptyList(),
+    val availableStatuses: List<String> = emptyList(),
+    // Paginación
     val page: Int = 1,
     val totalPages: Int = 1,
     val hasMore: Boolean = false,
-)
+) {
+    val hasActiveFilters: Boolean
+        get() = category.isNotEmpty() || season.isNotEmpty() || selectedStatuses.isNotEmpty()
+}
 
 @OptIn(FlowPreview::class)
 class CatalogViewModel(private val repository: ProductRepository) : ViewModel() {
@@ -37,11 +50,9 @@ class CatalogViewModel(private val repository: ProductRepository) : ViewModel() 
     private val debounceMs = 400L
 
     init {
-        // Solo cargar si ya hay token — evita setear isUnauthorized=true antes
-        // del emparejamiento, lo que causaría que CatalogScreen borrara el token
-        // recién guardado al navegar a Catalog por primera vez.
         if (repository.isPaired) {
             loadCategories()
+            loadStatuses()
             loadProducts()
         }
     }
@@ -55,6 +66,32 @@ class CatalogViewModel(private val repository: ProductRepository) : ViewModel() 
         }
     }
 
+    private fun loadStatuses() {
+        viewModelScope.launch {
+            val result = repository.getStatuses()
+            if (result is ApiResult.Success) {
+                _state.value = _state.value.copy(availableStatuses = result.data.statuses)
+            }
+        }
+    }
+
+    private fun loadSeasons(category: String) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(isLoadingSeasons = true)
+            val result = repository.getSeasons(category = category)
+            _state.value = _state.value.copy(
+                isLoadingSeasons = false,
+                availableSeasons = if (result is ApiResult.Success) result.data.seasons else emptyList(),
+            )
+        }
+    }
+
+    /** Recarga las temporadas para la categoría actualmente seleccionada. */
+    fun refreshSeasons() {
+        val category = _state.value.category
+        if (category.isNotEmpty()) loadSeasons(category)
+    }
+
     fun onSearchQuery(query: String) {
         _state.value = _state.value.copy(query = query, page = 1)
         searchJob?.cancel()
@@ -65,7 +102,45 @@ class CatalogViewModel(private val repository: ProductRepository) : ViewModel() 
     }
 
     fun onCategoryFilter(category: String) {
-        _state.value = _state.value.copy(category = category, page = 1)
+        val current = _state.value
+        // Limpiar temporada si cambia la categoría
+        val newSeason = if (category != current.category) "" else current.season
+        _state.value = current.copy(
+            category = category,
+            season = newSeason,
+            availableSeasons = emptyList(),
+            page = 1,
+        )
+        // Cargar temporadas disponibles para la nueva categoría
+        loadSeasons(category)
+        loadProducts(reset = true)
+    }
+
+    fun onSeasonFilter(season: String) {
+        _state.value = _state.value.copy(season = season, page = 1)
+        loadProducts(reset = true)
+    }
+
+    fun onStatusToggle(status: String) {
+        val current = _state.value.selectedStatuses.toMutableList()
+        if (current.contains(status)) current.remove(status) else current.add(status)
+        _state.value = _state.value.copy(selectedStatuses = current, page = 1)
+        loadProducts(reset = true)
+    }
+
+    fun onClearStatuses() {
+        _state.value = _state.value.copy(selectedStatuses = emptyList(), page = 1)
+        loadProducts(reset = true)
+    }
+
+    fun onClearAllFilters() {
+        _state.value = _state.value.copy(
+            category = "",
+            season = "",
+            availableSeasons = emptyList(),
+            selectedStatuses = emptyList(),
+            page = 1,
+        )
         loadProducts(reset = true)
     }
 
@@ -86,6 +161,8 @@ class CatalogViewModel(private val repository: ProductRepository) : ViewModel() 
             when (val result = repository.getProducts(
                 search = currentState.query,
                 category = currentState.category,
+                season = currentState.season,
+                statuses = currentState.selectedStatuses,
                 page = page,
                 limit = 20,
             )) {
