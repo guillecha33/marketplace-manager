@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
-import { mockApiAuth, mockAuthenticatedSession } from "./helpers/mock-auth";
+import {
+  mockApiAuth,
+  mockAuthenticatedSession,
+  mockUnauthenticated,
+} from "./helpers/mock-auth";
 vi.mock("@/lib/api-auth", () => mockApiAuth);
 
 const mockDb = {
@@ -21,7 +25,19 @@ const { GET, POST } = await import("../app/api/listings/route");
 const { PUT, DELETE } = await import("../app/api/listings/[id]/route");
 
 describe("POST /api/listings", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost/api/listings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ productId: "p1", fbUrl: "https://www.facebook.com/marketplace/item/1" }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
 
   it("crea listing con URL válida de Marketplace", async () => {
     const created = {
@@ -91,7 +107,7 @@ describe("POST /api/listings", () => {
 });
 
 describe("PUT /api/listings/[id]", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
 
   const fakeListing = {
     id: "lst-1",
@@ -100,6 +116,18 @@ describe("PUT /api/listings/[id]", () => {
     product: { id: "prod-1", images: [] },
     draft: null,
   };
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost/api/listings/lst-1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "PUBLISHED" }),
+    });
+    const res = await PUT(req, { params: Promise.resolve({ id: "lst-1" }) });
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
 
   it("actualiza estado a PUBLISHED → auto-establece confirmedAt y publishedAt", async () => {
     mockDb.listing.findUnique.mockResolvedValue({ status: "PENDING", productId: "prod-1" });
@@ -194,7 +222,6 @@ describe("DELETE /api/listings/[id]", () => {
   });
 
   it("sin sesión → 401", async () => {
-    const { mockUnauthenticated } = await import("./helpers/mock-auth");
     mockUnauthenticated();
 
     const req = new NextRequest("http://localhost:3000/api/listings/lst-1", {
@@ -208,6 +235,14 @@ describe("DELETE /api/listings/[id]", () => {
 
 describe("GET /api/listings", () => {
   beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost:3000/api/listings");
+    const res = await GET(req);
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
 
   it("retorna lista de listings", async () => {
     mockDb.listing.findMany.mockResolvedValue([
