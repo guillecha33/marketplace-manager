@@ -37,6 +37,7 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get("search") || "";
     const category = searchParams.get("category") || "";
     const status = searchParams.get("status") || "";
+    const season = searchParams.get("season") || "";
     // Solo ADMIN puede ver productos con borrado lógico aplicado
     const userRole = (s.user as { role?: string }).role;
     const includeDeleted = userRole === "ADMIN" && searchParams.get("includeDeleted") === "true";
@@ -58,6 +59,7 @@ export async function GET(request: NextRequest) {
             : {},
           category ? { category } : {},
           status ? { status } : {},
+          season ? { season: { equals: season, mode: "insensitive" as const } } : {},
         ],
       },
       include: {
