@@ -40,11 +40,10 @@ export async function GET(request: NextRequest) {
   const search   = searchParams.get("search")?.trim() ?? "";
   const category = searchParams.get("category")?.trim() ?? "";
   const season   = searchParams.get("season")?.trim() ?? "";
-  const page  = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
-  const limit = Math.min(
-    MAX_PAGE_SIZE,
-    Math.max(1, parseInt(searchParams.get("limit") ?? String(DEFAULT_PAGE_SIZE), 10))
-  );
+  const rawPage  = parseInt(searchParams.get("page") ?? "1", 10);
+  const rawLimit = parseInt(searchParams.get("limit") ?? String(DEFAULT_PAGE_SIZE), 10);
+  const page  = Math.max(1, isNaN(rawPage)  ? 1 : rawPage);
+  const limit = Math.min(MAX_PAGE_SIZE, Math.max(1, isNaN(rawLimit) ? DEFAULT_PAGE_SIZE : rawLimit));
   const skip = (page - 1) * limit;
 
   // Parsear y validar estados — rechazar valores desconocidos silenciosamente
