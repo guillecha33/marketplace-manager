@@ -304,6 +304,42 @@ mockAuthenticatedSession("ADMIN");
     const res = await PUT(req, { params: Promise.resolve({ id: "no-existe" }) });
     expect(res.status).toBe(404);
   });
+
+  it("season se normaliza al actualizar (halloween → Halloween)", async () => {
+    mockAuthenticatedSession("ADMIN");
+    const req = new NextRequest("http://localhost:3000/api/products/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ season: "halloween" }),
+    });
+
+    await PUT(req, { params: Promise.resolve({ id: "p1" }) });
+
+    const updateData = mockDb.product.update.mock.calls[0][0].data;
+    expect(updateData.season).toBe("Halloween");
+  });
+
+  it("restore=true con status explícito usa el status proporcionado (no fuerza ACTIVE)", async () => {
+    mockAuthenticatedSession("ADMIN");
+    mockDb.product.findUnique.mockResolvedValue({
+      ...currentProduct,
+      deletedAt: new Date("2026-01-01"),
+    });
+    mockDb.product.update.mockResolvedValue({ ...updatedProduct, deletedAt: null, status: "PAUSED" });
+
+    const req = new NextRequest("http://localhost:3000/api/products/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ restore: true, status: "PAUSED" }),
+    });
+
+    await PUT(req, { params: Promise.resolve({ id: "p1" }) });
+
+    const updateData = mockDb.product.update.mock.calls[0][0].data;
+    expect(updateData.deletedAt).toBeNull();
+    // status viene del body → no se sobreescribe con ACTIVE
+    expect(updateData.status).toBe("PAUSED");
+  });
 });
 
 describe("GET /api/products/[id]", () => {
