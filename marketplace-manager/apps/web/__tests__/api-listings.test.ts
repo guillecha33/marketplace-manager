@@ -14,6 +14,7 @@ const mockDb = {
     findUnique: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
+    deleteMany: vi.fn(),
   },
   productAuditLog: {
     create: vi.fn().mockResolvedValue({}),
@@ -202,13 +203,26 @@ describe("PUT /api/listings/[id]", () => {
     const res = await PUT(req, { params: Promise.resolve({ id: "lst-1" }) });
     expect(res.status).toBe(400);
   });
+
+  it("listing inexistente → 404", async () => {
+    mockDb.listing.findUnique.mockResolvedValue(null);
+
+    const req = new NextRequest("http://localhost:3000/api/listings/not-found", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "PUBLISHED" }),
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "not-found" }) });
+    expect(res.status).toBe(404);
+  });
 });
 
 describe("DELETE /api/listings/[id]", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
 
   it("elimina listing y retorna success:true", async () => {
-    mockDb.listing.delete.mockResolvedValue({ id: "lst-1" });
+    mockDb.listing.deleteMany.mockResolvedValue({ count: 1 });
 
     const req = new NextRequest("http://localhost:3000/api/listings/lst-1", {
       method: "DELETE",
@@ -218,7 +232,18 @@ describe("DELETE /api/listings/[id]", () => {
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.success).toBe(true);
-    expect(mockDb.listing.delete).toHaveBeenCalledWith({ where: { id: "lst-1" } });
+    expect(mockDb.listing.deleteMany).toHaveBeenCalledWith({ where: { id: "lst-1" } });
+  });
+
+  it("listing inexistente → 404", async () => {
+    mockDb.listing.deleteMany.mockResolvedValue({ count: 0 });
+
+    const req = new NextRequest("http://localhost:3000/api/listings/not-found", {
+      method: "DELETE",
+    });
+
+    const res = await DELETE(req, { params: Promise.resolve({ id: "not-found" }) });
+    expect(res.status).toBe(404);
   });
 
   it("sin sesión → 401", async () => {

@@ -24,6 +24,7 @@ export async function PUT(
 
     // Cargar estado anterior para detectar confirmación de publicación
     const previous = await db.listing.findUnique({ where: { id }, select: { status: true, productId: true } });
+    if (!previous) return NextResponse.json({ error: "Publicación no encontrada" }, { status: 404 });
 
     // If confirming as published, set confirmedAt
     const updateData: Record<string, unknown> = { ...data };
@@ -74,7 +75,10 @@ export async function DELETE(
   if (s instanceof Response) return s;
   try {
     const { id } = await params;
-    await db.listing.delete({ where: { id } });
+    const result = await db.listing.deleteMany({ where: { id } });
+    if (result.count === 0) {
+      return NextResponse.json({ error: "Publicación no encontrada" }, { status: 404 });
+    }
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting listing:", error instanceof Error ? error.message : String(error));

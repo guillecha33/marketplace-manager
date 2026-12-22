@@ -50,7 +50,10 @@ export async function DELETE(
       return NextResponse.json({ error: "variantId requerido" }, { status: 400 });
     }
 
-    await db.productVariant.delete({ where: { id: variantId, productId: id } });
+    const result = await db.productVariant.deleteMany({ where: { id: variantId, productId: id } });
+    if (result.count === 0) {
+      return NextResponse.json({ error: "Variante no encontrada" }, { status: 404 });
+    }
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting variant:", error instanceof Error ? error.message : String(error));

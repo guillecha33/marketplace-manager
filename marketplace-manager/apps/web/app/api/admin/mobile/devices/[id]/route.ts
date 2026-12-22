@@ -22,13 +22,16 @@ export async function PATCH(
   const body = await request.json().catch(() => ({}));
   const revoke = body.revoke === true;
 
-  const device = await db.mobileDevice.update({
-    where: { id },
-    data: { revokedAt: revoke ? new Date() : null },
-    select: { id: true, name: true, revokedAt: true },
-  });
-
-  return NextResponse.json(device);
+  try {
+    const device = await db.mobileDevice.update({
+      where: { id },
+      data: { revokedAt: revoke ? new Date() : null },
+      select: { id: true, name: true, revokedAt: true },
+    });
+    return NextResponse.json(device);
+  } catch {
+    return NextResponse.json({ error: "Dispositivo no encontrado" }, { status: 404 });
+  }
 }
 
 // DELETE — eliminar dispositivo permanentemente
@@ -43,6 +46,9 @@ export async function DELETE(
   if (authErr) return authErr;
 
   const { id } = await params;
-  await db.mobileDevice.delete({ where: { id } });
+  const result = await db.mobileDevice.deleteMany({ where: { id } });
+  if (result.count === 0) {
+    return NextResponse.json({ error: "Dispositivo no encontrado" }, { status: 404 });
+  }
   return NextResponse.json({ deleted: true });
 }
