@@ -18,37 +18,22 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { extractBearerToken, hashToken } from "@/lib/mobile-auth";
 import { isValidMobileStatus } from "@/lib/product-statuses";
+import { authenticateMobileDevice } from "@/lib/mobile-api-auth";
 
 const LAST_SEEN_INTERVAL_MS = 60_000;
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
 
-async function authenticateMobile(request: NextRequest) {
-  const token = extractBearerToken(request.headers.get("authorization"));
-  if (!token) return null;
-  const tokenHash = hashToken(token);
-  const device = await db.mobileDevice.findFirst({
-    where: { tokenHash, revokedAt: null },
-    select: { id: true, lastSeenAt: true },
-  });
-  if (!device) return null;
-  if (
-    !device.lastSeenAt ||
-    Date.now() - device.lastSeenAt.getTime() > LAST_SEEN_INTERVAL_MS
-  ) {
-    db.mobileDevice
-      .update({ where: { id: device.id }, data: { lastSeenAt: new Date() } })
-      .catch(() => {});
-  }
-  return device;
-}
-
 export async function GET(request: NextRequest) {
-  const device = await authenticateMobile(request);
+  const device = await authenticateMobileDevice(request.headers.get("authorization"));
   if (!device) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  }
+
+  // Actualizar lastSeenAt de forma diferida (máx. una vez cada 60s por dispositivo)
+  if (!device.lastSeenAt || Date.now() - device.lastSeenAt.getTime() > LAST_SEEN_INTERVAL_MS) {
+    db.mobileDevice.update({ where: { id: device.id }, data: { lastSeenAt: new Date() } }).catch(() => {});
   }
 
   const { searchParams } = new URL(request.url);
