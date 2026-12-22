@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
                 ],
               }
             : {},
-          category ? { category } : {},
+          category ? { category: { equals: category, mode: "insensitive" as const } } : {},
           status ? { status } : {},
           season ? { season: { equals: season, mode: "insensitive" as const } } : {},
         ],

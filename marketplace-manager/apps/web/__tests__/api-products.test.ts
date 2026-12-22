@@ -71,6 +71,18 @@ describe("GET /api/products", () => {
     expect(JSON.stringify(callArgs.where)).toContain("Disfraces");
   });
 
+  it("filtro ?category= pasa mode:insensitive al where de Prisma", async () => {
+    mockDb.product.findMany.mockResolvedValue([]);
+
+    const req = new NextRequest("http://localhost:3000/api/products?category=Disfraces");
+    await GET(req);
+
+    const { where } = mockDb.product.findMany.mock.calls[0][0];
+    const whereStr = JSON.stringify(where);
+    expect(whereStr).toContain("Disfraces");
+    expect(whereStr).toContain("insensitive");
+  });
+
   it("filtro ?season= pasa mode:insensitive al where de Prisma", async () => {
     mockDb.product.findMany.mockResolvedValue([]);
 
