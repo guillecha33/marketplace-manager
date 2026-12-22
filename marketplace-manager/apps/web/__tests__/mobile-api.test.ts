@@ -336,6 +336,63 @@ describe("GET /api/mobile/products", () => {
     expect(res.status).toBe(200);
     expect(data.limit).toBe(50);
   });
+
+  it("filtro por season pasa el parámetro al where de Prisma", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.$transaction.mockResolvedValue([[], 0]);
+
+    const req = makeAuthRequest(
+      "http://localhost/api/mobile/products?season=Halloween",
+      VALID_TOKEN
+    );
+    await productsGET(req);
+
+    const whereArg = mockDb.product.findMany.mock.calls[0][0].where;
+    expect(whereArg.season).toEqual({ equals: "Halloween", mode: "insensitive" });
+  });
+
+  it("filtro por category pasa el parámetro al where de Prisma", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.$transaction.mockResolvedValue([[], 0]);
+
+    const req = makeAuthRequest(
+      "http://localhost/api/mobile/products?category=Disfraces",
+      VALID_TOKEN
+    );
+    await productsGET(req);
+
+    const whereArg = mockDb.product.findMany.mock.calls[0][0].where;
+    expect(whereArg.category).toEqual({ equals: "Disfraces", mode: "insensitive" });
+  });
+
+  it("filtro status=ACTIVE aplica { in: ['ACTIVE'] } al where", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.$transaction.mockResolvedValue([[], 0]);
+
+    const req = makeAuthRequest(
+      "http://localhost/api/mobile/products?status=ACTIVE",
+      VALID_TOKEN
+    );
+    await productsGET(req);
+
+    const whereArg = mockDb.product.findMany.mock.calls[0][0].where;
+    expect(whereArg.status).toEqual({ in: ["ACTIVE"] });
+  });
+
+  it("status desconocido (DRAFT) se ignora → where.status queda en { not: 'DRAFT' }", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.$transaction.mockResolvedValue([[], 0]);
+
+    const req = makeAuthRequest(
+      "http://localhost/api/mobile/products?status=DRAFT",
+      VALID_TOKEN
+    );
+    await productsGET(req);
+
+    // DRAFT no es un estado móvil válido → se ignora → vuelve al default { not: "DRAFT" }
+    const whereArg = mockDb.product.findMany.mock.calls[0][0].where;
+    expect(whereArg.status).toEqual({ not: "DRAFT" });
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
