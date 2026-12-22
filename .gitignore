@@ -25,3 +25,27 @@ marketplace-manager/apps/web/public/uploads/
 # OS
 .DS_Store
 Thumbs.db
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Build artifacts y tarballs de despliegue
+publicador-standalone-*.tar.gz
+publicador-standalone-*.tar.gz.sha256
+artifact-deploy/
+
+# Logs de aplicación
+nextjs.log
+*.log
+
+# Informes y reportes generados
+informe-droplet-*.txt
+
+# Herramientas de agente / orquestación
+.agents/
+orquestador/
+skills-lock.json
+
+# Scripts de prueba con credenciales de desarrollo
+docker-test.sh
+upload-test-images.mjs

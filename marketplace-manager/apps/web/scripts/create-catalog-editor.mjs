@@ -1,0 +1,82 @@
+#!/usr/bin/env node
+/**
+ * Crea un usuario con rol CATALOG_EDITOR.
+ * Genera una contraseña aleatoria de 4 palabras y la muestra UNA SOLA VEZ.
+ *
+ * Uso:    node scripts/create-catalog-editor.mjs [email]
+ * Ejemplo: node scripts/create-catalog-editor.mjs mari@example.com
+ */
+
+import { PrismaClient } from "@prisma/client";
+import bcrypt from "bcryptjs";
+
+// Lista de 100 palabras comunes en español, fáciles de escribir en móvil.
+// Solo minúsculas, sin acentos, sin caracteres especiales.
+const PALABRAS = [
+  "luna", "pera", "casa", "mesa", "silla", "agua", "nube", "rosa",
+  "campo", "rio", "pan", "luz", "vela", "llave", "cama", "mapa",
+  "libro", "copa", "flor", "lago", "monte", "plato", "taza", "pato",
+  "gato", "perro", "limon", "mango", "coco", "fruta", "verde", "azul",
+  "blanco", "rojo", "boca", "brazo", "mano", "dedo", "pie", "cara",
+  "ojo", "nariz", "pelo", "tierra", "fuego", "viento", "mar", "sol",
+  "noche", "dia", "tarde", "manana", "semana", "mes", "ano", "hora",
+  "minuto", "tiempo", "camino", "puerta", "ventana", "techo", "piso",
+  "jardin", "cocina", "sala", "cuarto", "bano", "patio", "calle",
+  "plaza", "parque", "tienda", "banco", "escuela", "iglesia", "hotel",
+  "tren", "carro", "bici", "barco", "avion", "vuelo", "viaje", "mapa",
+  "ciudad", "pueblo", "pais", "mundo", "persona", "amigo", "familia",
+  "nino", "adulto", "mujer", "hombre", "madre", "padre", "hijo",
+];
+
+function generarContrasena() {
+  const seleccion = [];
+  while (seleccion.length < 4) {
+    const palabra = PALABRAS[Math.floor(Math.random() * PALABRAS.length)];
+    if (!seleccion.includes(palabra)) seleccion.push(palabra);
+  }
+  return seleccion.join("");
+}
+
+async function main() {
+  const email = process.argv[2];
+  if (!email) {
+    console.error("Uso: node scripts/create-catalog-editor.mjs <email>");
+    process.exit(1);
+  }
+
+  const contrasena = generarContrasena();
+  const hash = await bcrypt.hash(contrasena, 12);
+
+  const db = new PrismaClient();
+  try {
+    const user = await db.user.create({
+      data: {
+        email,
+        name: "Mari",
+        passwordHash: hash,
+        role: "CATALOG_EDITOR",
+      },
+    });
+
+    console.log("\n Usuario creado exitosamente");
+    console.log("─────────────────────────────────");
+    console.log("  Nombre: Mari");
+    console.log("  Email: ", email);
+    console.log("  Rol:    CATALOG_EDITOR");
+    console.log("  ID:    ", user.id);
+    console.log("\n  Contraseña (guárdala ahora — no se puede recuperar):");
+    console.log(" ", contrasena);
+    console.log("─────────────────────────────────\n");
+  } catch (error) {
+    if (error.code === "P2002") {
+      console.error("Error: Ya existe un usuario con ese email.");
+    } else {
+      console.error("Error:", error.message);
+    }
+    process.exit(1);
+  } finally {
+    await db.$disconnect();
+  }
+}
+
+main();
