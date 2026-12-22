@@ -172,7 +172,8 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 | Tras /loop iteración 5 | 605 |
 | Tras /loop iteración 6 | 614 |
 | Tras /loop iteración 7 | 618 |
-| Tras /loop iteración 8 (actual) | **627** |
+| Tras /loop iteración 8 | 627 |
+| Tras /loop iteración 9 (actual) | **628** |
 
 ---
 
@@ -201,8 +202,16 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 
 ---
 
-## ITERACIÓN /loop — 2026-12-21 (iteración 8)
-_(En progreso)_
+### Fix: NaN en page/limit de GET /api/mobile/products
+**Estado:** ✅ Completado (commit `dd585dd`)
+**Causa:** `Math.max(1, NaN) = NaN` → `skip=NaN` → error 500 de Prisma en lugar de usar el default.
+**Fix:** `isNaN` guard con fallback: `page=abc` usa page=1, `limit=xyz` usa DEFAULT_PAGE_SIZE.
+**Tests:** Test de regresión: `?page=abc&limit=xyz → 200` con valores por defecto.
+
+### Fix: NaN en safetyMinutes de GET /api/admin/storage-cleanup/reconcile
+**Estado:** ✅ Completado (commit `344cfc8`)
+**Causa:** Con `safetyPeriodMs=NaN`, `ageMs < NaN` siempre es false → todos los archivos se marcarían `safeToDelete:true` en el informe de auditoría.
+**Fix:** `isNaN` guard con fallback al DEFAULT_SAFETY_PERIOD_MS del módulo.
 
 ---
 
