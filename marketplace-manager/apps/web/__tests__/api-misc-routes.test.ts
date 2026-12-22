@@ -10,7 +10,11 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
-import { mockApiAuth, mockAuthenticatedSession } from "./helpers/mock-auth";
+import {
+  mockApiAuth,
+  mockAuthenticatedSession,
+  mockUnauthenticated,
+} from "./helpers/mock-auth";
 
 vi.mock("@/lib/api-auth", () => mockApiAuth);
 
@@ -96,6 +100,14 @@ describe("POST /api/products/[id]/variants", () => {
 describe("DELETE /api/products/[id]/variants", () => {
   beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
 
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost/api/products/p1/variants?variantId=v1", { method: "DELETE" });
+    const res = await variantsDELETE(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
+
   it("elimina variante → success:true", async () => {
     mockDb.productVariant.delete.mockResolvedValue({});
 
@@ -129,6 +141,13 @@ describe("DELETE /api/products/[id]/variants", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 describe("GET /api/seasons", () => {
   beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const res = await seasonsGET();
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
 
   it("retorna lista ordenada de temporadas únicas", async () => {
     mockDb.product.findMany.mockResolvedValue([
@@ -169,6 +188,13 @@ describe("GET /api/seasons", () => {
 describe("GET /api/templates", () => {
   beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
 
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const res = await templatesGET();
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
+
   it("retorna lista de plantillas", async () => {
     mockDb.template.findMany.mockResolvedValue([
       { id: "t1", name: "Básica", titleTpl: "{{title}}", descTpl: "Desc" },
@@ -183,6 +209,18 @@ describe("GET /api/templates", () => {
 
 describe("POST /api/templates", () => {
   beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost/api/templates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "T", titleTpl: "X", descTpl: "Y" }),
+    });
+    const res = await templatesPOST(req);
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
 
   it("crea plantilla con datos válidos → 201", async () => {
     const created = { id: "t2", name: "Nueva", titleTpl: "T {{title}}", descTpl: "D {{desc}}", category: "general" };
@@ -216,6 +254,14 @@ describe("POST /api/templates", () => {
 describe("GET /api/drafts", () => {
   beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
 
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost/api/drafts");
+    const res = await draftsGET(req);
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
+
   it("retorna lista de borradores", async () => {
     mockDb.listingDraft.findMany.mockResolvedValue([
       { id: "d1", productId: "p1", title: "Borrador 1", product: {}, template: null },
@@ -241,6 +287,18 @@ describe("GET /api/drafts", () => {
 
 describe("POST /api/drafts", () => {
   beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost/api/drafts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ productId: "p1", title: "T", description: "D" }),
+    });
+    const res = await draftsPOST(req);
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
 
   it("crea borrador con datos válidos → 201", async () => {
     const created = {
