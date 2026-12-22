@@ -143,6 +143,23 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 
 ---
 
+### Refactor: mobile/images/[id] usa authenticateMobileDevice + 8 tests nuevos
+**Estado:** ✅ Completado
+**Fix:** Último endpoint móvil con autenticación inline; refactorizado como los demás.
+**Tests:** 401, 404 (no encontrado/sin key), spaces→redirect, local jpg/png, gif→404, driver error.
+
+### Tests: processSyncQueue (6 tests nuevos)
+**Estado:** ✅ Completado
+**Causa:** `processSyncQueue` sin cobertura pese a ser crítica para la cola DM↔Publicador.
+**Fix:** Cubrir: sin config, cola vacía, create exitoso, idempotencia dmId, backoff intento 2, FAILED intento 3.
+
+### Tests: 401 faltantes en groups, generate, quick-add, products, images (10 tests)
+**Estado:** ✅ Completado
+**Causa:** Múltiples archivos usaban `mockApiAuth` pero nunca llamaban `mockUnauthenticated`.
+**Fix:** Agregar beforeEach con `mockAuthenticatedSession()` + test 401 en cada describe afectado.
+
+---
+
 ## Métricas de tests
 | Punto | Tests pasando |
 |-------|---------------|
@@ -151,7 +168,8 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 | Tras /loop iteración 1 | 472 |
 | Tras /loop iteración 2 | 498 |
 | Tras /loop iteración 3 | 543 |
-| Tras /loop iteración 4 (actual) | **583** |
+| Tras /loop iteración 4 | 583 |
+| Tras /loop iteración 5 (actual) | **605** |
 
 ---
 
