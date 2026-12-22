@@ -51,10 +51,31 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 
 ---
 
+## ITERACIÓN /loop — 2026-12-21
+
+### Fix: salePrice debe ser < price en PUT /api/products/[id]
+**Estado:** ✅ Completado (commit `49dabcb`)
+**Causa:** No había validación server-side. Un precio de oferta ≥ precio regular se guardaba silenciosamente.
+**Fix:** Validación cross-field usando el `price` vigente (del body o del DB actual).
+**Tests:** 5 nuevos (igual, mayor, menor, null, ambos juntos).
+
+### Fix: salePrice=0 mostraba ✓ en checklist del quick-add
+**Estado:** ✅ Completado (commit `49dabcb`)
+**Causa:** `!salePrice || salePriceNum < priceNum` → `0 < price` = true. Pero `salePrice=0` se ignoraba al guardar.
+**Fix:** `!salePrice || (salePriceNum > 0 && salePriceNum < priceNum)` — ahora muestra ⚠️ en lugar de ✓.
+
+### Fix: revocar dispositivo móvil sin confirmación
+**Estado:** ✅ Completado (commit `49dabcb`)
+**Causa:** `handleRevoke` disparaba la API directamente. Podía ocurrir por toque accidental.
+**Fix:** Revocar → diálogo de confirmación; Restaurar → acción inmediata (es benigna).
+
+---
+
 ## Pendientes identificados (carry-over)
 
 | Prioridad | Tarea | Estado |
 |-----------|-------|--------|
-| P1 | Deploy commits `6a7397e`→`4848c95` a producción | Pendiente (requiere usuario) |
+| P1 | Deploy commits `6a7397e`→`49dabcb` a producción | Pendiente (requiere usuario) |
 | P3 | Rate limiting mobile pair en BD (actualmente en memoria) | Mejora futura |
 | P3 | Mover archivos untracked útiles al repo (`deploy-mobile-api.sh`, etc.) | Pendiente |
+| P3 | `condition` en quickProductSchema no se persiste (falta migración) | Mejora futura |
