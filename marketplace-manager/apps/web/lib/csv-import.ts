@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeSeason } from "@/lib/product-service";
 
 export const COLUMN_MAP: Record<string, string[]> = {
   sku: ["sku", "SKU", "codigo", "code", "Código"],
@@ -8,6 +9,7 @@ export const COLUMN_MAP: Record<string, string[]> = {
   description: ["description", "descripcion", "Descripción", "detalle"],
   stock: ["stock", "existencia", "cantidad", "inventory"],
   salePrice: ["sale_price", "precio_oferta", "precio_descuento", "oferta"],
+  season: ["season", "temporada", "Temporada"],
 };
 
 export function findColumn(headers: string[], candidates: string[]): string | undefined {
@@ -73,6 +75,7 @@ export function normalizeRow(
     price: parseFloat(validated.price),
     salePrice: salePriceRaw && salePriceRaw !== "" ? parseFloat(salePriceRaw) : null,
     category: mapped.category?.trim() || "General",
+    season: normalizeSeason(mapped.season?.trim() ?? ""),
     status: "ACTIVE",
     stock: validated.stock && validated.stock !== "" ? parseInt(validated.stock) : 0,
   };

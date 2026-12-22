@@ -143,4 +143,21 @@ describe("normalizeRow", () => {
     const result = normalizeRow({ sku: "A", title: "T", price: "50" }, {});
     expect(result.stock).toBe(0);
   });
+
+  it("season se normaliza (halloween → Halloween)", () => {
+    const result = normalizeRow({ sku: "A", title: "T", price: "50" }, { season: "halloween" });
+    expect(result.season).toBe("Halloween");
+  });
+
+  it("season vacía se normaliza a 'General'", () => {
+    const result = normalizeRow({ sku: "A", title: "T", price: "50" }, {});
+    expect(result.season).toBe("General");
+  });
+
+  it("columna 'temporada' se mapea como season (alias español)", () => {
+    const raw = { sku: "X-001", title: "Test", price: "100", temporada: "Navidad" };
+    const headers = ["sku", "title", "price", "temporada"];
+    const mapped = mapRow(raw, headers);
+    expect(mapped.season).toBe("Navidad");
+  });
 });
