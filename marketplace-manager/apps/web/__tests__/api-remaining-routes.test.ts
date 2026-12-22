@@ -212,7 +212,14 @@ describe("GET /api/admin/storage-cleanup/reconcile", () => {
   it("retorna informe de huérfanos", async () => {
     const { reconcileStorage } = await import("@/lib/storage-cleanup");
     vi.mocked(reconcileStorage).mockResolvedValue([
-      { dir: "/uploads/p1", orphans: [{ key: "p1/foto.jpg", safeToDelete: true }] },
+      {
+        provider: "local",
+        listSupported: true,
+        scanned: 2,
+        referenced: 1,
+        pendingCleanup: 0,
+        orphans: [{ key: "p1/foto.jpg", provider: "local", ageMs: 90000, safeToDelete: true }],
+      },
     ]);
 
     const req = new NextRequest("http://localhost/api/admin/storage-cleanup/reconcile");
