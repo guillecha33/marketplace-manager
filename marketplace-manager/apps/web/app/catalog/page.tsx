@@ -40,6 +40,8 @@ export default function CatalogPage() {
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");
   const [season, setSeason] = useState("");
+  const [availableSeasons, setAvailableSeasons] = useState<string[]>([]);
+  const [availableCategories, setAvailableCategories] = useState<string[]>([]);
 
   const fetchProducts = useCallback(async () => {
     setLoading(true);
@@ -58,12 +60,19 @@ export default function CatalogPage() {
     }
   }, [search, category, status, season]);
 
-  // Temporadas disponibles (derivadas de los productos cargados)
-  const seasons = [...new Set(products.map((p) => p.season).filter(Boolean))].sort();
+  // Cargar categorías y temporadas disponibles una sola vez (independientes del filtro activo)
+  useEffect(() => {
+    fetch("/api/seasons")
+      .then((r) => r.json())
+      .then((data) => setAvailableSeasons(data.seasons ?? []))
+      .catch(() => {});
+    fetch("/api/categories")
+      .then((r) => r.json())
+      .then((data) => setAvailableCategories(data.categories ?? []))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => { fetchProducts(); }, [fetchProducts]);
-
-  const categories = [...new Set(products.map((p) => p.category))];
 
   return (
     <div className="page-padding max-w-screen-xl mx-auto">
@@ -111,7 +120,7 @@ export default function CatalogPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas</SelectItem>
-            {categories.map((cat) => (
+            {availableCategories.map((cat) => (
               <SelectItem key={cat} value={cat}>{cat}</SelectItem>
             ))}
           </SelectContent>
@@ -127,14 +136,14 @@ export default function CatalogPage() {
             ))}
           </SelectContent>
         </Select>
-        {seasons.length > 0 && (
+        {availableSeasons.length > 0 && (
           <Select value={season} onValueChange={setSeason}>
             <SelectTrigger className="w-36 h-9 border-dm-border text-sm">
               <SelectValue placeholder="Temporada" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todas</SelectItem>
-              {seasons.map((s) => (
+              {availableSeasons.map((s) => (
                 <SelectItem key={s} value={s}>{s}</SelectItem>
               ))}
             </SelectContent>

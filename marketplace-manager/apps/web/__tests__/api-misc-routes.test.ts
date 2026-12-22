@@ -41,6 +41,7 @@ const { POST: variantsPOST, DELETE: variantsDELETE } = await import(
   "../app/api/products/[id]/variants/route"
 );
 const { GET: seasonsGET } = await import("../app/api/seasons/route");
+const { GET: categoriesGET } = await import("../app/api/categories/route");
 const { GET: templatesGET, POST: templatesPOST } = await import("../app/api/templates/route");
 const { GET: draftsGET, POST: draftsPOST } = await import("../app/api/drafts/route");
 
@@ -330,5 +331,51 @@ describe("POST /api/drafts", () => {
 
     const res = await draftsPOST(req);
     expect(res.status).toBe(400);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/categories
+// ─────────────────────────────────────────────────────────────────────────────
+describe("GET /api/categories", () => {
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const res = await categoriesGET();
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
+
+  it("retorna lista ordenada de categorías únicas", async () => {
+    mockDb.product.findMany.mockResolvedValue([
+      { category: "Disfraces" },
+      { category: "Accesorios" },
+      { category: "Zapatos" },
+    ]);
+
+    const res = await categoriesGET();
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.categories).toEqual(["Accesorios", "Disfraces", "Zapatos"]);
+  });
+
+  it("filtra strings vacíos", async () => {
+    mockDb.product.findMany.mockResolvedValue([
+      { category: "Disfraces" },
+      { category: "  " },
+    ]);
+
+    const res = await categoriesGET();
+    const data = await res.json();
+    expect(data.categories).toEqual(["Disfraces"]);
+  });
+
+  it("retorna array vacío si no hay categorías", async () => {
+    mockDb.product.findMany.mockResolvedValue([]);
+
+    const res = await categoriesGET();
+    const data = await res.json();
+    expect(data.categories).toEqual([]);
   });
 });
