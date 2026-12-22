@@ -265,7 +265,7 @@ describe("GET /api/listings", () => {
         fbUrl: "https://www.facebook.com/marketplace/item/1",
         publishedAt: null,
         confirmedAt: null,
-        product: { title: "Bruja", sku: "DSF-001", price: 200 },
+        product: { title: "Bruja", sku: "DSF-001", price: 200, season: "Halloween" },
         draft: null,
         groups: [],
       },
@@ -278,6 +278,8 @@ describe("GET /api/listings", () => {
     const text = await res.text();
     expect(text).toContain("Bruja");
     expect(text).toContain("DSF-001");
+    expect(text).toContain("Halloween");
+    expect(text).toContain("Temporada");
   });
 
   it("filtros dateFrom/dateTo válidos pasan al where de Prisma", async () => {
