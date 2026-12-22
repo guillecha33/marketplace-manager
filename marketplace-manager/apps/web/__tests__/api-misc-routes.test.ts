@@ -22,6 +22,7 @@ const mockDb = {
   productVariant: {
     create: vi.fn(),
     delete: vi.fn(),
+    deleteMany: vi.fn(),
   },
   product: {
     findMany: vi.fn(),
@@ -110,7 +111,7 @@ describe("DELETE /api/products/[id]/variants", () => {
   });
 
   it("elimina variante → success:true", async () => {
-    mockDb.productVariant.delete.mockResolvedValue({});
+    mockDb.productVariant.deleteMany.mockResolvedValue({ count: 1 });
 
     const req = new NextRequest(
       "http://localhost/api/products/p1/variants?variantId=var-1",
@@ -121,7 +122,7 @@ describe("DELETE /api/products/[id]/variants", () => {
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.success).toBe(true);
-    expect(mockDb.productVariant.delete).toHaveBeenCalledWith({
+    expect(mockDb.productVariant.deleteMany).toHaveBeenCalledWith({
       where: { id: "var-1", productId: "p1" },
     });
   });
@@ -134,6 +135,18 @@ describe("DELETE /api/products/[id]/variants", () => {
 
     const res = await variantsDELETE(req, { params: Promise.resolve({ id: "p1" }) });
     expect(res.status).toBe(400);
+  });
+
+  it("variante inexistente → 404", async () => {
+    mockDb.productVariant.deleteMany.mockResolvedValue({ count: 0 });
+
+    const req = new NextRequest(
+      "http://localhost/api/products/p1/variants?variantId=not-found",
+      { method: "DELETE" }
+    );
+
+    const res = await variantsDELETE(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(404);
   });
 });
 

@@ -2,9 +2,8 @@
  * Tests de los endpoints de administración de dispositivos móviles:
  *   POST   /api/admin/mobile/pair-code          — generar código de emparejamiento
  *   GET    /api/admin/mobile/devices             — listar dispositivos
+ *   PATCH  /api/admin/mobile/devices/[id]        — revocar/restaurar dispositivo
  *   DELETE /api/admin/mobile/devices/[id]        — eliminar dispositivo permanentemente
- *
- * El endpoint PATCH /api/admin/mobile/devices/[id] ya está cubierto en mobile-api.test.ts
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
@@ -25,6 +24,7 @@ const mockDb = {
     findMany: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
+    deleteMany: vi.fn(),
   },
 };
 vi.mock("@/lib/db", () => ({ db: mockDb }));
@@ -32,7 +32,7 @@ vi.mock("@/lib/db", () => ({ db: mockDb }));
 // Importar después de los mocks
 const { POST: pairCodePOST } = await import("../app/api/admin/mobile/pair-code/route");
 const { GET: devicesGET } = await import("../app/api/admin/mobile/devices/route");
-const { DELETE: deviceDELETE } = await import(
+const { PATCH: devicePATCH, DELETE: deviceDELETE } = await import(
   "../app/api/admin/mobile/devices/[id]/route"
 );
 
@@ -162,6 +162,40 @@ describe("GET /api/admin/mobile/devices", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 // DELETE /api/admin/mobile/devices/[id]
 // ─────────────────────────────────────────────────────────────────────────────
+describe("PATCH /api/admin/mobile/devices/[id]", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAuthenticatedSession("ADMIN");
+  });
+
+  it("revoca dispositivo → revokedAt definido", async () => {
+    const revokedAt = new Date().toISOString();
+    mockDb.mobileDevice.update.mockResolvedValue({ id: "d1", name: "Teléfono", revokedAt });
+
+    const req = new NextRequest("http://localhost/api/admin/mobile/devices/d1", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revoke: true }),
+    });
+    const res = await devicePATCH(req, { params: Promise.resolve({ id: "d1" }) });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.revokedAt).toBe(revokedAt);
+  });
+
+  it("dispositivo inexistente → 404", async () => {
+    mockDb.mobileDevice.update.mockRejectedValue(new Error("Record not found"));
+
+    const req = new NextRequest("http://localhost/api/admin/mobile/devices/not-found", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revoke: true }),
+    });
+    const res = await devicePATCH(req, { params: Promise.resolve({ id: "not-found" }) });
+    expect(res.status).toBe(404);
+  });
+});
+
 describe("DELETE /api/admin/mobile/devices/[id]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -169,7 +203,7 @@ describe("DELETE /api/admin/mobile/devices/[id]", () => {
   });
 
   it("elimina dispositivo → { deleted: true }", async () => {
-    mockDb.mobileDevice.delete.mockResolvedValue({});
+    mockDb.mobileDevice.deleteMany.mockResolvedValue({ count: 1 });
 
     const req = new NextRequest("http://localhost/api/admin/mobile/devices/d1", {
       method: "DELETE",
@@ -178,7 +212,17 @@ describe("DELETE /api/admin/mobile/devices/[id]", () => {
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.deleted).toBe(true);
-    expect(mockDb.mobileDevice.delete).toHaveBeenCalledWith({ where: { id: "d1" } });
+    expect(mockDb.mobileDevice.deleteMany).toHaveBeenCalledWith({ where: { id: "d1" } });
+  });
+
+  it("dispositivo inexistente → 404", async () => {
+    mockDb.mobileDevice.deleteMany.mockResolvedValue({ count: 0 });
+
+    const req = new NextRequest("http://localhost/api/admin/mobile/devices/not-found", {
+      method: "DELETE",
+    });
+    const res = await deviceDELETE(req, { params: Promise.resolve({ id: "not-found" }) });
+    expect(res.status).toBe(404);
   });
 
   it("rol no ADMIN → 403", async () => {
