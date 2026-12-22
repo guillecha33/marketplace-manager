@@ -15,22 +15,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "@/hooks/use-toast";
-
-const COLUMN_MAP: Record<string, string[]> = {
-  sku: ["sku", "SKU", "codigo", "code", "Código"],
-  title: ["title", "titulo", "Título", "nombre", "name", "producto", "descripcion_corta"],
-  price: ["price", "precio", "Precio", "costo", "importe"],
-  category: ["category", "categoria", "Categoría"],
-  description: ["description", "descripcion", "Descripción", "detalle"],
-  stock: ["stock", "existencia", "cantidad", "inventory"],
-  salePrice: ["sale_price", "precio_oferta", "precio_descuento", "oferta"],
-};
+import { COLUMN_MAP, findColumn } from "@/lib/csv-import";
 
 const REQUIRED_FIELDS = ["sku", "title", "price"];
-
-function findColumn(headers: string[], candidates: string[]): string | undefined {
-  return headers.find((h) => candidates.some((c) => c.toLowerCase() === h.toLowerCase()));
-}
 
 interface MappedRow {
   sku?: string;
