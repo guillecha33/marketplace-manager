@@ -48,6 +48,7 @@ export default function CatalogPage() {
       if (search) params.set("search", search);
       if (category && category !== "all") params.set("category", category);
       if (status && status !== "all") params.set("status", status);
+      if (season && season !== "all") params.set("season", season);
       const res = await fetch(`/api/products?${params}`);
       setProducts(await res.json());
     } catch (err) {
@@ -55,7 +56,7 @@ export default function CatalogPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, category, status]);
+  }, [search, category, status, season]);
 
   // Temporadas disponibles (derivadas de los productos cargados)
   const seasons = [...new Set(products.map((p) => p.season).filter(Boolean))].sort();
@@ -162,9 +163,7 @@ export default function CatalogPage() {
         />
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-          {products
-            .filter((p) => !season || season === "all" || p.season === season)
-            .map((product) => {
+          {products.map((product) => {
             const cover = product.images.find((i) => i.isCover);
             return (
               <Link key={product.id} href={`/catalog/${product.id}`}>

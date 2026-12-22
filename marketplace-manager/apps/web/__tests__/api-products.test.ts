@@ -71,6 +71,18 @@ describe("GET /api/products", () => {
     expect(JSON.stringify(callArgs.where)).toContain("Disfraces");
   });
 
+  it("filtro ?season= pasa mode:insensitive al where de Prisma", async () => {
+    mockDb.product.findMany.mockResolvedValue([]);
+
+    const req = new NextRequest("http://localhost:3000/api/products?season=Halloween");
+    await GET(req);
+
+    const { where } = mockDb.product.findMany.mock.calls[0][0];
+    const whereStr = JSON.stringify(where);
+    expect(whereStr).toContain("Halloween");
+    expect(whereStr).toContain("insensitive");
+  });
+
   it("búsqueda es case-insensitive (mode: insensitive en Prisma)", async () => {
     mockDb.product.findMany.mockResolvedValue([]);
 
