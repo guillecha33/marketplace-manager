@@ -66,7 +66,7 @@ describe("GET /api/editor/products", () => {
         id: "prod-1",
         title: "Disfraz de payaso",
         description: "Muy colorido",
-        status: "draft",
+        status: "DRAFT",
         createdAt: new Date().toISOString(),
         images: [{ id: "img-1", url: "/uploads/test.jpg", order: 0 }],
       },
@@ -99,7 +99,7 @@ describe("GET /api/editor/products", () => {
     const callArgs = mockDb.product.findMany.mock.calls[0][0];
     // CATALOG_MANAGER ve todos: NO debe haber filtro por createdById
     expect(callArgs.where).not.toHaveProperty("createdById");
-    expect(callArgs.where).toMatchObject({ status: "draft" });
+    expect(callArgs.where).toMatchObject({ status: "DRAFT" });
   });
 
   it("retorna 401 sin sesión", async () => {
@@ -123,7 +123,7 @@ describe("POST /api/editor/products", () => {
       id: "prod-nuevo",
       title: "Disfraz de princesa",
       sku: "DRAFT-123-ABCD",
-      status: "draft",
+      status: "DRAFT",
       createdAt: new Date().toISOString(),
     };
     mockDb.product.create.mockResolvedValue(fakeProduct);
@@ -133,7 +133,7 @@ describe("POST /api/editor/products", () => {
 
     const data = await res.json() as typeof fakeProduct;
     expect(data.title).toBe("Disfraz de princesa");
-    expect(data.status).toBe("draft");
+    expect(data.status).toBe("DRAFT");
   });
 
   it("crea el producto con status=draft, price=0, category vacía", async () => {
@@ -141,7 +141,7 @@ describe("POST /api/editor/products", () => {
       id: "prod-x",
       title: "Test",
       sku: "DRAFT-999",
-      status: "draft",
+      status: "DRAFT",
       createdAt: new Date().toISOString(),
     });
 
@@ -150,7 +150,7 @@ describe("POST /api/editor/products", () => {
     expect(mockDb.product.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          status: "draft",
+          status: "DRAFT",
           price: 0,
           category: "",
           createdById: fakeSession.user.id,
@@ -164,7 +164,7 @@ describe("POST /api/editor/products", () => {
       id: "prod-x",
       title: "Test",
       sku: "DRAFT-999",
-      status: "draft",
+      status: "DRAFT",
       createdAt: new Date().toISOString(),
     });
 
