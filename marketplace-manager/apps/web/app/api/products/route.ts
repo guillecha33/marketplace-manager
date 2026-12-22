@@ -43,8 +43,8 @@ export async function GET(request: NextRequest) {
           safeSearch
             ? {
                 OR: [
-                  { title: { contains: safeSearch } },
-                  { sku: { contains: safeSearch } },
+                  { title: { contains: safeSearch, mode: "insensitive" as const } },
+                  { sku: { contains: safeSearch, mode: "insensitive" as const } },
                 ],
               }
             : {},

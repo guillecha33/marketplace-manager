@@ -1,0 +1,60 @@
+# AUTONOMOUS_WORKLOG.md
+_Registro de trabajo autónomo — Publicador de Ventas_
+
+---
+
+## Estado inicial (2026-12-21)
+
+- Rama: `feat/mobile-api`
+- Tests: **464 passed / 32 skipped** (suite verde ✓)
+- Tests skipped son de integración real (requieren `RUN_INTEGRATION_TESTS=1`) y cleanup dry-run — intencionales.
+- Producción activa en commit `6ccb840c`. Commits `6a7397e`→`4848c95` pendientes de deploy.
+
+---
+
+## CICLO 1 — Auditoría inicial y worklog
+**Estado:** ✅ Completado
+**Hallazgos:**
+- Suite de tests verde (464/464 pasan).
+- Rate limiting de `/api/mobile/pair` está en memoria (Map JS) — se resetea en cada redeploy.
+- Validación de `season` en mobile-api usa el campo directo de BD pero no normaliza mayúsculas/minúsculas.
+- El endpoint `GET /api/mobile/products/[id]` tiene borrador (`hasDraft`, `draft`) pero no está cubierto en test de mobile-api.
+- 3 archivos untracked útiles: `deploy/deploy-mobile-api.sh`, scripts/, nginx modificado.
+
+---
+
+## CICLO 2 — Fix `lastSeenAt` en `GET /api/mobile/products/[id]`
+**Estado:** ✅ Completado
+**Causa raíz:** `authenticateMobile` en `products/[id]/route.ts` no seleccionaba ni actualizaba `lastSeenAt`, a diferencia de `products/route.ts`. Si la APK solo accedía a detalles de producto, el dispositivo aparecía como "nunca visto" en el panel admin.
+**Fix:** Agregar `lastSeenAt: true` al select y la misma lógica de actualización condicional (60s intervalo).
+**Tests:** 2 nuevos tests (actualiza cuando `lastSeenAt=null`; no actualiza si visto hace <60s).
+
+## CICLO 3 — Fix: búsqueda case-insensitive en `GET /api/products`
+**Estado:** ✅ Completado
+**Causa raíz:** `products/route.ts` usaba `contains: safeSearch` sin `mode: "insensitive"` → búsqueda case-sensitive en PostgreSQL. Buscar "bruja" no encontraba "Bruja Clásica".
+**Fix:** Agregar `mode: "insensitive" as const` a las condiciones `contains` de título y SKU.
+**Tests:** 1 nuevo test que verifica que el where incluye `insensitive`.
+
+## CICLOS 4-9 — Auditoría completa
+**Estado:** ✅ Completado
+**Hallazgos:**
+- Quick-add: error de fotos ya se muestra correctamente desde commit `4848c95`.
+- Android models: perfectamente alineados con backend. Sin incompatibilidades.
+- CatalogViewModel: lógica correcta, no hay bugs. `isPaired` check en init correcto.
+- Middleware: política DENY-BY-DEFAULT sólida, allowlists explícitas.
+- Código: sin `any` problemáticos. Los `!!` son conversiones legítimas.
+- Sidebar: "Cambiar cuenta" y "Cerrar sesión" ambos llaman `signOut` — correcto por diseño.
+
+## CICLO 10 — Suite final y commit
+**Estado:** ✅ Completado
+**Resultado:** 467 tests pasan (↑3 vs inicio de sesión). Sin regresiones.
+
+---
+
+## Pendientes identificados (carry-over)
+
+| Prioridad | Tarea | Estado |
+|-----------|-------|--------|
+| P1 | Deploy commits `6a7397e`→`4848c95` a producción | Pendiente (requiere usuario) |
+| P3 | Rate limiting mobile pair en BD (actualmente en memoria) | Mejora futura |
+| P3 | Mover archivos untracked útiles al repo (`deploy-mobile-api.sh`, etc.) | Pendiente |

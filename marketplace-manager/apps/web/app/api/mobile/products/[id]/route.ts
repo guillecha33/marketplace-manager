@@ -13,14 +13,25 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { extractBearerToken, hashToken } from "@/lib/mobile-auth";
 
+const LAST_SEEN_INTERVAL_MS = 60_000;
+
 async function authenticateMobile(request: NextRequest) {
   const token = extractBearerToken(request.headers.get("authorization"));
   if (!token) return null;
   const tokenHash = hashToken(token);
   const device = await db.mobileDevice.findFirst({
     where: { tokenHash, revokedAt: null },
-    select: { id: true },
+    select: { id: true, lastSeenAt: true },
   });
+  if (!device) return null;
+  if (
+    !device.lastSeenAt ||
+    Date.now() - device.lastSeenAt.getTime() > LAST_SEEN_INTERVAL_MS
+  ) {
+    db.mobileDevice
+      .update({ where: { id: device.id }, data: { lastSeenAt: new Date() } })
+      .catch(() => {});
+  }
   return device;
 }
 

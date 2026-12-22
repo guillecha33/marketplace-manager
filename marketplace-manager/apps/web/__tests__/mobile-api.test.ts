@@ -320,7 +320,7 @@ describe("GET /api/mobile/products", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 describe("GET /api/mobile/products/[id]", () => {
   const VALID_TOKEN = "b".repeat(64);
-  const fakeDevice = { id: "device-1" };
+  const fakeDevice = { id: "device-1", lastSeenAt: null };
 
   const fakeProductWithDraft = {
     id: "p1",
@@ -349,7 +349,10 @@ describe("GET /api/mobile/products/[id]", () => {
     drafts: [],
   };
 
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDb.mobileDevice.update.mockResolvedValue({});
+  });
 
   it("sin token → 401", async () => {
     const req = makeRequest("http://localhost/api/mobile/products/p1");
@@ -357,6 +360,32 @@ describe("GET /api/mobile/products/[id]", () => {
       params: Promise.resolve({ id: "p1" }),
     });
     expect(res.status).toBe(401);
+  });
+
+  it("actualiza lastSeenAt en cada acceso (lastSeenAt=null)", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue({ id: "device-1", lastSeenAt: null });
+    mockDb.product.findFirst.mockResolvedValue(fakeProductWithDraft);
+
+    const req = makeAuthRequest("http://localhost/api/mobile/products/p1", VALID_TOKEN);
+    await productDetailGET(req, { params: Promise.resolve({ id: "p1" }) });
+
+    expect(mockDb.mobileDevice.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "device-1" },
+        data: expect.objectContaining({ lastSeenAt: expect.any(Date) }),
+      })
+    );
+  });
+
+  it("no actualiza lastSeenAt si fue visto hace menos de 60s", async () => {
+    const recentlySeen = new Date(Date.now() - 30_000); // 30s atrás
+    mockDb.mobileDevice.findFirst.mockResolvedValue({ id: "device-1", lastSeenAt: recentlySeen });
+    mockDb.product.findFirst.mockResolvedValue(fakeProductWithDraft);
+
+    const req = makeAuthRequest("http://localhost/api/mobile/products/p1", VALID_TOKEN);
+    await productDetailGET(req, { params: Promise.resolve({ id: "p1" }) });
+
+    expect(mockDb.mobileDevice.update).not.toHaveBeenCalled();
   });
 
   it("producto con draft → hasDraft=true, draft con title", async () => {
