@@ -57,6 +57,8 @@ export default function MobileDevicesPage() {
   // Revocar / eliminar
   const [confirmDelete, setConfirmDelete] = useState<MobileDevice | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [confirmRevoke, setConfirmRevoke] = useState<MobileDevice | null>(null);
+  const [revoking, setRevoking] = useState(false);
 
   const showToast = useCallback((msg: string, type: "ok" | "err" = "ok") => {
     setToast({ msg, type });
@@ -116,13 +118,13 @@ export default function MobileDevicesPage() {
     }
   };
 
-  const handleRevoke = async (device: MobileDevice) => {
-    const isRevoked = !!device.revokedAt;
+  const executeRevoke = async (device: MobileDevice, revoke: boolean) => {
+    setRevoking(true);
     try {
       const res = await fetch(`/api/admin/mobile/devices/${device.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ revoke: !isRevoked }),
+        body: JSON.stringify({ revoke }),
       });
       if (!res.ok) throw new Error();
       const updated = await res.json();
@@ -131,9 +133,23 @@ export default function MobileDevicesPage() {
           d.id === updated.id ? { ...d, revokedAt: updated.revokedAt } : d
         )
       );
-      showToast(isRevoked ? "Dispositivo restaurado" : "Dispositivo revocado");
+      showToast(revoke ? "Dispositivo revocado" : "Dispositivo restaurado");
     } catch {
       showToast("Error al actualizar dispositivo", "err");
+    } finally {
+      setRevoking(false);
+      setConfirmRevoke(null);
+    }
+  };
+
+  const handleRevoke = (device: MobileDevice) => {
+    const isRevoked = !!device.revokedAt;
+    if (!isRevoked) {
+      // Revocar → pedir confirmación
+      setConfirmRevoke(device);
+    } else {
+      // Restaurar → acción inmediata (es benigna)
+      executeRevoke(device, false);
     }
   };
 
@@ -405,6 +421,39 @@ export default function MobileDevicesPage() {
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 "Generar código"
+              )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Diálogo de confirmación de revocación */}
+      <Dialog
+        open={confirmRevoke !== null}
+        onOpenChange={() => setConfirmRevoke(null)}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Revocar acceso</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-dm-text-muted">
+            ¿Revocar el acceso de{" "}
+            <strong>{confirmRevoke?.name}</strong>? El dispositivo no podrá
+            consultar el catálogo hasta que lo restaures.
+          </p>
+          <div className="flex gap-2 justify-end mt-2">
+            <Button variant="outline" onClick={() => setConfirmRevoke(null)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => confirmRevoke && executeRevoke(confirmRevoke, true)}
+              disabled={revoking}
+            >
+              {revoking ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                "Revocar"
               )}
             </Button>
           </div>

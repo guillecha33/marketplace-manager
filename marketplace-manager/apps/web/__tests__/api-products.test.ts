@@ -14,11 +14,22 @@ const mockDb = {
     update: vi.fn(),
     delete: vi.fn(),
   },
+  productAuditLog: {
+    create: vi.fn(),
+  },
+  $transaction: vi.fn(),
 };
 vi.mock("@/lib/db", () => ({ db: mockDb }));
 
+// Mock de sincronización DM (evitar llamadas reales)
+vi.mock("@/lib/disfraces-mary-sync", () => ({
+  syncUpdateProduct: vi.fn().mockResolvedValue(undefined),
+  syncCreateProduct: vi.fn().mockResolvedValue(null),
+}));
+
 // Importar después del mock
 const { GET, POST } = await import("../app/api/products/route");
+const { PUT } = await import("../app/api/products/[id]/route");
 
 describe("GET /api/products", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -104,6 +115,85 @@ describe("POST /api/products", () => {
     });
 
     const res = await POST(req);
+    expect(res.status).toBe(400);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PUT /api/products/[id]
+// ─────────────────────────────────────────────────────────────────────────────
+describe("PUT /api/products/[id]", () => {
+  const currentProduct = {
+    price: 300,
+    stock: 5,
+    deletedAt: null,
+    disfracesMaryCopyId: null,
+    status: "ACTIVE",
+  };
+  const updatedProduct = { id: "p1", price: 300, stock: 5, images: [], variants: [] };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDb.product.findUnique.mockResolvedValue(currentProduct);
+    mockDb.product.update.mockResolvedValue(updatedProduct);
+    mockDb.$transaction.mockResolvedValue([]);
+  });
+
+  it("salePrice igual al precio → 400", async () => {
+    const req = new NextRequest("http://localhost:3000/api/products/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ salePrice: 300 }), // igual al precio actual (300)
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toMatch(/oferta/i);
+  });
+
+  it("salePrice mayor al precio → 400", async () => {
+    const req = new NextRequest("http://localhost:3000/api/products/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ salePrice: 400 }), // mayor al precio actual (300)
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(400);
+  });
+
+  it("salePrice menor al precio → 200", async () => {
+    const req = new NextRequest("http://localhost:3000/api/products/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ salePrice: 250 }), // menor al precio actual (300)
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+  });
+
+  it("salePrice=null (borrar oferta) → 200", async () => {
+    const req = new NextRequest("http://localhost:3000/api/products/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ salePrice: null }),
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+  });
+
+  it("salePrice y price nuevos se validan entre sí", async () => {
+    // Enviar price=200 y salePrice=200 en el mismo PUT → 400
+    const req = new NextRequest("http://localhost:3000/api/products/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ price: 200, salePrice: 200 }),
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "p1" }) });
     expect(res.status).toBe(400);
   });
 });
