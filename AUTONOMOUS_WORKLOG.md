@@ -153,7 +153,7 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 **Causa:** `processSyncQueue` sin cobertura pese a ser crítica para la cola DM↔Publicador.
 **Fix:** Cubrir: sin config, cola vacía, create exitoso, idempotencia dmId, backoff intento 2, FAILED intento 3.
 
-### Tests: 401 faltantes en groups, generate, quick-add, products, images (10 tests)
+### Tests: 401 faltantes en groups, generate, quick-add, products, images, misc-routes, listings (19 tests)
 **Estado:** ✅ Completado
 **Causa:** Múltiples archivos usaban `mockApiAuth` pero nunca llamaban `mockUnauthenticated`.
 **Fix:** Agregar beforeEach con `mockAuthenticatedSession()` + test 401 en cada describe afectado.
@@ -169,7 +169,8 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 | Tras /loop iteración 2 | 498 |
 | Tras /loop iteración 3 | 543 |
 | Tras /loop iteración 4 | 583 |
-| Tras /loop iteración 5 (actual) | **605** |
+| Tras /loop iteración 5 | 605 |
+| Tras /loop iteración 6 (actual) | **614** |
 
 ---
 
