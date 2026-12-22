@@ -337,6 +337,22 @@ describe("GET /api/mobile/products", () => {
     expect(data.limit).toBe(50);
   });
 
+  it("page=abc (no numérico) → usa page=1 sin error (NaN guard)", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.$transaction.mockResolvedValue([[], 0]);
+
+    const req = makeAuthRequest(
+      "http://localhost/api/mobile/products?page=abc&limit=xyz",
+      VALID_TOKEN
+    );
+    const res = await productsGET(req);
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.page).toBe(1);
+    expect(data.limit).toBe(20); // DEFAULT_PAGE_SIZE
+  });
+
   it("filtro por season pasa el parámetro al where de Prisma", async () => {
     mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
     mockDb.$transaction.mockResolvedValue([[], 0]);
