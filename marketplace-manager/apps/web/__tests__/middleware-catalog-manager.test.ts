@@ -43,6 +43,8 @@ const ROUTE_PERMISSIONS: Record<string, RoutePermission[]> = {};
 const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/editor(\/.*)?$/, methods: [] },
   { pattern: /^\/api\/editor\/products(\/.*)?$/, methods: [] },
+  { pattern: /^\/api\/seasons$/, methods: ["GET"] },
+  { pattern: /^\/api\/categories$/, methods: ["GET"] },
   { pattern: /^\/api\/products$/, methods: ["GET", "POST"] },
   { pattern: /^\/api\/products\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
   { pattern: /^\/api\/products\/[^/]+\/images$/, methods: ["GET", "POST", "DELETE", "PUT"] },
@@ -94,6 +96,26 @@ describe("CATALOG_MANAGER — editor móvil", () => {
 
   it("permite POST /api/editor/products", () => {
     expect(hasPermission("/api/editor/products", "POST", "CATALOG_MANAGER")).toBe(true);
+  });
+});
+
+// ─── CATALOG_MANAGER — Endpoints de lookup ────────────────────────────────────
+
+describe("CATALOG_MANAGER — endpoints de lookup", () => {
+  it("permite GET /api/seasons", () => {
+    expect(hasPermission("/api/seasons", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite GET /api/categories", () => {
+    expect(hasPermission("/api/categories", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("bloquea POST /api/seasons", () => {
+    expect(hasPermission("/api/seasons", "POST", "CATALOG_MANAGER")).toBe(false);
+  });
+
+  it("bloquea POST /api/categories", () => {
+    expect(hasPermission("/api/categories", "POST", "CATALOG_MANAGER")).toBe(false);
   });
 });
 
