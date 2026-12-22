@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
-import { mockApiAuth } from "./helpers/mock-auth";
+import {
+  mockApiAuth,
+  mockAuthenticatedSession,
+  mockUnauthenticated,
+} from "./helpers/mock-auth";
 vi.mock("@/lib/api-auth", () => mockApiAuth);
 
 const mockDb = {
@@ -17,7 +21,7 @@ vi.mock("@/lib/db", () => ({ db: mockDb }));
 const { GET, POST } = await import("../app/api/groups/route");
 
 describe("GET /api/groups", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
 
   it("retorna lista de grupos activos", async () => {
     mockDb.group.findMany.mockResolvedValue([
@@ -32,10 +36,18 @@ describe("GET /api/groups", () => {
     expect(data).toHaveLength(1);
     expect(data[0].name).toBe("Mazatlán Disfraces");
   });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost:3000/api/groups");
+    const res = await GET(req);
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
 });
 
 describe("POST /api/groups", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
 
   it("crea grupo con datos válidos", async () => {
     const created = {
@@ -82,5 +94,17 @@ describe("POST /api/groups", () => {
 
     const res = await POST(req);
     expect(res.status).toBe(400);
+  });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost:3000/api/groups", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Test", fbUrl: "https://www.facebook.com/groups/test" }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
   });
 });

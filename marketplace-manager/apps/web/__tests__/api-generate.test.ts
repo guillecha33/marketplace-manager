@@ -1,6 +1,10 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
-import { mockApiAuth } from "./helpers/mock-auth";
+import {
+  mockApiAuth,
+  mockAuthenticatedSession,
+  mockUnauthenticated,
+} from "./helpers/mock-auth";
 vi.mock("@/lib/api-auth", () => mockApiAuth);
 
 // Mock Anthropic para que siempre use el fallback
@@ -41,6 +45,15 @@ function makeReq(overrides: Partial<{
 }
 
 describe("POST /api/generate (fallback sin API key)", () => {
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const res = await POST(makeReq());
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
+
   it("retorna texto generado con fallback cuando no hay API key", async () => {
     // Sin ANTHROPIC_API_KEY en el env → usa fallback
     delete process.env.ANTHROPIC_API_KEY;
