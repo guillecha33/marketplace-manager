@@ -173,7 +173,8 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 | Tras /loop iteración 6 | 614 |
 | Tras /loop iteración 7 | 618 |
 | Tras /loop iteración 8 | 627 |
-| Tras /loop iteración 9 (actual) | **628** |
+| Tras /loop iteración 9 | 635 |
+| Tras /loop iteración 10 (actual) | **641** |
 
 ---
 
@@ -212,6 +213,34 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 **Estado:** ✅ Completado (commit `344cfc8`)
 **Causa:** Con `safetyPeriodMs=NaN`, `ageMs < NaN` siempre es false → todos los archivos se marcarían `safeToDelete:true` en el informe de auditoría.
 **Fix:** `isNaN` guard con fallback al DEFAULT_SAFETY_PERIOD_MS del módulo.
+
+---
+
+## ITERACIÓN /loop — 2026-12-21 (iteración 10)
+
+### Fix: campo season faltante en GET /api/mobile/products/[id]
+**Estado:** ✅ Completado (commit `0dc99a7`)
+**Causa:** El endpoint de lista móvil incluía `season` pero el detalle (`/[id]`) lo omitía. La APK no podía mostrar temporada en la vista de detalle.
+**Fix:** Agregar `season: true` al select y `season: product.season` a la respuesta JSON.
+**Tests:** 1 test nuevo verificando que `data.season === "Halloween"`.
+
+### Feat: agregar columna season al importador CSV
+**Estado:** ✅ Completado (commit `cb0f4b5`, `c9138dc`)
+**Causa:** `lib/csv-import.ts` no tenía la columna `season`/`temporada` en COLUMN_MAP ni en `normalizeRow`. Los productos importados via CSV siempre quedaban con season="General".
+**Fix:** Agregar `season: ["season", "temporada", "Temporada"]` a COLUMN_MAP + `season: normalizeSeason(...)` en normalizeRow.
+**Tests:** 3 tests nuevos en csv-import.test.ts + 1 en api-import.test.ts.
+
+### Feat: agregar columna Temporada al CSV exportado (GET /api/listings?format=csv)
+**Estado:** ✅ Completado (commit `cb30ecb`)
+**Causa:** El CSV de inventario no incluía la temporada del producto.
+**Fix:** Agregar "Temporada" a headers y `l.product.season` a las filas del CSV.
+**Tests:** Actualizado test existente para verificar columna y valor.
+
+### Feat: filtrar por temporada server-side en GET /api/products
+**Estado:** ✅ Completado (commit `bf9870d`)
+**Causa:** El catalog page filtraba por season en el cliente sin re-fetch (no estaba en fetchProducts deps). Con catálogos grandes, cargaba todos los productos innecesariamente.
+**Fix:** `GET /api/products?season=X` con `mode: "insensitive"` + catalog page pasa el parámetro.
+**Tests:** 1 test nuevo verificando insensitive en where.
 
 ---
 
