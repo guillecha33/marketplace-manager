@@ -300,6 +300,30 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 
 ---
 
+## ITERACIÓN /loop — 2026-12-21 (iteración 14)
+
+### Fix: filtro de categoría case-insensitive en GET /api/products
+**Estado:** ✅ Completado (commit `35ec5e5`)
+**Causa:** Web API usaba exact match para `category`; API móvil usaba `mode: "insensitive"`. Productos CSV con casing diferente no aparecían al filtrar.
+**Tests:** 1 test nuevo.
+
+### Test: slides de producto y URL proxy en display/playlist
+**Estado:** ✅ Completado (commit `8bcfc28`)
+**Causa:** No había ningún test que verificara que las URLs de slides se sirven a través del proxy autenticado (`/api/display/assets/...?v=...`) en lugar de exponer `/uploads/` directamente. Tampoco había cobertura para slides tipo "product".
+**Tests:** 3 tests nuevos (proxy URL para image slide, proxy URL para product slide, product sin imagen → null).
+
+### Fix: promover siguiente imagen a portada al eliminar la actual
+**Estado:** ✅ Completado (commit `c0fb636`)
+**Causa:** Al eliminar `isCover=true`, ninguna imagen se promovía automáticamente → el catálogo mostraba ícono placeholder en lugar de la siguiente foto.
+**Fix:** `findFirst` para encontrar la siguiente imagen por order; update incluido en la misma transacción atómica.
+**Tests:** 3 tests nuevos (promueve, sin más imágenes → no update, no-portada → no consulta).
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras /loop iteración 14 (actual) | **666** |
+
+---
+
 ## Pendientes identificados (carry-over)
 
 | Prioridad | Tarea | Estado |
