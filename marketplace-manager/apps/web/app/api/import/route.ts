@@ -30,19 +30,40 @@ function mapRow(
   return result;
 }
 
-const rowSchema = z.object({
-  sku: z.string().min(1),
-  title: z.string().min(1),
-  price: z.string().refine((v) => !isNaN(parseFloat(v)) && parseFloat(v) > 0, {
-    message: "price debe ser mayor a 0",
-  }),
-  stock: z
-    .string()
-    .optional()
-    .refine((v) => v === undefined || v === "" || (!isNaN(parseInt(v)) && parseInt(v) >= 0), {
-      message: "stock debe ser >= 0",
+const rowSchema = z
+  .object({
+    sku: z.string().min(1),
+    title: z.string().min(1),
+    price: z.string().refine((v) => !isNaN(parseFloat(v)) && parseFloat(v) > 0, {
+      message: "price debe ser mayor a 0",
     }),
-});
+    salePrice: z
+      .string()
+      .optional()
+      .refine(
+        (v) => v === undefined || v === "" || (!isNaN(parseFloat(v)) && parseFloat(v) > 0),
+        { message: "salePrice debe ser un número positivo" }
+      ),
+    stock: z
+      .string()
+      .optional()
+      .refine((v) => v === undefined || v === "" || (!isNaN(parseInt(v)) && parseInt(v) >= 0), {
+        message: "stock debe ser >= 0",
+      }),
+  })
+  .superRefine((data, ctx) => {
+    if (data.salePrice && data.salePrice !== "") {
+      const sp = parseFloat(data.salePrice);
+      const p = parseFloat(data.price);
+      if (!isNaN(sp) && !isNaN(p) && sp >= p) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["salePrice"],
+          message: "salePrice debe ser menor al precio regular",
+        });
+      }
+    }
+  });
 
 interface ImportError {
   row: number;
@@ -95,7 +116,10 @@ export async function POST(request: NextRequest) {
         title: validation.data.title.trim(),
         description: mapped.description?.trim() || "",
         price: parseFloat(validation.data.price),
-        salePrice: mapped.salePrice ? parseFloat(mapped.salePrice) : null,
+        salePrice:
+          validation.data.salePrice && validation.data.salePrice !== ""
+            ? parseFloat(validation.data.salePrice)
+            : null,
         category: mapped.category?.trim() || "General",
         status: "ACTIVE",
         stock: mapped.stock ? parseInt(mapped.stock) : 0,

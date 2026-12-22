@@ -82,12 +82,37 @@ describe("rowSchema", () => {
     const result = rowSchema.safeParse({ sku: "A", title: "T", price: "100", stock: "-1" });
     expect(result.success).toBe(false);
   });
+
+  it("rechaza salePrice no numérico (texto)", () => {
+    const result = rowSchema.safeParse({ sku: "A", title: "T", price: "100", salePrice: "abc" });
+    expect(result.success).toBe(false);
+  });
+
+  it("rechaza salePrice igual al precio", () => {
+    const result = rowSchema.safeParse({ sku: "A", title: "T", price: "100", salePrice: "100" });
+    expect(result.success).toBe(false);
+  });
+
+  it("rechaza salePrice mayor al precio", () => {
+    const result = rowSchema.safeParse({ sku: "A", title: "T", price: "100", salePrice: "150" });
+    expect(result.success).toBe(false);
+  });
+
+  it("acepta salePrice menor al precio", () => {
+    const result = rowSchema.safeParse({ sku: "A", title: "T", price: "100", salePrice: "80" });
+    expect(result.success).toBe(true);
+  });
+
+  it("acepta salePrice vacío (sin oferta)", () => {
+    const result = rowSchema.safeParse({ sku: "A", title: "T", price: "100", salePrice: "" });
+    expect(result.success).toBe(true);
+  });
 });
 
 describe("normalizeRow", () => {
   it("normaliza valores correctamente", () => {
-    const validated = { sku: " ABC ", title: " Disfraz ", price: "150.50" };
-    const mapped = { description: " Descripción ", category: " Disfraces ", salePrice: "120", stock: "10" };
+    const validated = { sku: " ABC ", title: " Disfraz ", price: "150.50", salePrice: "120", stock: "10" };
+    const mapped = { description: " Descripción ", category: " Disfraces " };
     const result = normalizeRow(validated, mapped);
 
     expect(result.sku).toBe("ABC");
