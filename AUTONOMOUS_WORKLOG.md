@@ -174,7 +174,8 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 | Tras /loop iteración 7 | 618 |
 | Tras /loop iteración 8 | 627 |
 | Tras /loop iteración 9 | 635 |
-| Tras /loop iteración 10 (actual) | **641** |
+| Tras /loop iteración 10 | 641 |
+| Tras /loop iteración 11 (actual) | **649** |
 
 ---
 
@@ -241,6 +242,27 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 **Causa:** El catalog page filtraba por season en el cliente sin re-fetch (no estaba en fetchProducts deps). Con catálogos grandes, cargaba todos los productos innecesariamente.
 **Fix:** `GET /api/products?season=X` con `mode: "insensitive"` + catalog page pasa el parámetro.
 **Tests:** 1 test nuevo verificando insensitive en where.
+
+---
+
+## ITERACIÓN /loop — 2026-12-21 (iteración 11)
+
+### Fix: dropdown de temporadas colapsa al filtrar en el catálogo
+**Estado:** ✅ Completado (commit `520ccc6`)
+**Causa:** `availableSeasons` se derivaba de `products` (resultados filtrados). Al seleccionar temporada "Halloween", los productos se filtraban y el dropdown solo mostraba "Halloween". El usuario no podía cambiar a otra temporada sin limpiar el filtro.
+**Fix:** Cargar seasons desde `/api/seasons` en mount (independiente de filtros activos).
+
+### Feat: nuevo endpoint GET /api/categories + fix dropdown catálogo
+**Estado:** ✅ Completado (commit `520ccc6`, `334587b`)
+**Causa:** Mismo bug para categorías — el dropdown colapsaba al seleccionar una.
+**Fix:** Nuevo `GET /api/categories` (mismo patrón que `/api/seasons`). Catalog page, catalog/[id] y quick-add usan availableCategories desde el endpoint.
+**Allowlist:** `/api/categories` agregado a CATALOG_MANAGER_ROUTES en middleware.
+**Tests:** 4 tests en api-misc-routes.test.ts + 4 tests en middleware-catalog-manager.test.ts.
+
+### Fix: categorías externas (via CSV) no aparecían en dropdowns de edición
+**Estado:** ✅ Completado (commits `4cf9abf`, `61d0744`)
+**Causa:** `catalog/[id]/page.tsx` y `quick-add/page.tsx` usaban `CATEGORIES` hardcodeado (array estático). Productos con categorías importadas via CSV (ej. "Ropa") no aparecían como opción al editar.
+**Fix:** Cargar `/api/categories`, filtrar las no-estándar (extra), agregar al Select. Mismo patrón que `extraSeasons`.
 
 ---
 
