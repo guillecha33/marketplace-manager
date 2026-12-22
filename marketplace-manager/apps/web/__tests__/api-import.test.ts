@@ -200,6 +200,22 @@ describe("POST /api/import", () => {
     expect(createCall.price).toBe(150);
   });
 
+  it("columna temporada en CSV → se guarda como season normalizado", async () => {
+    const row = { sku: "DSF-002", title: "Bruja", price: "200", temporada: "halloween" };
+    mockPapaParse.mockReturnValue({
+      data: [row],
+      meta: { fields: ["sku", "title", "price", "temporada"] },
+    });
+
+    const req = buildRequest("csv-content-not-used-because-mocked");
+    const res = await POST(req);
+    const data = await res.json();
+    expect(data.imported).toBe(1);
+
+    const createCall = mockDb.product.create.mock.calls[0][0].data;
+    expect(createCall.season).toBe("Halloween");
+  });
+
   it("error de BD en una fila → se registra como error y continúa", async () => {
     const rows = [
       { sku: "DB-ERR", title: "Falla BD", price: "100" },
