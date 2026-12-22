@@ -281,6 +281,25 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 
 ---
 
+## ITERACIÓN /loop — 2026-12-21 (iteración 13)
+
+### Fix: 404 limpio en rutas que llamaban .delete() sin verificar existencia
+**Estado:** ✅ Completado (commit `8ed87e6`)
+**Causa:** 5 handlers hacían `db.X.delete()` directamente — si el registro no existía, Prisma lanzaba P2025 y la respuesta era 500.
+**Fix:**
+- `listings/[id]` PUT: null-check en findUnique existente → 404
+- `listings/[id]` DELETE: `deleteMany` → 404 si count=0
+- `admin/mobile/devices/[id]` PATCH: try/catch faltante → 404 en error
+- `admin/mobile/devices/[id]` DELETE: `deleteMany` → 404 si count=0
+- `products/[id]/variants` DELETE: `deleteMany` → 404 si count=0
+**Tests:** 6 nuevos + actualización de 3 tests existentes para usar deleteMany.
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras /loop iteración 13 (actual) | **659** |
+
+---
+
 ## Pendientes identificados (carry-over)
 
 | Prioridad | Tarea | Estado |
