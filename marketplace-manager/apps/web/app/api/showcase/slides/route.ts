@@ -18,7 +18,7 @@ const createSlideSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("image"),
-    imageUrl: z.string().url(),
+    imageUrl: z.string().min(1),
     imageKey: z.string().min(1),
     imageProvider: z.enum(["local", "spaces"]),
     imageCaption: z.string().max(200).optional(),

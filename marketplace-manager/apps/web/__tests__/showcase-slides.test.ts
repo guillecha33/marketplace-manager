@@ -172,6 +172,19 @@ describe("POST /api/showcase/slides — crear slide", () => {
     }));
     expect(res.status).toBe(400);
   });
+
+  it("acepta imageUrl con ruta relativa /uploads/tv/... (storage local sin UPLOAD_BASE_URL)", async () => {
+    // Regresión: z.string().url() rechazaba URLs relativas del driver local.
+    // Fix: cambiar a z.string().min(1) para aceptar también rutas relativas.
+    mockAuthenticatedSession();
+    const res = await slidesPOST(makeReq("/api/showcase/slides", "POST", {
+      type: "image",
+      imageUrl: "/uploads/tv/foto-0.jpg",
+      imageKey: "tv/foto-0.jpg",
+      imageProvider: "local",
+    }));
+    expect(res.status).toBe(201);
+  });
 });
 
 describe("PUT /api/showcase/slides/[slideId] — actualizar", () => {
