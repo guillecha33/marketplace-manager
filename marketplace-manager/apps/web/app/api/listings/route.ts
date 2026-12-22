@@ -28,12 +28,15 @@ export async function GET(request: NextRequest) {
     const dateTo = searchParams.get("dateTo");
     const format = searchParams.get("format");
 
+    const parsedFrom = dateFrom ? new Date(dateFrom) : null;
+    const parsedTo   = dateTo   ? new Date(dateTo)   : null;
+
     const listings = await db.listing.findMany({
       where: {
         AND: [
           status ? { status } : {},
-          dateFrom ? { createdAt: { gte: new Date(dateFrom) } } : {},
-          dateTo ? { createdAt: { lte: new Date(dateTo) } } : {},
+          parsedFrom && !isNaN(parsedFrom.getTime()) ? { createdAt: { gte: parsedFrom } } : {},
+          parsedTo   && !isNaN(parsedTo.getTime())   ? { createdAt: { lte: parsedTo   } } : {},
         ],
       },
       include: {
