@@ -1,12 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
-import { mockApiAuth } from "./helpers/mock-auth";
+import { mockApiAuth, mockAuthenticatedSession } from "./helpers/mock-auth";
 vi.mock("@/lib/api-auth", () => mockApiAuth);
 
 const mockDb = {
   listing: {
     findMany: vi.fn(),
     create: vi.fn(),
+    findUnique: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
   },
   productAuditLog: {
     create: vi.fn().mockResolvedValue({}),
@@ -15,6 +18,7 @@ const mockDb = {
 vi.mock("@/lib/db", () => ({ db: mockDb }));
 
 const { GET, POST } = await import("../app/api/listings/route");
+const { PUT, DELETE } = await import("../app/api/listings/[id]/route");
 
 describe("POST /api/listings", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -86,8 +90,124 @@ describe("POST /api/listings", () => {
   });
 });
 
-describe("GET /api/listings", () => {
+describe("PUT /api/listings/[id]", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  const fakeListing = {
+    id: "lst-1",
+    status: "PUBLISHED",
+    productId: "prod-1",
+    product: { id: "prod-1", images: [] },
+    draft: null,
+  };
+
+  it("actualiza estado a PUBLISHED → auto-establece confirmedAt y publishedAt", async () => {
+    mockDb.listing.findUnique.mockResolvedValue({ status: "PENDING", productId: "prod-1" });
+    mockDb.listing.update.mockResolvedValue(fakeListing);
+
+    const req = new NextRequest("http://localhost:3000/api/listings/lst-1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "PUBLISHED" }),
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "lst-1" }) });
+    expect(res.status).toBe(200);
+
+    const updateCall = mockDb.listing.update.mock.calls[0][0].data;
+    expect(updateCall.confirmedAt).toBeDefined();
+    expect(updateCall.publishedAt).toBeDefined();
+  });
+
+  it("confirmar PUBLISHED crea entrada en audit log", async () => {
+    mockDb.listing.findUnique.mockResolvedValue({ status: "PENDING", productId: "prod-1" });
+    mockDb.listing.update.mockResolvedValue(fakeListing);
+
+    const req = new NextRequest("http://localhost:3000/api/listings/lst-1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "PUBLISHED" }),
+    });
+
+    await PUT(req, { params: Promise.resolve({ id: "lst-1" }) });
+    expect(mockDb.productAuditLog.create).toHaveBeenCalledOnce();
+    const auditCall = mockDb.productAuditLog.create.mock.calls[0][0].data;
+    expect(auditCall.action).toBe("confirm_publish");
+  });
+
+  it("si ya estaba PUBLISHED no crea audit log duplicado", async () => {
+    mockDb.listing.findUnique.mockResolvedValue({ status: "PUBLISHED", productId: "prod-1" });
+    mockDb.listing.update.mockResolvedValue(fakeListing);
+
+    const req = new NextRequest("http://localhost:3000/api/listings/lst-1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "PUBLISHED" }),
+    });
+
+    await PUT(req, { params: Promise.resolve({ id: "lst-1" }) });
+    expect(mockDb.productAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it("actualiza solo fbUrl sin cambiar status", async () => {
+    mockDb.listing.findUnique.mockResolvedValue({ status: "PENDING", productId: "prod-1" });
+    mockDb.listing.update.mockResolvedValue({ ...fakeListing, status: "PENDING" });
+
+    const req = new NextRequest("http://localhost:3000/api/listings/lst-1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fbUrl: "https://www.facebook.com/marketplace/item/999" }),
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "lst-1" }) });
+    expect(res.status).toBe(200);
+    expect(mockDb.productAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it("status inválido → 400", async () => {
+    const req = new NextRequest("http://localhost:3000/api/listings/lst-1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "INVALID_STATUS" }),
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "lst-1" }) });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("DELETE /api/listings/[id]", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("elimina listing y retorna success:true", async () => {
+    mockDb.listing.delete.mockResolvedValue({ id: "lst-1" });
+
+    const req = new NextRequest("http://localhost:3000/api/listings/lst-1", {
+      method: "DELETE",
+    });
+
+    const res = await DELETE(req, { params: Promise.resolve({ id: "lst-1" }) });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.success).toBe(true);
+    expect(mockDb.listing.delete).toHaveBeenCalledWith({ where: { id: "lst-1" } });
+  });
+
+  it("sin sesión → 401", async () => {
+    const { mockUnauthenticated } = await import("./helpers/mock-auth");
+    mockUnauthenticated();
+
+    const req = new NextRequest("http://localhost:3000/api/listings/lst-1", {
+      method: "DELETE",
+    });
+
+    const res = await DELETE(req, { params: Promise.resolve({ id: "lst-1" }) });
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("GET /api/listings", () => {
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
 
   it("retorna lista de listings", async () => {
     mockDb.listing.findMany.mockResolvedValue([
