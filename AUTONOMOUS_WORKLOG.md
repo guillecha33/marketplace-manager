@@ -264,6 +264,21 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 **Causa:** `catalog/[id]/page.tsx` y `quick-add/page.tsx` usaban `CATEGORIES` hardcodeado (array estático). Productos con categorías importadas via CSV (ej. "Ropa") no aparecían como opción al editar.
 **Fix:** Cargar `/api/categories`, filtrar las no-estándar (extra), agregar al Select. Mismo patrón que `extraSeasons`.
 
+### Feat: agregar campo season al formulario de nuevo producto
+**Estado:** ✅ Completado (commit `50cc4b8`)
+**Causa:** `catalog/new/page.tsx` no tenía campo season — los productos nuevos siempre se creaban con season="" → normalizados a "General" aunque el título dijera "Halloween".
+**Fix:** Agregar Select de temporada al formulario, cargando opciones desde `/api/seasons` en mount.
+
+### Feat: filtrar por temporada server-side en GET /api/listings + UI inventario
+**Estado:** ✅ Completado (commits `fce4c60`, `048e144`)
+**Causa:** El endpoint de inventario no tenía filtro de temporada; la UI tampoco lo ofrecía.
+**Fix:** `GET /api/listings?season=X` con mode insensitive + Select en la página de inventario + temporada incluida en la URL de exportación CSV.
+**Tests:** 2 tests nuevos en api-listings.test.ts (filtro where insensitive, CSV incluye columna).
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras /loop iteración 12 (actual) | **653** |
+
 ---
 
 ## Pendientes identificados (carry-over)
