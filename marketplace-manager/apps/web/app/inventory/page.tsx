@@ -51,12 +51,15 @@ export default function InventoryPage() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("");
+  const [seasonFilter, setSeasonFilter] = useState("");
+  const [availableSeasons, setAvailableSeasons] = useState<string[]>([]);
 
   const fetchListings = useCallback(async () => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
       if (statusFilter && statusFilter !== "all") params.set("status", statusFilter);
+      if (seasonFilter && seasonFilter !== "all") params.set("season", seasonFilter);
       const res = await fetch(`/api/listings?${params}`);
       const data = await res.json();
       setListings(data);
@@ -65,7 +68,14 @@ export default function InventoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, seasonFilter]);
+
+  useEffect(() => {
+    fetch("/api/seasons")
+      .then((r) => r.ok ? r.json() : null)
+      .then((d: { seasons: string[] } | null) => { if (d) setAvailableSeasons(d.seasons); })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     fetchListings();
@@ -105,8 +115,11 @@ export default function InventoryPage() {
             size="sm"
             className="border-dm-border text-dm-text-muted active:text-dm-text h-9"
             onClick={() => {
+              const p = new URLSearchParams({ format: "csv" });
+              if (statusFilter && statusFilter !== "all") p.set("status", statusFilter);
+              if (seasonFilter && seasonFilter !== "all") p.set("season", seasonFilter);
               const a = document.createElement("a");
-              a.href = "/api/listings?format=csv";
+              a.href = `/api/listings?${p}`;
               a.download = "";
               document.body.appendChild(a);
               a.click();
@@ -182,6 +195,19 @@ export default function InventoryPage() {
             ))}
           </SelectContent>
         </Select>
+        {availableSeasons.length > 0 && (
+          <Select value={seasonFilter} onValueChange={setSeasonFilter}>
+            <SelectTrigger className="w-36 border-dm-border h-9 text-sm">
+              <SelectValue placeholder="Temporada" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas</SelectItem>
+              {availableSeasons.map((s) => (
+                <SelectItem key={s} value={s}>{s}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
 
       {/* Listings */}
