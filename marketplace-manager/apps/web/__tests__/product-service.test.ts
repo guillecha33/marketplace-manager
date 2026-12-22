@@ -15,7 +15,7 @@ const mockDb = {
 };
 vi.mock("@/lib/db", () => ({ db: mockDb }));
 
-const { createQuickProduct, attachImageToProduct, quickProductSchema } = await import(
+const { createQuickProduct, attachImageToProduct, quickProductSchema, normalizeSeason } = await import(
   "../lib/product-service"
 );
 
@@ -252,5 +252,35 @@ describe("attachImageToProduct", () => {
         isCover: true,
       },
     });
+  });
+});
+
+describe("normalizeSeason", () => {
+  it("capitaliza primera letra y pone el resto en minúsculas", () => {
+    expect(normalizeSeason("halloween")).toBe("Halloween");
+  });
+
+  it("normaliza varias palabras", () => {
+    expect(normalizeSeason("dia de muertos")).toBe("Dia De Muertos");
+  });
+
+  it("trim de espacios extremos", () => {
+    expect(normalizeSeason("  Navidad  ")).toBe("Navidad");
+  });
+
+  it("string vacío → 'General'", () => {
+    expect(normalizeSeason("")).toBe("General");
+  });
+
+  it("solo espacios → 'General'", () => {
+    expect(normalizeSeason("   ")).toBe("General");
+  });
+
+  it("ya capitalizado correctamente → sin cambios", () => {
+    expect(normalizeSeason("Halloween")).toBe("Halloween");
+  });
+
+  it("todo mayúsculas → normaliza a Title Case", () => {
+    expect(normalizeSeason("HALLOWEEN")).toBe("Halloween");
   });
 });
