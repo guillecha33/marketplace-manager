@@ -6,22 +6,11 @@
  * Autenticación: Bearer token
  */
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/db";
-import { extractBearerToken, hashToken } from "@/lib/mobile-auth";
 import { MOBILE_PRODUCT_STATUSES } from "@/lib/product-statuses";
-
-async function authenticateMobile(request: NextRequest) {
-  const token = extractBearerToken(request.headers.get("authorization"));
-  if (!token) return null;
-  const tokenHash = hashToken(token);
-  return db.mobileDevice.findFirst({
-    where: { tokenHash, revokedAt: null },
-    select: { id: true },
-  });
-}
+import { authenticateMobileDevice } from "@/lib/mobile-api-auth";
 
 export async function GET(request: NextRequest) {
-  const device = await authenticateMobile(request);
+  const device = await authenticateMobileDevice(request.headers.get("authorization"));
   if (!device) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   }
