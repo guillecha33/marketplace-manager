@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { mockApiAuth, mockAuthenticatedSession } from "./helpers/mock-auth";
-import { hashPairingCode, hashToken } from "@/lib/mobile-auth";
+import { hashPairingCode, hashToken, MAX_IP_ATTEMPTS } from "@/lib/mobile-auth";
 
 // ── Mocks de autenticación (admin API) ────────────────────────────────────────
 vi.mock("@/lib/api-auth", () => mockApiAuth);
@@ -198,6 +198,29 @@ describe("POST /api/mobile/pair", () => {
 
     const res = await pairPOST(req);
     expect(res.status).toBe(400);
+  });
+
+  it(`IP rate limit → 429 después de ${MAX_IP_ATTEMPTS} intentos desde la misma IP`, async () => {
+    mockDb.mobilePairCode.findUnique.mockResolvedValue(null);
+    // IP única para este test — no interfiere con los demás tests
+    const TEST_IP = "10.0.99.1";
+    const makeReqWithIp = () =>
+      makeRequest("http://localhost/api/mobile/pair", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "cf-connecting-ip": TEST_IP },
+        body: JSON.stringify({ code: "00000000", deviceName: "Test" }),
+      });
+
+    // Consumir todos los intentos permitidos
+    for (let i = 0; i < MAX_IP_ATTEMPTS; i++) {
+      await pairPOST(makeReqWithIp());
+    }
+
+    // El siguiente intento debe ser bloqueado
+    const res = await pairPOST(makeReqWithIp());
+    expect(res.status).toBe(429);
+    const data = await res.json();
+    expect(data.error).toMatch(/15 minutos/i);
   });
 });
 
