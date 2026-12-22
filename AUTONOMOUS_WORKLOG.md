@@ -71,11 +71,49 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 
 ---
 
+### Fix: salePrice < price en POST /api/products y CSV import
+**Estado:** ✅ Completado (commit `44c904f`)
+**Causa:** POST products no tenía `superRefine`; rowSchema del CSV import no tenía campo `salePrice` → NaN podía guardarse en BD.
+**Fix:** `superRefine` en ambos schemas + `normalizeRow` usa `validated.salePrice/stock`.
+**Tests:** 10 nuevos en csv-import.test.ts.
+
+### Refactor: import route usa lib/csv-import
+**Estado:** ✅ Completado (commit `80538dd`)
+**Causa:** ~60 líneas duplicadas (COLUMN_MAP, findColumn, mapRow, rowSchema) entre route y lib.
+**Fix:** Route importa directamente de `@/lib/csv-import`, usa `normalizeRow()`.
+
+### Tests: cobertura POST /api/import
+**Estado:** ✅ Completado (commit `95418d9`)
+**Causa:** El endpoint de importación CSV no tenía ningún test.
+**Fix:** 13 tests nuevos en `__tests__/api-import.test.ts` cubriendo auth, validaciones, upsert, errores.
+
+### Tests: IP rate limit en POST /api/mobile/pair
+**Estado:** ✅ Completado (commit `eaa00bf`)
+**Causa:** No había test que verificara el límite de 10 intentos por IP. Los tests existentes acumulaban en "unknown" (7/10 — frágil).
+**Fix:** Test con IP única (10.0.99.1) que consume MAX_IP_ATTEMPTS y verifica 429 en el intento 11.
+
+### Tests: cobertura PUT y DELETE /api/listings/[id]
+**Estado:** ✅ Completado (commit `6d4c901`)
+**Causa:** Los endpoints de actualización y eliminación de listings no tenían ningún test.
+**Fix:** 7 tests nuevos: auto-confirmedAt/publishedAt, audit log, fbUrl-only, status inválido, DELETE.
+
+---
+
+## Métricas de tests
+| Fecha | Tests pasando |
+|-------|---------------|
+| Inicio sesión | 464 |
+| Después de CICLO 10 | 467 |
+| Tras /loop iteración 1 | 472 |
+| Tras /loop iteración 2 (actual) | **498** |
+
+---
+
 ## Pendientes identificados (carry-over)
 
 | Prioridad | Tarea | Estado |
 |-----------|-------|--------|
-| P1 | Deploy commits `6a7397e`→`49dabcb` a producción | Pendiente (requiere usuario) |
-| P3 | Rate limiting mobile pair en BD (actualmente en memoria) | Mejora futura |
+| P1 | Deploy commits `6a7397e`→`6d4c901` a producción | Pendiente (requiere usuario) |
+| P3 | Rate limiting mobile pair en BD (actualmente en memoria) | Requiere migración |
 | P3 | Mover archivos untracked útiles al repo (`deploy-mobile-api.sh`, etc.) | Pendiente |
-| P3 | `condition` en quickProductSchema no se persiste (falta migración) | Mejora futura |
+| P3 | `condition` en quickProductSchema no se persiste (falta migración) | Requiere migración |
