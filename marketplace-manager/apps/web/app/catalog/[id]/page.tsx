@@ -155,6 +155,7 @@ export default function EditProductPage({
     season: "General",
   });
   const [extraSeasons, setExtraSeasons] = useState<string[]>([]);
+  const [extraCategories, setExtraCategories] = useState<string[]>([]);
   const [addingNewSeason, setAddingNewSeason] = useState(false);
   const [newSeasonText, setNewSeasonText] = useState("");
   const [newVariant, setNewVariant] = useState({ size: "", color: "", stock: "0", sku: "" });
@@ -176,13 +177,21 @@ export default function EditProductPage({
         stock: data.stock.toString(),
         season: data.season || "General",
       });
-      // Cargar temporadas personalizadas de la BD
+      // Cargar temporadas y categorías personalizadas de la BD
       fetch("/api/seasons")
         .then((r) => r.ok ? r.json() : null)
         .then((d: { seasons: string[] } | null) => {
           if (!d) return;
           const custom = d.seasons.filter((s) => !DEFAULT_SEASONS.includes(s));
           if (custom.length > 0) setExtraSeasons(custom);
+        })
+        .catch(() => {});
+      fetch("/api/categories")
+        .then((r) => r.ok ? r.json() : null)
+        .then((d: { categories: string[] } | null) => {
+          if (!d) return;
+          const extra = d.categories.filter((c) => !CATEGORIES.includes(c));
+          if (extra.length > 0) setExtraCategories(extra);
         })
         .catch(() => {});
     } catch (err) {
@@ -382,7 +391,7 @@ export default function EditProductPage({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {CATEGORIES.map((cat) => (
+                        {[...CATEGORIES, ...extraCategories].map((cat) => (
                           <SelectItem key={cat} value={cat}>
                             {cat}
                           </SelectItem>
