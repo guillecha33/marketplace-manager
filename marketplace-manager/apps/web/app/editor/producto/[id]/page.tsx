@@ -62,7 +62,7 @@ export default function EditarProductoPage() {
     setSaving(true);
     try {
       const res = await fetch(`/api/products/${productId}`, {
-        method: "PATCH",
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: title.trim(), description: description.trim() }),
       });
