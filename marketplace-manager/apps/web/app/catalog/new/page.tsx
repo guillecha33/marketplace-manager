@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -48,9 +48,13 @@ function autoSku(title: string, description: string, category: string): string {
   return `${word}-${season}-${new Date().getFullYear()}`;
 }
 
+const DEFAULT_SEASONS = ["General", "Halloween", "Navidad", "Carnaval", "Primavera", "Verano"];
+
 export default function NewProductPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [extraCategories, setExtraCategories] = useState<string[]>([]);
+  const [availableSeasons, setAvailableSeasons] = useState<string[]>(DEFAULT_SEASONS);
   const [form, setForm] = useState({
     sku: "",
     title: "",
@@ -60,7 +64,29 @@ export default function NewProductPage() {
     category: "Disfraces",
     status: "ACTIVE",
     stock: "0",
+    season: "General",
   });
+
+  useEffect(() => {
+    fetch("/api/categories")
+      .then((r) => r.ok ? r.json() : null)
+      .then((d: { categories: string[] } | null) => {
+        if (!d) return;
+        const extra = d.categories.filter((c) => !CATEGORIES.includes(c));
+        if (extra.length > 0) setExtraCategories(extra);
+      })
+      .catch(() => {});
+    fetch("/api/seasons")
+      .then((r) => r.ok ? r.json() : null)
+      .then((d: { seasons: string[] } | null) => {
+        if (!d) return;
+        const all = [...new Set([...DEFAULT_SEASONS, ...d.seasons])].sort((a, b) =>
+          a === "General" ? -1 : b === "General" ? 1 : a.localeCompare(b)
+        );
+        setAvailableSeasons(all);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,7 +179,7 @@ export default function NewProductPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {CATEGORIES.map((cat) => (
+                    {[...CATEGORIES, ...extraCategories].map((cat) => (
                       <SelectItem key={cat} value={cat}>
                         {cat}
                       </SelectItem>
@@ -223,12 +249,29 @@ export default function NewProductPage() {
               </div>
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="status">Estado</Label>
-              <Select
-                value={form.status}
-                onValueChange={(v) => setForm({ ...form, status: v })}
-              >
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="season">Temporada</Label>
+                <Select
+                  value={form.season}
+                  onValueChange={(v) => setForm({ ...form, season: v })}
+                >
+                  <SelectTrigger id="season">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableSeasons.map((s) => (
+                      <SelectItem key={s} value={s}>{s}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="status">Estado</Label>
+                <Select
+                  value={form.status}
+                  onValueChange={(v) => setForm({ ...form, status: v })}
+                >
                 <SelectTrigger id="status">
                   <SelectValue />
                 </SelectTrigger>
@@ -238,7 +281,8 @@ export default function NewProductPage() {
                   <SelectItem value="SOLD">Vendido</SelectItem>
                   <SelectItem value="OUT_OF_STOCK">Sin stock</SelectItem>
                 </SelectContent>
-              </Select>
+                </Select>
+              </div>
             </div>
 
             <div className="flex justify-end gap-3 pt-4">
