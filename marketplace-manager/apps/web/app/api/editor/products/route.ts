@@ -36,7 +36,7 @@ export async function GET(_request: NextRequest) {
   const products = await db.product.findMany({
     where: {
       ...(!isFullAccess && { createdById: userId }),
-      status: "draft",
+      status: "DRAFT",
       deletedAt: null,
     },
     select: {
@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
         description,
         price: 0,     // Sin precio hasta que admin revise
         category: "", // Sin categoría hasta revisión
-        status: "draft",
+        status: "DRAFT",
         stock: 0,
         createdById: userId,
       },
