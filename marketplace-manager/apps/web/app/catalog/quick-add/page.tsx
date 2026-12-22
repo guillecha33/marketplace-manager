@@ -231,6 +231,7 @@ export default function QuickAddPage() {
   const [season, setSeason]     = useState("General");
   const [seasonManual, setSeasonManual] = useState(false);
   const [extraSeasons, setExtraSeasons] = useState<string[]>([]);
+  const [extraCategories, setExtraCategories] = useState<string[]>([]);
   const [addingNewSeason, setAddingNewSeason] = useState(false);
   const [newSeasonText, setNewSeasonText] = useState("");
   const [condition, setCondition] = useState<"new" | "used">("new");
@@ -257,7 +258,7 @@ export default function QuickAddPage() {
 
   // ── Efectos ────────────────────────────────────────────────────────────────
 
-  // Cargar temporadas personalizadas ya existentes en la BD
+  // Cargar temporadas y categorías personalizadas ya existentes en la BD
   useEffect(() => {
     fetch("/api/seasons")
       .then((r) => r.ok ? r.json() : null)
@@ -265,6 +266,14 @@ export default function QuickAddPage() {
         if (!data) return;
         const custom = data.seasons.filter((s) => !DEFAULT_SEASONS.includes(s));
         if (custom.length > 0) setExtraSeasons(custom);
+      })
+      .catch(() => {});
+    fetch("/api/categories")
+      .then((r) => r.ok ? r.json() : null)
+      .then((data: { categories: string[] } | null) => {
+        if (!data) return;
+        const extra = data.categories.filter((c) => !CATEGORIES.includes(c));
+        if (extra.length > 0) setExtraCategories(extra);
       })
       .catch(() => {});
   }, []);
@@ -777,7 +786,7 @@ export default function QuickAddPage() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                        {[...CATEGORIES, ...extraCategories].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </div>
