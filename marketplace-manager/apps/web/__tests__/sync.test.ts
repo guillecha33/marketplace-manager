@@ -112,3 +112,101 @@ describe("disfraces-mary-sync", () => {
     expect(result).toBe(true);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// processSyncQueue
+// ─────────────────────────────────────────────────────────────────────────────
+describe("processSyncQueue", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.resetModules();
+    process.env.DISFRACES_MARY_API_URL = "http://localhost:3000";
+    process.env.DISFRACES_MARY_SYNC_KEY = "test-key";
+  });
+
+  it("retorna {0,0} si no está configurado", async () => {
+    delete process.env.DISFRACES_MARY_API_URL;
+    const { processSyncQueue } = await import("@/lib/disfraces-mary-sync");
+    const result = await processSyncQueue();
+    expect(result).toEqual({ processed: 0, failed: 0 });
+  });
+
+  it("procesa cola vacía sin errores", async () => {
+    const { db } = await import("@/lib/db");
+    vi.mocked(db.syncQueue.findMany).mockResolvedValue([]);
+    const { processSyncQueue } = await import("@/lib/disfraces-mary-sync");
+
+    const result = await processSyncQueue();
+    expect(result).toEqual({ processed: 0, failed: 0 });
+  });
+
+  it("operación 'create' exitosa → processed++, actualiza disfracesMaryCopyId", async () => {
+    const { db } = await import("@/lib/db");
+    vi.mocked(db.syncQueue.findMany).mockResolvedValue([
+      { id: "sq-1", productId: "p-1", operation: "create", payload: JSON.stringify({ name: "Disfraz" }), attempts: 0 },
+    ] as any);
+    vi.mocked(db.product.findUnique).mockResolvedValue({ disfracesMaryCopyId: null } as any);
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ id: 99 }) } as any);
+
+    const { processSyncQueue } = await import("@/lib/disfraces-mary-sync");
+    const result = await processSyncQueue();
+
+    expect(result.processed).toBe(1);
+    expect(result.failed).toBe(0);
+    expect(db.product.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { disfracesMaryCopyId: 99 } })
+    );
+    expect(db.syncQueue.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: "DONE" }) })
+    );
+  });
+
+  it("operación 'create' ya tiene disfracesMaryCopyId → marca DONE sin fetch (idempotencia)", async () => {
+    const { db } = await import("@/lib/db");
+    vi.mocked(db.syncQueue.findMany).mockResolvedValue([
+      { id: "sq-2", productId: "p-2", operation: "create", payload: JSON.stringify({}), attempts: 1 },
+    ] as any);
+    vi.mocked(db.product.findUnique).mockResolvedValue({ disfracesMaryCopyId: 42 } as any);
+
+    const { processSyncQueue } = await import("@/lib/disfraces-mary-sync");
+    const result = await processSyncQueue();
+
+    expect(result.processed).toBe(1);
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(db.syncQueue.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: "DONE" }) })
+    );
+  });
+
+  it("fallo en intento 2 → incrementa intentos y aplica backoff (sigue PENDING)", async () => {
+    const { db } = await import("@/lib/db");
+    vi.mocked(db.syncQueue.findMany).mockResolvedValue([
+      { id: "sq-3", productId: "p-3", operation: "update_status", payload: JSON.stringify({ dmId: 10, active: false }), attempts: 1 },
+    ] as any);
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 500 } as any);
+
+    const { processSyncQueue } = await import("@/lib/disfraces-mary-sync");
+    const result = await processSyncQueue();
+
+    expect(result.processed).toBe(0);
+    expect(result.failed).toBe(0); // solo falla definitivamente al llegar a 3
+    const updateCall = vi.mocked(db.syncQueue.update).mock.calls[0][0] as any;
+    expect(updateCall.data.status).toBe("PENDING");
+    expect(updateCall.data.attempts).toBe(2);
+  });
+
+  it("fallo en intento 3 → marca FAILED y cuenta en failed", async () => {
+    const { db } = await import("@/lib/db");
+    vi.mocked(db.syncQueue.findMany).mockResolvedValue([
+      { id: "sq-4", productId: "p-4", operation: "update_status", payload: JSON.stringify({ dmId: 20 }), attempts: 2 },
+    ] as any);
+    mockFetch.mockRejectedValueOnce(new Error("Timeout"));
+
+    const { processSyncQueue } = await import("@/lib/disfraces-mary-sync");
+    const result = await processSyncQueue();
+
+    expect(result.failed).toBe(1);
+    const updateCall = vi.mocked(db.syncQueue.update).mock.calls[0][0] as any;
+    expect(updateCall.data.status).toBe("FAILED");
+  });
+});
