@@ -14,6 +14,14 @@ const productSchema = z.object({
   status: z.enum(["ACTIVE", "PAUSED", "SOLD", "OUT_OF_STOCK"]).optional().default("ACTIVE"),
   stock: z.number().int().min(0).optional().default(0),
   season: z.string().optional().default(""),
+}).superRefine((data, ctx) => {
+  if (data.salePrice != null && data.salePrice >= data.price) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["salePrice"],
+      message: "El precio de oferta debe ser menor al precio regular.",
+    });
+  }
 });
 
 function escapeLike(value: string): string {

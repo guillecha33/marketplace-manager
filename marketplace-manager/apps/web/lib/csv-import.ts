@@ -26,29 +26,54 @@ export function mapRow(
   return result;
 }
 
-export const rowSchema = z.object({
-  sku: z.string().min(1),
-  title: z.string().min(1),
-  price: z.string().refine((v) => !isNaN(parseFloat(v)) && parseFloat(v) > 0, {
-    message: "price debe ser mayor a 0",
-  }),
-  stock: z
-    .string()
-    .optional()
-    .refine((v) => v === undefined || v === "" || (!isNaN(parseInt(v)) && parseInt(v) >= 0), {
-      message: "stock debe ser >= 0",
+export const rowSchema = z
+  .object({
+    sku: z.string().min(1),
+    title: z.string().min(1),
+    price: z.string().refine((v) => !isNaN(parseFloat(v)) && parseFloat(v) > 0, {
+      message: "price debe ser mayor a 0",
     }),
-});
+    salePrice: z
+      .string()
+      .optional()
+      .refine(
+        (v) => v === undefined || v === "" || (!isNaN(parseFloat(v)) && parseFloat(v) > 0),
+        { message: "salePrice debe ser un número positivo" }
+      ),
+    stock: z
+      .string()
+      .optional()
+      .refine((v) => v === undefined || v === "" || (!isNaN(parseInt(v)) && parseInt(v) >= 0), {
+        message: "stock debe ser >= 0",
+      }),
+  })
+  .superRefine((data, ctx) => {
+    if (data.salePrice && data.salePrice !== "") {
+      const sp = parseFloat(data.salePrice);
+      const p = parseFloat(data.price);
+      if (!isNaN(sp) && !isNaN(p) && sp >= p) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["salePrice"],
+          message: "salePrice debe ser menor al precio regular",
+        });
+      }
+    }
+  });
 
-export function normalizeRow(validated: z.infer<typeof rowSchema>, mapped: Record<string, string | undefined>) {
+export function normalizeRow(
+  validated: z.infer<typeof rowSchema>,
+  mapped: Record<string, string | undefined>
+) {
+  const salePriceRaw = validated.salePrice;
   return {
     sku: validated.sku.trim(),
     title: validated.title.trim(),
     description: mapped.description?.trim() || "",
     price: parseFloat(validated.price),
-    salePrice: mapped.salePrice ? parseFloat(mapped.salePrice) : null,
+    salePrice: salePriceRaw && salePriceRaw !== "" ? parseFloat(salePriceRaw) : null,
     category: mapped.category?.trim() || "General",
     status: "ACTIVE",
-    stock: mapped.stock ? parseInt(mapped.stock) : 0,
+    stock: validated.stock && validated.stock !== "" ? parseInt(validated.stock) : 0,
   };
 }
