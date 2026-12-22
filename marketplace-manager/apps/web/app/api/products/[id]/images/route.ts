@@ -155,6 +155,16 @@ export async function DELETE(
       return NextResponse.json({ error: "Imagen no encontrada" }, { status: 404 });
     }
 
+    // Si es la portada, buscar la siguiente imagen por order para promoverla.
+    // Se resuelve antes de la transacción para incluir el update en la misma operación atómica.
+    const nextCover = image.isCover
+      ? await db.productImage.findFirst({
+          where: { productId: id, id: { not: imageId } },
+          orderBy: { order: "asc" },
+          select: { id: true },
+        })
+      : null;
+
     // DELETE atómico: en una sola transacción PostgreSQL se elimina el registro de BD
     // y se crea la tarea de limpieza del archivo.
     //
@@ -164,6 +174,7 @@ export async function DELETE(
     //     El archivo físico lo eliminará el worker de limpieza (runPendingCleanups).
     //   - Si el worker falla → la tarea queda en pending_storage_cleanups para reintento.
     //   - El archivo nunca se reutiliza con la misma clave (timestamp en el nombre).
+    //   - Si era portada, la siguiente imagen (por order) se promueve automáticamente a portada.
     await db.$transaction([
       ...(image.key
         ? [
@@ -177,6 +188,9 @@ export async function DELETE(
           ]
         : []),
       db.productImage.delete({ where: { id: imageId, productId: id } }),
+      ...(nextCover
+        ? [db.productImage.update({ where: { id: nextCover.id }, data: { isCover: true } })]
+        : []),
     ]);
     return NextResponse.json({ success: true });
   } catch (error) {
