@@ -171,7 +171,8 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 | Tras /loop iteración 4 | 583 |
 | Tras /loop iteración 5 | 605 |
 | Tras /loop iteración 6 | 614 |
-| Tras /loop iteración 7 (actual) | **618** |
+| Tras /loop iteración 7 | 618 |
+| Tras /loop iteración 8 (actual) | **627** |
 
 ---
 
@@ -186,6 +187,22 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 **Estado:** ✅ Completado (commit `cfaf643`)
 **Causa:** `app/editor/producto/[id]/page.tsx` llamaba `PATCH /api/products/${id}` al guardar, pero el handler solo tiene GET/PUT/DELETE. El middleware bloquea PATCH para CATALOG_MANAGER. Guardado de borradores fallaba silenciosamente con 405/403.
 **Fix:** Cambiar `method: "PATCH"` → `method: "PUT"`. El `updateSchema` de PUT acepta campos parciales (todos son opcionales), por lo que title+description se actualizan correctamente.
+
+### Tests: 8 tests para POST /api/showcase/images
+**Estado:** ✅ Completado (commit `33f2ef9`)
+**Causa:** Ruta de subida de imágenes TV completamente sin cobertura.
+**Fix:** `api-showcase-images.test.ts` — 401, 400 sin archivos, 400 PHP, 201 JPEG/PNG, lote múltiple, compensación tras fallo storage.
+
+### Fix: showcase slides rechazaba URLs relativas del storage local
+**Estado:** ✅ Completado (commit `0527ab5`)
+**Causa:** `createSlideSchema` usaba `z.string().url()` para imageUrl. El driver local devuelve `/uploads/tv/foto.jpg` (URL relativa) cuando `UPLOAD_BASE_URL` no está configurada → error 400 en creación de slides en staging/dev.
+**Fix:** `z.string().min(1)` — la URL la provee el propio servidor; no requiere validación de esquema http/https.
+**Tests:** 627 → 1 test de regresión agregado al suite de showcase-slides.
+
+---
+
+## ITERACIÓN /loop — 2026-12-21 (iteración 8)
+_(En progreso)_
 
 ---
 
