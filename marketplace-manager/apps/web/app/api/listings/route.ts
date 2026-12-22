@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get("status");
     const dateFrom = searchParams.get("dateFrom");
     const dateTo = searchParams.get("dateTo");
+    const season = searchParams.get("season");
     const format = searchParams.get("format");
 
     const parsedFrom = dateFrom ? new Date(dateFrom) : null;
@@ -37,6 +38,7 @@ export async function GET(request: NextRequest) {
           status ? { status } : {},
           parsedFrom && !isNaN(parsedFrom.getTime()) ? { createdAt: { gte: parsedFrom } } : {},
           parsedTo   && !isNaN(parsedTo.getTime())   ? { createdAt: { lte: parsedTo   } } : {},
+          season ? { product: { season: { equals: season, mode: "insensitive" as const } } } : {},
         ],
       },
       include: {

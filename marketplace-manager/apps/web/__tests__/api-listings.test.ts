@@ -296,6 +296,19 @@ describe("GET /api/listings", () => {
     expect(whereStr).toContain("lte");
   });
 
+  it("filtro ?season= filtra por producto.season (insensitive)", async () => {
+    mockDb.listing.findMany.mockResolvedValue([]);
+
+    const req = new NextRequest("http://localhost:3000/api/listings?season=Halloween");
+    await GET(req);
+
+    const { where } = mockDb.listing.findMany.mock.calls[0][0];
+    const whereStr = JSON.stringify(where);
+    expect(whereStr).toContain("Halloween");
+    expect(whereStr).toContain("insensitive");
+    expect(whereStr).toContain("product");
+  });
+
   it("dateFrom inválido (texto) se ignora sin error 500", async () => {
     // Regresión: new Date('abc') → Invalid Date → Prisma lanzaba excepción.
     // Fix: isNaN guard ignora fechas inválidas silenciosamente.
