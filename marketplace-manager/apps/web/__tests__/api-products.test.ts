@@ -189,6 +189,40 @@ describe("POST /api/products", () => {
     const res = await POST(req);
     expect(res.status).toBe(400);
   });
+
+  it("salePrice igual al precio en POST → 400", async () => {
+    const req = new NextRequest("http://localhost:3000/api/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sku: "ABC", title: "T", price: 200, category: "C", salePrice: 200 }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+  });
+
+  it("salePrice mayor al precio en POST → 400", async () => {
+    const req = new NextRequest("http://localhost:3000/api/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sku: "ABC", title: "T", price: 200, category: "C", salePrice: 250 }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+  });
+
+  it("season se normaliza al crear (halloween → Halloween)", async () => {
+    mockDb.product.create.mockResolvedValue({ id: "new", sku: "X", title: "T", price: 100 });
+
+    const req = new NextRequest("http://localhost:3000/api/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sku: "X", title: "T", price: 100, category: "C", season: "halloween" }),
+    });
+    await POST(req);
+
+    const createCall = mockDb.product.create.mock.calls[0][0].data;
+    expect(createCall.season).toBe("Halloween");
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
