@@ -43,6 +43,7 @@ export async function GET(
       status: true,
       stock: true,
       category: true,
+      season: true,
       tags: true,
       images: {
         orderBy: [{ isCover: "desc" }, { order: "asc" }],
@@ -84,6 +85,7 @@ export async function GET(
     status: product.status,
     stock: product.stock,
     category: product.category,
+    season: product.season,
     tags: product.tags,
     images: product.images,
     draft: draft
