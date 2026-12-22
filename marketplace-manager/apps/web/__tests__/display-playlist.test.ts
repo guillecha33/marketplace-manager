@@ -263,6 +263,122 @@ describe("GET /api/display/playlist — autenticación por cookie", () => {
     );
     expect(res.status).toBe(401);
   });
+
+  it("slide de imagen usa URL proxy (/api/display/assets/...) no la ruta de storage directa", async () => {
+    const { token, tokenHash } = generateDeviceToken();
+    mockDb.displayDevice.findFirst.mockResolvedValue({ ...fakeDevice, tokenHash });
+
+    const res = await playlistGET(
+      makeReq("/api/display/playlist", "GET", undefined, { "display-token": token })
+    );
+    const data = await res.json();
+    const slide = data.slides[0];
+
+    // La URL debe ir a través del proxy autenticado, no al storage directo
+    expect(slide.imageUrl).toMatch(/^\/api\/display\/assets\//);
+    // Debe incluir parámetro ?v= para cache-busting basado en SHA-256(provider:key)
+    expect(slide.imageUrl).toContain("?v=");
+    // El hash debe ser hex de 64 caracteres (SHA-256 completo)
+    const vParam = new URL(slide.imageUrl, "http://localhost").searchParams.get("v");
+    expect(vParam).toMatch(/^[0-9a-f]{64}$/);
+    // No debe exponer la ruta de storage directa (/uploads/...)
+    expect(JSON.stringify(data)).not.toContain("/uploads/");
+  });
+
+  it("slide de producto usa URL proxy con version derivada del provider:key de la imagen", async () => {
+    const { token, tokenHash } = generateDeviceToken();
+    const deviceWithProductSlide = {
+      ...fakeDevice,
+      tokenHash,
+      presentation: {
+        ...fakeDevice.presentation,
+        slides: [
+          {
+            id: "slide-prod-1",
+            type: "product",
+            order: 0,
+            durationMs: 10000,
+            active: true,
+            imageUrl: null,
+            imageKey: null,
+            imageProvider: null,
+            imageCaption: null,
+            product: {
+              id: "prod-1",
+              title: "Bruja Clásica",
+              price: 350,
+              salePrice: null,
+              images: [
+                {
+                  url: "/uploads/products/bruja.jpg",
+                  isCover: true,
+                  key: "products/bruja-abc123.jpg",
+                  provider: "local",
+                },
+              ],
+            },
+          },
+        ],
+      },
+    };
+    mockDb.displayDevice.findFirst.mockResolvedValue(deviceWithProductSlide);
+
+    const res = await playlistGET(
+      makeReq("/api/display/playlist", "GET", undefined, { "display-token": token })
+    );
+    const data = await res.json();
+    const slide = data.slides[0];
+
+    // El slide en sí no debe tener imageUrl (es de tipo product, no image)
+    expect(slide.imageUrl).toBeNull();
+    // La imagen del producto debe usar el proxy
+    expect(slide.product).toBeDefined();
+    expect(slide.product.imageUrl).toMatch(/^\/api\/display\/assets\//);
+    expect(slide.product.imageUrl).toContain("?v=");
+    // No exponer ruta de storage directa
+    expect(JSON.stringify(data)).not.toContain("/uploads/");
+    // Precio y título del producto deben estar presentes
+    expect(slide.product.title).toBe("Bruja Clásica");
+    expect(slide.product.price).toBe(350);
+  });
+
+  it("slide de producto sin imagen → product.imageUrl es null", async () => {
+    const { token, tokenHash } = generateDeviceToken();
+    const deviceNoImage = {
+      ...fakeDevice,
+      tokenHash,
+      presentation: {
+        ...fakeDevice.presentation,
+        slides: [
+          {
+            id: "slide-prod-2",
+            type: "product",
+            order: 0,
+            durationMs: 10000,
+            active: true,
+            imageUrl: null,
+            imageKey: null,
+            imageProvider: null,
+            imageCaption: null,
+            product: {
+              id: "prod-2",
+              title: "Producto sin foto",
+              price: 200,
+              salePrice: null,
+              images: [], // sin imágenes
+            },
+          },
+        ],
+      },
+    };
+    mockDb.displayDevice.findFirst.mockResolvedValue(deviceNoImage);
+
+    const res = await playlistGET(
+      makeReq("/api/display/playlist", "GET", undefined, { "display-token": token })
+    );
+    const data = await res.json();
+    expect(data.slides[0].product.imageUrl).toBeNull();
+  });
 });
 
 // ── Tests: IP de rate limiting — precedencia de headers ──────────────────────
