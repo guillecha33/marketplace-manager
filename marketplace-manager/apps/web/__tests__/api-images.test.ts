@@ -33,6 +33,7 @@ const mockDb = {
     create: vi.fn(),
     count: vi.fn(),
     findUnique: vi.fn(),
+    findFirst: vi.fn(),
     delete: vi.fn(),
     update: vi.fn(),
   },
@@ -379,6 +380,43 @@ describe("DELETE /api/products/[id]/images", () => {
     );
     const res = await DELETE(req, makeParams("prod-1"));
     expect(res.status).toBe(400);
+  });
+
+  it("al eliminar portada, promueve la siguiente imagen (por order) a portada", async () => {
+    const coverImage = { ...existingImage, isCover: true };
+    const nextImage = { id: "img-2", productId: "prod-1", order: 1, isCover: false };
+
+    mockDb.productImage.findUnique.mockResolvedValue(coverImage);
+    mockDb.productImage.findFirst.mockResolvedValue(nextImage);
+
+    const res = await DELETE(makeDeleteRequest("img-1"), makeParams("prod-1"));
+
+    expect(res.status).toBe(200);
+    // La transacción debe incluir el update de promoción de portada
+    expect(mockDb.productImage.update).toHaveBeenCalledWith({
+      where: { id: "img-2" },
+      data: { isCover: true },
+    });
+  });
+
+  it("al eliminar portada sin más imágenes, no hace update adicional", async () => {
+    const coverImage = { ...existingImage, isCover: true };
+    mockDb.productImage.findUnique.mockResolvedValue(coverImage);
+    mockDb.productImage.findFirst.mockResolvedValue(null); // no hay más imágenes
+
+    const res = await DELETE(makeDeleteRequest("img-1"), makeParams("prod-1"));
+
+    expect(res.status).toBe(200);
+    expect(mockDb.productImage.update).not.toHaveBeenCalled();
+  });
+
+  it("al eliminar imagen no-portada, no consulta ni promueve otra imagen", async () => {
+    // existingImage.isCover === false por defecto
+    const res = await DELETE(makeDeleteRequest("img-1"), makeParams("prod-1"));
+
+    expect(res.status).toBe(200);
+    expect(mockDb.productImage.findFirst).not.toHaveBeenCalled();
+    expect(mockDb.productImage.update).not.toHaveBeenCalled();
   });
 });
 
