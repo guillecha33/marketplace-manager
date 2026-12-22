@@ -170,7 +170,22 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 | Tras /loop iteración 3 | 543 |
 | Tras /loop iteración 4 | 583 |
 | Tras /loop iteración 5 | 605 |
-| Tras /loop iteración 6 (actual) | **614** |
+| Tras /loop iteración 6 | 614 |
+| Tras /loop iteración 7 (actual) | **618** |
+
+---
+
+## ITERACIÓN /loop — 2026-12-21 (iteración 7)
+
+### Tests: 4 filtros de season/category/status en GET /api/mobile/products
+**Estado:** ✅ Completado (commit `525d7fc`)
+**Causa:** Los filtros estaban implementados en la ruta móvil pero sin ningún test que verificara que los parámetros llegaban al WHERE de Prisma.
+**Fix:** 4 tests en `mobile-api.test.ts`; técnica correcta: `mockDb.product.findMany.mock.calls[0][0].where` (no `$transaction`).
+
+### Fix: editor web usaba PATCH en lugar de PUT al guardar borrador
+**Estado:** ✅ Completado (commit `cfaf643`)
+**Causa:** `app/editor/producto/[id]/page.tsx` llamaba `PATCH /api/products/${id}` al guardar, pero el handler solo tiene GET/PUT/DELETE. El middleware bloquea PATCH para CATALOG_MANAGER. Guardado de borradores fallaba silenciosamente con 405/403.
+**Fix:** Cambiar `method: "PATCH"` → `method: "PUT"`. El `updateSchema` de PUT acepta campos parciales (todos son opcionales), por lo que title+description se actualizan correctamente.
 
 ---
 
