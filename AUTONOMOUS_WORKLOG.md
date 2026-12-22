@@ -99,13 +99,35 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 
 ---
 
+### Tests: sync-stock PATCH /api/products/[id]/sync-stock
+**Estado:** ✅ Completado (commit `5a22062`)
+**Causa:** Endpoint máquina-a-máquina crítico (DM→Publicador) sin ningún test.
+**Fix:** 14 tests: auth, body inválido, 404, lógica de status (protección admin), idempotencia.
+
+### Tests: GET/DELETE /api/products/[id] y casos faltantes de PUT
+**Estado:** ✅ Completado (commit `c3e027e`)
+**Causa:** GET y DELETE del endpoint de producto sin tests; PUT sin cubrir SKU-ban, restore, 404.
+**Fix:** 9 tests nuevos cubriendo todos los casos.
+
+### Tests: normalizeSeason en product-service
+**Estado:** ✅ Completado (commit `e960ca0`)
+**Fix:** 7 tests de función pura: capitalización, múltiples palabras, vacío→General, etc.
+
+### Tests: variants, seasons, templates, drafts
+**Estado:** ✅ Completado (commit `f632123`)
+**Causa:** 7 endpoints sin ninguna cobertura de tests.
+**Fix:** 15 tests cubriendo POST/DELETE variants, GET seasons, GET/POST templates, GET/POST drafts.
+
+---
+
 ## Métricas de tests
-| Fecha | Tests pasando |
+| Punto | Tests pasando |
 |-------|---------------|
 | Inicio sesión | 464 |
 | Después de CICLO 10 | 467 |
 | Tras /loop iteración 1 | 472 |
-| Tras /loop iteración 2 (actual) | **498** |
+| Tras /loop iteración 2 | 498 |
+| Tras /loop iteración 3 (actual) | **543** |
 
 ---
 
@@ -113,7 +135,7 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 
 | Prioridad | Tarea | Estado |
 |-----------|-------|--------|
-| P1 | Deploy commits `6a7397e`→`6d4c901` a producción | Pendiente (requiere usuario) |
+| P1 | Deploy commits `6a7397e`→`f632123` a producción | Pendiente (requiere usuario) |
 | P3 | Rate limiting mobile pair en BD (actualmente en memoria) | Requiere migración |
 | P3 | Mover archivos untracked útiles al repo (`deploy-mobile-api.sh`, etc.) | Pendiente |
 | P3 | `condition` en quickProductSchema no se persiste (falta migración) | Requiere migración |
