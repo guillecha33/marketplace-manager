@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
-import { mockApiAuth } from "./helpers/mock-auth";
+import { mockApiAuth, mockAuthenticatedSession } from "./helpers/mock-auth";
 
 // ─── Mock de autenticación ────────────────────────────────────────────────────
 vi.mock("@/lib/api-auth", () => mockApiAuth);
@@ -29,7 +29,7 @@ vi.mock("@/lib/disfraces-mary-sync", () => ({
 
 // Importar después del mock
 const { GET, POST } = await import("../app/api/products/route");
-const { PUT } = await import("../app/api/products/[id]/route");
+const { GET: getById, PUT, DELETE } = await import("../app/api/products/[id]/route");
 
 describe("GET /api/products", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -195,5 +195,139 @@ describe("PUT /api/products/[id]", () => {
 
     const res = await PUT(req, { params: Promise.resolve({ id: "p1" }) });
     expect(res.status).toBe(400);
+  });
+
+  it("CATALOG_MANAGER no puede cambiar el SKU → 403", async () => {
+mockAuthenticatedSession("CATALOG_MANAGER");
+
+    const req = new NextRequest("http://localhost:3000/api/products/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sku: "NUEVO-SKU" }),
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(403);
+    const data = await res.json();
+    expect(data.error).toMatch(/SKU/i);
+  });
+
+  it("restore=true limpia deletedAt y activa el producto", async () => {
+mockAuthenticatedSession("ADMIN");
+    mockDb.product.findUnique.mockResolvedValue({
+      ...currentProduct,
+      deletedAt: new Date("2026-01-01"),
+    });
+    mockDb.product.update.mockResolvedValue({ ...updatedProduct, deletedAt: null, status: "ACTIVE" });
+
+    const req = new NextRequest("http://localhost:3000/api/products/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ restore: true }),
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+
+    const updateCall = mockDb.product.update.mock.calls[0][0].data;
+    expect(updateCall.deletedAt).toBeNull();
+    expect(updateCall.status).toBe("ACTIVE");
+  });
+
+  it("producto no encontrado en PUT → 404", async () => {
+    mockDb.product.findUnique.mockResolvedValue(null);
+    const req = new NextRequest("http://localhost:3000/api/products/no-existe", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Test" }),
+    });
+    const res = await PUT(req, { params: Promise.resolve({ id: "no-existe" }) });
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("GET /api/products/[id]", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("retorna producto con imágenes, variantes y listings", async () => {
+    const fakeProduct = {
+      id: "p1", sku: "DSF-001", title: "Bruja", price: 200,
+      images: [], variants: [], listings: [],
+    };
+    mockDb.product.findUnique.mockResolvedValue(fakeProduct);
+
+    const req = new NextRequest("http://localhost:3000/api/products/p1");
+    const res = await getById(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.sku).toBe("DSF-001");
+  });
+
+  it("producto no encontrado → 404", async () => {
+    mockDb.product.findUnique.mockResolvedValue(null);
+
+    const req = new NextRequest("http://localhost:3000/api/products/no-existe");
+    const res = await getById(req, { params: Promise.resolve({ id: "no-existe" }) });
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("DELETE /api/products/[id]", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAuthenticatedSession("ADMIN");
+  });
+
+  it("ADMIN: borrado permanente → success:true sin softDeleted", async () => {
+    mockDb.product.findUnique.mockResolvedValue({ title: "Bruja", deletedAt: null });
+    mockDb.product.delete.mockResolvedValue({});
+    mockDb.$transaction.mockResolvedValue([]);
+
+mockAuthenticatedSession("ADMIN");
+
+    const req = new NextRequest("http://localhost:3000/api/products/p1", { method: "DELETE" });
+    const res = await DELETE(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.success).toBe(true);
+    expect(data.softDeleted).toBeUndefined();
+    expect(mockDb.product.delete).toHaveBeenCalledWith({ where: { id: "p1" } });
+  });
+
+  it("CATALOG_MANAGER: soft delete → success:true, softDeleted:true", async () => {
+    mockDb.product.findUnique.mockResolvedValue({ title: "Bruja", deletedAt: null });
+    mockDb.$transaction.mockResolvedValue([]);
+
+mockAuthenticatedSession("CATALOG_MANAGER");
+
+    const req = new NextRequest("http://localhost:3000/api/products/p1", { method: "DELETE" });
+    const res = await DELETE(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.softDeleted).toBe(true);
+    expect(mockDb.product.delete).not.toHaveBeenCalled();
+  });
+
+  it("CATALOG_MANAGER: producto ya eliminado → 409", async () => {
+    mockDb.product.findUnique.mockResolvedValue({
+      title: "Bruja",
+      deletedAt: new Date("2026-01-01"),
+    });
+
+mockAuthenticatedSession("CATALOG_MANAGER");
+
+    const req = new NextRequest("http://localhost:3000/api/products/p1", { method: "DELETE" });
+    const res = await DELETE(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(409);
+  });
+
+  it("producto no encontrado → 404", async () => {
+    mockDb.product.findUnique.mockResolvedValue(null);
+
+mockAuthenticatedSession("ADMIN");
+
+    const req = new NextRequest("http://localhost:3000/api/products/no-existe", { method: "DELETE" });
+    const res = await DELETE(req, { params: Promise.resolve({ id: "no-existe" }) });
+    expect(res.status).toBe(404);
   });
 });
