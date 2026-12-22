@@ -2,10 +2,11 @@
  * Tests para las rutas API de dispositivos showcase.
  *
  * Cubre:
- * - GET  /api/showcase/devices           → listar
- * - POST /api/showcase/devices           → crear
- * - DELETE /api/showcase/devices/[id]    → revocar
- * - POST /api/showcase/devices/[id]/pair → generar código
+ * - GET    /api/showcase/devices           → listar
+ * - POST   /api/showcase/devices           → crear
+ * - DELETE /api/showcase/devices/[id]      → revocar
+ * - PATCH  /api/showcase/devices/[id]      → actualizar nombre / revocar con rotación de token
+ * - POST   /api/showcase/devices/[id]/pair → generar código
  * - Permisos: 401 sin sesión
  */
 
@@ -152,6 +153,86 @@ describe("DELETE /api/showcase/devices/[id] — revocar dispositivo", () => {
     mockUnauthenticated();
     const res = await deviceDELETE(
       makeReq("/api/showcase/devices/dev-1", "DELETE"),
+      { params: Promise.resolve({ id: "dev-1" }) }
+    );
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("PATCH /api/showcase/devices/[id] — actualizar dispositivo", () => {
+  beforeEach(() => {
+    mockAuthenticatedSession();
+    vi.clearAllMocks();
+    mockDb.displayDevice.findUnique.mockResolvedValue(fakeDevice);
+    mockDb.displayDevice.update.mockResolvedValue({ ...fakeDevice, name: "Nuevo nombre" });
+  });
+
+  it("actualiza el nombre del dispositivo", async () => {
+    const res = await devicePATCH(
+      makeReq("/api/showcase/devices/dev-1", "PATCH", { name: "Nuevo nombre" }),
+      { params: Promise.resolve({ id: "dev-1" }) }
+    );
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.name).toBe("Nuevo nombre");
+  });
+
+  it("al revocar (active=false), rota el tokenHash e invalida datos de pairing", async () => {
+    mockDb.displayDevice.update.mockResolvedValue({ ...fakeDevice, active: false });
+
+    await devicePATCH(
+      makeReq("/api/showcase/devices/dev-1", "PATCH", { active: false }),
+      { params: Promise.resolve({ id: "dev-1" }) }
+    );
+
+    const updateCall = mockDb.displayDevice.update.mock.calls[0][0];
+    // tokenHash se rota (nuevo valor aleatorio)
+    expect(updateCall.data.tokenHash).toBeDefined();
+    expect(typeof updateCall.data.tokenHash).toBe("string");
+    expect(updateCall.data.tokenHash.length).toBeGreaterThan(0);
+    // Datos de emparejamiento se limpian
+    expect(updateCall.data.pairingCodeHash).toBeNull();
+    expect(updateCall.data.pairingExpiresAt).toBeNull();
+    expect(updateCall.data.pairingAttempts).toBe(0);
+    expect(updateCall.data.pairingLockedUntil).toBeNull();
+  });
+
+  it("al reactivar (active=true), no rota el tokenHash", async () => {
+    mockDb.displayDevice.update.mockResolvedValue({ ...fakeDevice, active: true });
+
+    await devicePATCH(
+      makeReq("/api/showcase/devices/dev-1", "PATCH", { active: true }),
+      { params: Promise.resolve({ id: "dev-1" }) }
+    );
+
+    const updateCall = mockDb.displayDevice.update.mock.calls[0][0];
+    // No debe incluir rotación de token
+    expect(updateCall.data.tokenHash).toBeUndefined();
+    expect(updateCall.data.pairingCodeHash).toBeUndefined();
+  });
+
+  it("retorna 404 si el dispositivo no existe", async () => {
+    mockDb.displayDevice.findUnique.mockResolvedValue(null);
+
+    const res = await devicePATCH(
+      makeReq("/api/showcase/devices/no-existe", "PATCH", { name: "Test" }),
+      { params: Promise.resolve({ id: "no-existe" }) }
+    );
+    expect(res.status).toBe(404);
+  });
+
+  it("retorna 400 con nombre vacío", async () => {
+    const res = await devicePATCH(
+      makeReq("/api/showcase/devices/dev-1", "PATCH", { name: "" }),
+      { params: Promise.resolve({ id: "dev-1" }) }
+    );
+    expect(res.status).toBe(400);
+  });
+
+  it("retorna 401 sin sesión", async () => {
+    mockUnauthenticated();
+    const res = await devicePATCH(
+      makeReq("/api/showcase/devices/dev-1", "PATCH", { name: "Test" }),
       { params: Promise.resolve({ id: "dev-1" }) }
     );
     expect(res.status).toBe(401);
