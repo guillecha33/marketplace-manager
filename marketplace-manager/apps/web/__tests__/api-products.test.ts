@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
-import { mockApiAuth, mockAuthenticatedSession } from "./helpers/mock-auth";
+import {
+  mockApiAuth,
+  mockAuthenticatedSession,
+  mockUnauthenticated,
+} from "./helpers/mock-auth";
 
 // ─── Mock de autenticación ────────────────────────────────────────────────────
 vi.mock("@/lib/api-auth", () => mockApiAuth);
@@ -32,7 +36,15 @@ const { GET, POST } = await import("../app/api/products/route");
 const { GET: getById, PUT, DELETE } = await import("../app/api/products/[id]/route");
 
 describe("GET /api/products", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost:3000/api/products");
+    const res = await GET(req);
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
 
   it("retorna lista de productos", async () => {
     mockDb.product.findMany.mockResolvedValue([
@@ -72,7 +84,19 @@ describe("GET /api/products", () => {
 });
 
 describe("POST /api/products", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost:3000/api/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Test", price: 100, status: "ACTIVE" }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
 
   it("crea producto con datos válidos", async () => {
     const created = { id: "new-id", sku: "ABC-001", title: "Disfraz", price: 300 };
