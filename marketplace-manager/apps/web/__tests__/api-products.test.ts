@@ -81,6 +81,42 @@ describe("GET /api/products", () => {
     const whereStr = JSON.stringify(callArgs.where);
     expect(whereStr).toContain("insensitive");
   });
+
+  it("por defecto excluye productos eliminados (deletedAt: null)", async () => {
+    mockDb.product.findMany.mockResolvedValue([]);
+
+    const req = new NextRequest("http://localhost:3000/api/products");
+    await GET(req);
+
+    const { where } = mockDb.product.findMany.mock.calls[0][0];
+    const whereStr = JSON.stringify(where);
+    expect(whereStr).toContain("deletedAt");
+    expect(whereStr).toContain("null");
+  });
+
+  it("ADMIN con ?includeDeleted=true incluye eliminados (sin filtro deletedAt)", async () => {
+    mockAuthenticatedSession("ADMIN");
+    mockDb.product.findMany.mockResolvedValue([]);
+
+    const req = new NextRequest("http://localhost:3000/api/products?includeDeleted=true");
+    await GET(req);
+
+    const { where } = mockDb.product.findMany.mock.calls[0][0];
+    // El AND contiene un {} vacío en lugar de { deletedAt: null }
+    expect(JSON.stringify(where)).not.toMatch(/"deletedAt":\s*null/);
+  });
+
+  it("CATALOG_MANAGER con ?includeDeleted=true sigue excluyendo eliminados (parámetro ignorado)", async () => {
+    mockAuthenticatedSession("CATALOG_MANAGER");
+    mockDb.product.findMany.mockResolvedValue([]);
+
+    const req = new NextRequest("http://localhost:3000/api/products?includeDeleted=true");
+    await GET(req);
+
+    const { where } = mockDb.product.findMany.mock.calls[0][0];
+    // Debe seguir filtrando por deletedAt: null
+    expect(JSON.stringify(where)).toContain("deletedAt");
+  });
 });
 
 describe("POST /api/products", () => {
