@@ -24,8 +24,9 @@ export async function GET(request: NextRequest) {
   if (authErr) return authErr;
 
   const safetyMinutesParam = new URL(request.url).searchParams.get("safetyMinutes");
-  const safetyPeriodMs = safetyMinutesParam
-    ? Math.max(1, parseInt(safetyMinutesParam, 10)) * 60_000
+  const parsedMinutes = safetyMinutesParam ? parseInt(safetyMinutesParam, 10) : NaN;
+  const safetyPeriodMs = !isNaN(parsedMinutes)
+    ? Math.max(1, parsedMinutes) * 60_000
     : undefined; // usa el default del módulo (5 min)
 
   const reports = await reconcileStorage(db, { safetyPeriodMs });
