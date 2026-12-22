@@ -120,6 +120,29 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 
 ---
 
+### Refactor: extraer authenticateMobile a lib/mobile-api-auth.ts
+**Estado:** ✅ Completado (commit pendiente)
+**Causa:** `authenticateMobile` estaba copiada verbatim en 5 archivos de rutas móviles.
+**Fix:** Nuevo `lib/mobile-api-auth.ts` con `authenticateMobileDevice()`. Las 5 rutas importan desde ahí.
+
+### Tests: lookup endpoints móviles (categories, statuses, seasons)
+**Estado:** ✅ Completado (commit pendiente)
+**Fix:** 11 tests en `api-mobile-lookup.test.ts`: auth 401, arrays vacíos, orden, filtros, consultas DB.
+
+### Tests: admin/mobile (pair-code, devices, DELETE)
+**Estado:** ✅ Completado (commit pendiente)
+**Fix:** 10 tests en `api-admin-mobile.test.ts`: código 8 dígitos, nombre por defecto, orden operaciones, 401/403.
+
+### Tests: sync/status GET/POST
+**Estado:** ✅ Completado (commit pendiente)
+**Fix:** 6 tests en `api-sync-status.test.ts`: conteos, lista reciente, processSyncQueue, 401/403.
+
+### Tests: groups/[id], listings/[id]/share, admin/storage-cleanup, reconcile
+**Estado:** ✅ Completado (commit pendiente)
+**Fix:** 13 tests en `api-remaining-routes.test.ts` cubriendo los últimos endpoints sin tests.
+
+---
+
 ## Métricas de tests
 | Punto | Tests pasando |
 |-------|---------------|
@@ -127,7 +150,8 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 | Después de CICLO 10 | 467 |
 | Tras /loop iteración 1 | 472 |
 | Tras /loop iteración 2 | 498 |
-| Tras /loop iteración 3 (actual) | **543** |
+| Tras /loop iteración 3 | 543 |
+| Tras /loop iteración 4 (actual) | **583** |
 
 ---
 
