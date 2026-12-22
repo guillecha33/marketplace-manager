@@ -422,7 +422,7 @@ export default function QuickAddPage() {
     { key: "title",     label: "Nombre del producto",          ok: title.trim().length > 0,         required: true  },
     { key: "sizes",     label: "Talla seleccionada",           ok: sizes.length > 0,                required: true  },
     { key: "price",     label: "Precio válido",                ok: priceNum > 0,                    required: true  },
-    { key: "salePrice", label: "Oferta menor al precio",       ok: !salePrice || salePriceNum < priceNum, required: false },
+    { key: "salePrice", label: "Oferta menor al precio",       ok: !salePrice || (salePriceNum > 0 && salePriceNum < priceNum), required: false },
     { key: "photos",    label: "Al menos una foto",            ok: photos.length > 0,               required: true  },
     { key: "stock",     label: "Existencias sin negativos",    ok: parseInt(stock) >= 0,            required: true  },
     { key: "sku",       label: "SKU informado",                ok: sku.trim().length > 0,           required: true  },

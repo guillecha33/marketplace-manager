@@ -79,6 +79,17 @@ export async function PUT(
       return NextResponse.json({ error: "Producto no encontrado" }, { status: 404 });
     }
 
+    // Validar que salePrice sea menor al precio vigente
+    if (data.salePrice !== undefined && data.salePrice !== null) {
+      const effectivePrice = data.price ?? current.price;
+      if (data.salePrice >= effectivePrice) {
+        return NextResponse.json(
+          { error: "El precio de oferta debe ser menor al precio regular." },
+          { status: 400 }
+        );
+      }
+    }
+
     // Construir los datos de actualización
     const { restore, ...updateFields } = data;
     const updateData: Record<string, unknown> = { ...updateFields };
