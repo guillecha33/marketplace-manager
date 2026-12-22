@@ -279,4 +279,32 @@ describe("GET /api/listings", () => {
     expect(text).toContain("Bruja");
     expect(text).toContain("DSF-001");
   });
+
+  it("filtros dateFrom/dateTo válidos pasan al where de Prisma", async () => {
+    mockDb.listing.findMany.mockResolvedValue([]);
+
+    const req = new NextRequest(
+      "http://localhost:3000/api/listings?dateFrom=2026-01-01&dateTo=2026-12-31"
+    );
+    await GET(req);
+
+    const { where } = mockDb.listing.findMany.mock.calls[0][0];
+    const whereStr = JSON.stringify(where);
+    expect(whereStr).toContain("gte");
+    expect(whereStr).toContain("lte");
+  });
+
+  it("dateFrom inválido (texto) se ignora sin error 500", async () => {
+    // Regresión: new Date('abc') → Invalid Date → Prisma lanzaba excepción.
+    // Fix: isNaN guard ignora fechas inválidas silenciosamente.
+    mockDb.listing.findMany.mockResolvedValue([]);
+
+    const req = new NextRequest("http://localhost:3000/api/listings?dateFrom=not-a-date");
+    const res = await GET(req);
+
+    expect(res.status).toBe(200);
+    // Sin filtro de fecha en el where
+    const { where } = mockDb.listing.findMany.mock.calls[0][0];
+    expect(JSON.stringify(where)).not.toContain("gte");
+  });
 });
