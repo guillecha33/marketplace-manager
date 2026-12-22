@@ -142,6 +142,14 @@ const ROUTE_PERMISSIONS: Record<string, RoutePermission[]> = {
 //   - Eliminar publicaciones (DELETE /api/listings/[id])
 //   - Borrar productos de forma permanente (el handler convierte DELETE en soft delete)
 const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
+  // Páginas base accesibles para CATALOG_MANAGER
+  { pattern: /^\/$/, methods: [] },
+  { pattern: /^\/dashboard$/, methods: [] },
+  { pattern: /^\/catalog(\/.*)?$/, methods: [] },
+  { pattern: /^\/generator(\/.*)?$/, methods: [] },
+  { pattern: /^\/publisher(\/.*)?$/, methods: [] },
+  { pattern: /^\/groups(\/.*)?$/, methods: [] },
+  { pattern: /^\/inventory(\/.*)?$/, methods: [] },
   // Páginas del editor móvil (todas las subrutas)
   { pattern: /^\/editor(\/.*)?$/, methods: [] },
   // API del editor: borradores (el handler decide qué borradores mostrar según rol)
@@ -161,6 +169,18 @@ const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/api\/listings\/[^/]+$/, methods: ["GET", "PUT"] },
   // Compartir publicación a un grupo de Facebook (flujo de extensión Chrome)
   { pattern: /^\/api\/listings\/[^/]+\/share$/, methods: ["POST"] },
+  // Showcase (TV) — CATALOG_MANAGER puede gestionar contenido pero no dispositivos
+  { pattern: /^\/showcase(\/editor)?$/, methods: [] },
+  { pattern: /^\/api\/showcase\/slides(\/.*)?$/, methods: [] },
+  { pattern: /^\/api\/showcase\/publish$/, methods: [] },
+  // Dashboard y stats
+  { pattern: /^\/api\/stats$/, methods: ["GET"] },
+  // Generador de contenido IA
+  { pattern: /^\/api\/generate$/, methods: ["POST"] },
+  // Flujo quick-add
+  { pattern: /^\/api\/quick-add$/, methods: ["GET", "POST"] },
+  // Importación de CSV/Excel
+  { pattern: /^\/api\/import$/, methods: ["POST"] },
 ];
 
 // ─── Helper: verificar si un rol tiene acceso a una ruta+método ───────────────

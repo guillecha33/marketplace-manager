@@ -28,8 +28,9 @@ const BASE_NAV_ITEMS = [
   { href: "/inventory", label: "Inventario", icon: BarChart3 },
 ];
 
-const ADMIN_NAV_ITEMS = [
-  { href: "/showcase",    label: "TV",                  icon: Tv2 },
+const SHOWCASE_NAV_ITEM = { href: "/showcase", label: "TV", icon: Tv2 };
+
+const ADMIN_ONLY_NAV_ITEMS = [
   { href: "/admin/mobile", label: "Dispositivos móviles", icon: Smartphone },
 ];
 
@@ -41,9 +42,14 @@ interface SidebarProps {
 
 export function Sidebar({ role, userName, userEmail }: SidebarProps) {
   const pathname = usePathname();
-  const navItems = role === "ADMIN"
-    ? [...BASE_NAV_ITEMS, ...ADMIN_NAV_ITEMS]
-    : BASE_NAV_ITEMS;
+  const isAdmin = role === "ADMIN";
+  const canShowcase = isAdmin || role === "CATALOG_MANAGER";
+
+  const navItems = [
+    ...BASE_NAV_ITEMS,
+    ...(canShowcase ? [SHOWCASE_NAV_ITEM] : []),
+    ...(isAdmin ? ADMIN_ONLY_NAV_ITEMS : []),
+  ];
 
   return (
     <aside className="w-60 bg-dm-surface border-r border-dm-border flex flex-col h-full">

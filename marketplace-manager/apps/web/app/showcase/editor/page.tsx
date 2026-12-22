@@ -419,15 +419,17 @@ export default function ShowcaseEditorPage() {
     setSlides(withOrder);
 
     try {
-      await fetch("/api/showcase/slides/reorder", {
+      const res = await fetch("/api/showcase/slides/reorder", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           moves: withOrder.map((s) => ({ slideId: s.id, order: s.order })),
         }),
       });
+      if (!res.ok) throw new Error("Error al guardar orden");
     } catch {
       showToast("Error al guardar orden", "err");
+      setSlides(slides);
     }
   };
 
@@ -443,11 +445,12 @@ export default function ShowcaseEditorPage() {
     );
 
     try {
-      await fetch(`/api/showcase/slides/${id}`, {
+      const res = await fetch(`/api/showcase/slides/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ active: newActive }),
       });
+      if (!res.ok) throw new Error("Error al actualizar diapositiva");
     } catch {
       showToast("Error al actualizar diapositiva", "err");
       setSlides((prev) =>
@@ -463,11 +466,12 @@ export default function ShowcaseEditorPage() {
       prev.map((s) => (s.id === id ? { ...s, durationMs } : s))
     );
     try {
-      await fetch(`/api/showcase/slides/${id}`, {
+      const res = await fetch(`/api/showcase/slides/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ durationMs }),
       });
+      if (!res.ok) throw new Error("Error al guardar duración");
     } catch {
       showToast("Error al guardar duración", "err");
     }
@@ -593,7 +597,8 @@ export default function ShowcaseEditorPage() {
   const handleUnpublish = async () => {
     setPublishing(true);
     try {
-      await fetch("/api/showcase/publish", { method: "DELETE" });
+      const res = await fetch("/api/showcase/publish", { method: "DELETE" });
+      if (!res.ok) throw new Error("Error al despublicar");
       setPublishedAt(null);
       showToast("Presentación despublicada");
     } catch {

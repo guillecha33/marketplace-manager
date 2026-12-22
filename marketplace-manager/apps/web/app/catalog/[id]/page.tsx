@@ -235,7 +235,8 @@ export default function EditProductPage({
   const handleDelete = async () => {
     if (!confirm("¿Eliminar este producto?")) return;
     try {
-      await fetch(`/api/products/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/products/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Error al eliminar");
       toast({ title: "Eliminado", description: "Producto eliminado" });
       router.push("/catalog");
     } catch {
@@ -267,7 +268,8 @@ export default function EditProductPage({
 
   const handleDeleteImage = async (imageId: string) => {
     try {
-      await fetch(`/api/products/${id}/images?imageId=${imageId}`, { method: "DELETE" });
+      const res = await fetch(`/api/products/${id}/images?imageId=${imageId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Error al eliminar imagen");
       fetchProduct();
     } catch {
       toast({ title: "Error", description: "No se pudo eliminar la imagen", variant: "destructive" });

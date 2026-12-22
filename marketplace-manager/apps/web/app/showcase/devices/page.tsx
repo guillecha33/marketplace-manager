@@ -124,9 +124,10 @@ export default function ShowcaseDevicesPage() {
     if (!deleteConfirm) return;
     setDeleting(true);
     try {
-      await fetch(`/api/showcase/devices/${deleteConfirm.id}`, {
+      const res = await fetch(`/api/showcase/devices/${deleteConfirm.id}`, {
         method: "DELETE",
       });
+      if (!res.ok) throw new Error("Error al eliminar");
       setDevices((prev) => prev.filter((d) => d.id !== deleteConfirm.id));
       showToast("Dispositivo eliminado");
       setDeleteConfirm(null);

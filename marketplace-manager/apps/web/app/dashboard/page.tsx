@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Package, Send, Wand2, BarChart3, Plus, Smartphone, ArrowRight } from "lucide-react";
+import { Package, Send, Wand2, BarChart3, Plus, Smartphone, ArrowRight, PauseCircle } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { formatPrice } from "@/lib/utils";
 
 interface Stats {
   total: number;
   active: number;
-  draft: number;
+  paused: number;
+  sold: number;
+  outOfStock: number;
   totalStock: number;
 }
 
@@ -53,17 +55,14 @@ export default function DashboardPage() {
   const [recent, setRecent] = useState<Product[]>([]);
 
   useEffect(() => {
+    fetch("/api/stats")
+      .then((r) => r.json())
+      .then((data: Stats) => setStats(data))
+      .catch(() => {});
+
     fetch("/api/products?limit=5")
       .then((r) => r.json())
-      .then((products: Product[]) => {
-        setRecent(products.slice(0, 5));
-        setStats({
-          total: products.length,
-          active: products.filter((p) => p.status === "ACTIVE").length,
-          draft: products.filter((p) => p.status === "DRAFT").length,
-          totalStock: 0,
-        });
-      })
+      .then((products: Product[]) => setRecent(products.slice(0, 5)))
       .catch(() => {});
   }, []);
 
@@ -87,8 +86,8 @@ export default function DashboardPage() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <StatCard label="Productos" value={stats?.total ?? "—"} icon={Package} href="/catalog" />
         <StatCard label="Activos" value={stats?.active ?? "—"} icon={Send} href="/catalog?status=ACTIVE" />
-        <StatCard label="Borradores" value={stats?.draft ?? "—"} icon={Wand2} href="/catalog?status=DRAFT" />
-        <StatCard label="Inventario" value="Ver" icon={BarChart3} href="/inventory" />
+        <StatCard label="Pausados" value={stats?.paused ?? "—"} icon={PauseCircle} href="/catalog?status=PAUSED" />
+        <StatCard label="Inventario" value={stats ? stats.totalStock : "—"} icon={BarChart3} href="/inventory" />
       </div>
 
       {/* Accesos rápidos */}
