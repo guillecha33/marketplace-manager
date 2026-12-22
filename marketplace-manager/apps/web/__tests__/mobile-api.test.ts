@@ -525,6 +525,21 @@ describe("GET /api/mobile/products/[id]", () => {
     });
     expect(res.status).toBe(404);
   });
+
+  it("respuesta incluye campo season (igual que el endpoint de lista)", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.product.findFirst.mockResolvedValue({
+      ...fakeProductWithDraft,
+      season: "Halloween",
+    });
+
+    const req = makeAuthRequest("http://localhost/api/mobile/products/p1", VALID_TOKEN);
+    const res = await productDetailGET(req, { params: Promise.resolve({ id: "p1" }) });
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.season).toBe("Halloween");
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
