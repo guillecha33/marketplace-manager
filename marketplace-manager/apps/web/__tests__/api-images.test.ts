@@ -17,7 +17,11 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
-import { mockApiAuth } from "./helpers/mock-auth";
+import {
+  mockApiAuth,
+  mockAuthenticatedSession,
+  mockUnauthenticated,
+} from "./helpers/mock-auth";
 
 // ── Mock de autenticación ──────────────────────────────────────────────────────
 vi.mock("@/lib/api-auth", () => mockApiAuth);
@@ -103,6 +107,7 @@ function uploadResult(key = "prod-1/foto.jpg") {
 describe("POST /api/products/[id]/images", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAuthenticatedSession();
     mockDb.product.findUnique.mockResolvedValue({ id: "prod-1", title: "Test" });
     mockDb.productImage.count.mockResolvedValue(0);
     mockStorageUpload.mockResolvedValue(uploadResult());
@@ -119,6 +124,13 @@ describe("POST /api/products/[id]/images", () => {
       isCover: true,
     });
     mockDb.pendingStorageCleanup.create.mockResolvedValue({});
+  });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const res = await POST(makePostRequest([jpegFile()]), makeParams("prod-1"));
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
   });
 
   // ── Uploads válidos ──────────────────────────────────────────────────────────
