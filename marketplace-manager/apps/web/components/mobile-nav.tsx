@@ -17,6 +17,7 @@ const TV_NAV_ITEM = { href: "/showcase", label: "TV", icon: Tv2 };
 const QR_NAV_ITEM = { href: "/qr", label: "QR", icon: QrCode };
 const PROMOS_NAV_ITEM = { href: "/promotions", label: "Promos", icon: Tag };
 const ORDERS_NAV_ITEM = { href: "/orders", label: "Pedidos", icon: ShoppingCart };
+const REPORTS_NAV_ITEM = { href: "/reports", label: "Reportes", icon: BarChart3 };
 
 interface MobileNavProps {
   role?: string;
@@ -26,7 +27,7 @@ export function MobileNav({ role }: MobileNavProps) {
   const pathname = usePathname();
   const canShowcase = role === "ADMIN" || role === "CATALOG_MANAGER";
   const navItems = canShowcase
-    ? [...BASE_NAV_ITEMS, TV_NAV_ITEM, QR_NAV_ITEM, PROMOS_NAV_ITEM, ORDERS_NAV_ITEM]
+    ? [...BASE_NAV_ITEMS, TV_NAV_ITEM, QR_NAV_ITEM, PROMOS_NAV_ITEM, ORDERS_NAV_ITEM, REPORTS_NAV_ITEM]
     : BASE_NAV_ITEMS;
 
   return (

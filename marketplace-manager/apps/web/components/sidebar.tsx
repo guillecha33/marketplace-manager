@@ -37,6 +37,7 @@ const QR_NAV_ITEM = { href: "/qr", label: "Códigos QR", icon: QrCode };
 const PROMOTIONS_NAV_ITEM = { href: "/promotions", label: "Promociones", icon: Tag };
 const ORDERS_NAV_ITEM = { href: "/orders", label: "Pedidos", icon: ShoppingCart };
 const CUSTOMERS_NAV_ITEM = { href: "/customers", label: "Clientes", icon: UsersIcon };
+const REPORTS_NAV_ITEM = { href: "/reports", label: "Reportes", icon: BarChart3 };
 
 const ADMIN_ONLY_NAV_ITEMS = [
   { href: "/admin/mobile", label: "Dispositivos móviles", icon: Smartphone },
@@ -60,6 +61,7 @@ export function Sidebar({ role, userName, userEmail }: SidebarProps) {
     ...(canShowcase ? [PROMOTIONS_NAV_ITEM] : []),
     ...(canShowcase ? [ORDERS_NAV_ITEM] : []),
     ...(canShowcase ? [CUSTOMERS_NAV_ITEM] : []),
+    ...(canShowcase ? [REPORTS_NAV_ITEM] : []),
     ...(isAdmin ? ADMIN_ONLY_NAV_ITEMS : []),
   ];
 
