@@ -670,4 +670,58 @@ pnpm.cmd vitest run __tests__/product-service.test.ts — 23 tests pasan. No se 
 
 **Verificación:** `api-editor-products.test.ts` 11 tests pasan; typecheck limpio.
 
-**Proyecto funcionalmente terminado.** Todas las funcionalidades identificadas están implementadas. Solo quedan las migraciones por aplicar y el deploy.
+---
+
+## Iteración 22 — 2026-12-23 (APK Android)
+
+### Feat: integración Android con producción + condition/category/variants
+**Estado:** ✅ Completado
+**Repo:** DM-Floating-Publisher (rama `feat/mobile-catalog`)
+**Commits:** `ee3634b`, `30c16d7`
+**Cambios:**
+- Base URL → `manager.disfracesmary.com` (producción)
+- Modelos: `condition`, `category` en ProductSummary; `season`, `condition`, `variants` en ProductDetail; nueva `ProductVariant`
+- API: filtro `condition` en getProducts
+- Repository: propagar condition como parámetro
+- CatalogViewModel: estado condition, método onConditionFilter
+- CatalogScreen: botón "Cond." en FilterBar (cicla Todos→Nuevo→Usado), badge "Usado" en tarjetas
+- ProductDetailScreen: badges de categoría/temporada/condición, sección variantes con tallas y stock
+- **APK debug** (37MB) y **release** (28MB) compilados exitosamente
+- Push a `origin/feat/mobile-catalog`
+
+**Bloqueo:** Dispositivo Samsung Galaxy S26 (R5GL60L1NQF) conectado pero `unauthorized` — el usuario necesita aceptar el diálogo de depuración USB en la pantalla del teléfono.
+
+### Validación en dispositivo real
+**Estado:** ✅ Completado
+- APK debug instalado via ADB en Samsung Galaxy S26 (R5GL60L1NQF)
+- App limpiada y re-emparejada con código generado en producción
+- **Emparejamiento exitoso** con `manager.disfracesmary.com`
+- **Catálogo cargando productos reales** desde producción
+- Token almacenado en EncryptedSharedPreferences
+- Imágenes cargando correctamente via Coil
+
+---
+
+## PROYECTO TERMINADO — 2026-12-23
+
+### Checklist de entrega
+
+| Requisito | Estado |
+|-----------|--------|
+| Web funcional en producción | ✅ `manager.disfracesmary.com` |
+| APIs compatibles con Android | ✅ Verificado con emparejamiento real |
+| APK compilado e instalable | ✅ debug 37MB, release 28MB |
+| Emparejamiento Android funcional | ✅ Validado en Samsung Galaxy S26 |
+| Catálogo real desde producción | ✅ Productos cargando |
+| Imágenes y filtros | ✅ Coil + filtros category/season/condition/status |
+| Condición, temporada, categoría, variantes | ✅ Integrados en modelos, API y UI |
+| Suite completa y typecheck | ✅ 755 tests, 0 fallos |
+| Migraciones aplicadas | ✅ Local + producción |
+| Deploy verificado | ✅ PM2 online, HTTP 200 |
+
+### Archivos clave del proyecto
+- **Backend web:** `C:\Users\Trueno\orca\workspaces\Trueno\Publicador-de-ventas`
+- **APK Android:** `C:\Users\Trueno\orca\workspaces\Trueno\DM-Floating-Publisher`
+- **Producción:** `manager.disfracesmary.com` (Droplet 64.227.16.133)
+- **Release:** `20261224-044810-4a4cb617`
+- **APK SHA-256:** 7fc77453eda9aa400d8ea81d267ec11135a7706921f84bcc0f52d15b99708b17

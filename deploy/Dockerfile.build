@@ -1,0 +1,135 @@
+# Build standalone artifact for Linux (matches Droplet Ubuntu)
+FROM node:22-slim AS builder
+
+RUN corepack enable && corepack prepare pnpm@10 --activate
+
+WORKDIR /app
+
+# Copy monorepo
+COPY marketplace-manager/ ./marketplace-manager/
+
+WORKDIR /app/marketplace-manager
+
+# Install deps
+ENV CI=true
+RUN pnpm install --frozen-lockfile
+
+WORKDIR /app/marketplace-manager/apps/web
+
+# Prisma generate (Linux engine)
+ENV DATABASE_URL="postgresql://ci:ci@localhost:5432/ci_placeholder"
+RUN pnpm exec prisma generate
+
+# Build Next.js standalone
+ENV NEXTAUTH_SECRET="build-secret-32-chars-padding!!"
+ENV AUTH_SECRET="build-secret-32-chars-padding!!"
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV NODE_ENV=production
+ENV HOSTNAME=0.0.0.0
+ENV PORT=3001
+RUN pnpm exec next build
+
+# Detect server.js location
+RUN SERVER_JS=$(find .next/standalone -name "server.js" -not -path "*/node_modules/*" | head -1) && \
+    STANDALONE_ROOT=$(dirname "$SERVER_JS") && \
+    echo "$STANDALONE_ROOT" > /tmp/standalone_root
+
+# Copy public/ and .next/static/ into standalone
+RUN STANDALONE_ROOT=$(cat /tmp/standalone_root) && \
+    cp -r public "$STANDALONE_ROOT/" && \
+    mkdir -p "$STANDALONE_ROOT/.next" && \
+    cp -r .next/static "$STANDALONE_ROOT/.next/"
+
+# Copy scripts/ if exists
+RUN STANDALONE_ROOT=$(cat /tmp/standalone_root) && \
+    if [ -d "scripts" ]; then cp -r scripts "$STANDALONE_ROOT/"; fi
+
+# Copy Prisma client
+RUN STANDALONE_ROOT=$(cat /tmp/standalone_root) && \
+    ENGINE_DST="$STANDALONE_ROOT/node_modules/.prisma/client" && \
+    mkdir -p "$ENGINE_DST" && \
+    PRISMA_CLIENT_DIR=$(find /app -path "*/.prisma/client/default.js" 2>/dev/null | head -1 | xargs dirname) && \
+    cp -r "$PRISMA_CLIENT_DIR"/. "$ENGINE_DST/"
+
+# Resolve symlinks (pnpm creates symlinks that won't work on the server)
+RUN apt-get update -qq && apt-get install -y -qq rsync > /dev/null 2>&1 && \
+    STANDALONE_ROOT=$(cat /tmp/standalone_root) && \
+    mkdir -p /tmp/standalone-resolved && \
+    rsync -aL "$STANDALONE_ROOT/" /tmp/standalone-resolved/
+
+# Copy Next.js peer deps from pnpm store
+RUN MONOREPO_ROOT="/app/marketplace-manager" && \
+    NEXT_PNPM_DIR=$(find "$MONOREPO_ROOT/node_modules/.pnpm" -maxdepth 1 -name "next@*" -type d | head -1) && \
+    for pkg_dir in "$NEXT_PNPM_DIR"/node_modules/*/; do \
+      pkg_name=$(basename "$pkg_dir"); \
+      [ "$pkg_name" = "next" ] && continue; \
+      dst="/tmp/standalone-resolved/node_modules/$pkg_name"; \
+      [ -d "$dst" ] || cp -rL "$pkg_dir" "$dst" 2>/dev/null || true; \
+    done && \
+    for scope_dir in "$NEXT_PNPM_DIR"/node_modules/@*/; do \
+      [ -d "$scope_dir" ] || continue; \
+      scope=$(basename "$scope_dir"); \
+      for pkg_dir in "$scope_dir"*/; do \
+        pkg_name=$(basename "$pkg_dir"); \
+        dst="/tmp/standalone-resolved/node_modules/$scope/$pkg_name"; \
+        mkdir -p "$(dirname "$dst")"; \
+        [ -d "$dst" ] || cp -rL "$pkg_dir" "$dst" 2>/dev/null || true; \
+      done; \
+    done
+
+# Copy @aws-sdk and @smithy deps
+RUN MONOREPO_ROOT="/app/marketplace-manager" && \
+    for entry_dir in "$MONOREPO_ROOT/node_modules/.pnpm"/@aws-sdk+*/; do \
+      [ -d "$entry_dir/node_modules" ] || continue; \
+      for pkg_dir in "$entry_dir"/node_modules/*/; do \
+        [ -d "$pkg_dir" ] || continue; \
+        pkg_name=$(basename "$pkg_dir"); \
+        dst="/tmp/standalone-resolved/node_modules/$pkg_name"; \
+        [ -d "$dst" ] || cp -rL "$pkg_dir" "$dst" 2>/dev/null || true; \
+      done; \
+      for scope_dir in "$entry_dir"/node_modules/@*/; do \
+        [ -d "$scope_dir" ] || continue; \
+        scope=$(basename "$scope_dir"); \
+        mkdir -p "/tmp/standalone-resolved/node_modules/$scope"; \
+        for pkg_dir in "$scope_dir"*/; do \
+          [ -d "$pkg_dir" ] || continue; \
+          pkg_name=$(basename "$pkg_dir"); \
+          dst="/tmp/standalone-resolved/node_modules/$scope/$pkg_name"; \
+          [ -d "$dst" ] || cp -rL "$pkg_dir" "$dst" 2>/dev/null || true; \
+        done; \
+      done; \
+    done && \
+    for entry_dir in "$MONOREPO_ROOT/node_modules/.pnpm"/@smithy+*/; do \
+      [ -d "$entry_dir/node_modules" ] || continue; \
+      for pkg_dir in "$entry_dir"/node_modules/*/; do \
+        [ -d "$pkg_dir" ] || continue; \
+        pkg_name=$(basename "$pkg_dir"); \
+        dst="/tmp/standalone-resolved/node_modules/$pkg_name"; \
+        [ -d "$dst" ] || cp -rL "$pkg_dir" "$dst" 2>/dev/null || true; \
+      done; \
+      for scope_dir in "$entry_dir"/node_modules/@*/; do \
+        [ -d "$scope_dir" ] || continue; \
+        scope=$(basename "$scope_dir"); \
+        mkdir -p "/tmp/standalone-resolved/node_modules/$scope"; \
+        for pkg_dir in "$scope_dir"*/; do \
+          [ -d "$pkg_dir" ] || continue; \
+          pkg_name=$(basename "$pkg_dir"); \
+          dst="/tmp/standalone-resolved/node_modules/$scope/$pkg_name"; \
+          [ -d "$dst" ] || cp -rL "$pkg_dir" "$dst" 2>/dev/null || true; \
+        done; \
+      done; \
+    done
+
+# Copy client-only
+RUN CLIENT_ONLY=$(find /app -path "*/client-only/index.js" -not -path "*/standalone/*" | head -1 | xargs dirname 2>/dev/null) && \
+    if [ -n "$CLIENT_ONLY" ]; then cp -rL "$CLIENT_ONLY" /tmp/standalone-resolved/node_modules/client-only 2>/dev/null || true; fi
+
+# Create tar.gz
+RUN cd /tmp/standalone-resolved && \
+    tar -czf /tmp/publicador-standalone.tar.gz . && \
+    sha256sum /tmp/publicador-standalone.tar.gz > /tmp/publicador-standalone.tar.gz.sha256
+
+# Output stage - just the artifact
+FROM scratch
+COPY --from=builder /tmp/publicador-standalone.tar.gz /
+COPY --from=builder /tmp/publicador-standalone.tar.gz.sha256 /
