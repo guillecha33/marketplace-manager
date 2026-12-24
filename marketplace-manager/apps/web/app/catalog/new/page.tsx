@@ -65,6 +65,7 @@ export default function NewProductPage() {
     status: "ACTIVE",
     stock: "0",
     season: "General",
+    condition: "new",
   });
 
   useEffect(() => {
@@ -249,7 +250,7 @@ export default function NewProductPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-3 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="season">Temporada</Label>
                 <Select
@@ -272,15 +273,30 @@ export default function NewProductPage() {
                   value={form.status}
                   onValueChange={(v) => setForm({ ...form, status: v })}
                 >
-                <SelectTrigger id="status">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ACTIVE">Activo</SelectItem>
-                  <SelectItem value="PAUSED">Pausado</SelectItem>
-                  <SelectItem value="SOLD">Vendido</SelectItem>
-                  <SelectItem value="OUT_OF_STOCK">Sin stock</SelectItem>
-                </SelectContent>
+                  <SelectTrigger id="status">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ACTIVE">Activo</SelectItem>
+                    <SelectItem value="PAUSED">Pausado</SelectItem>
+                    <SelectItem value="SOLD">Vendido</SelectItem>
+                    <SelectItem value="OUT_OF_STOCK">Sin stock</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="condition">Condición</Label>
+                <Select
+                  value={form.condition}
+                  onValueChange={(v) => setForm({ ...form, condition: v })}
+                >
+                  <SelectTrigger id="condition">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="new">Nuevo</SelectItem>
+                    <SelectItem value="used">Usado</SelectItem>
+                  </SelectContent>
                 </Select>
               </div>
             </div>

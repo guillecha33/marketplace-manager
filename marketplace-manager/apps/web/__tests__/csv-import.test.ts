@@ -160,4 +160,31 @@ describe("normalizeRow", () => {
     const mapped = mapRow(raw, headers);
     expect(mapped.season).toBe("Navidad");
   });
+
+  it("condition='used' se normaliza a 'used'", () => {
+    const result = normalizeRow({ sku: "A", title: "T", price: "50" }, { condition: "used" });
+    expect(result.condition).toBe("used");
+  });
+
+  it("condition='usado' (español) se normaliza a 'used'", () => {
+    const result = normalizeRow({ sku: "A", title: "T", price: "50" }, { condition: "usado" });
+    expect(result.condition).toBe("used");
+  });
+
+  it("condition='USADO' (mayúsculas) se normaliza a 'used'", () => {
+    const result = normalizeRow({ sku: "A", title: "T", price: "50" }, { condition: "USADO" });
+    expect(result.condition).toBe("used");
+  });
+
+  it("sin condition se usa default 'new'", () => {
+    const result = normalizeRow({ sku: "A", title: "T", price: "50" }, {});
+    expect(result.condition).toBe("new");
+  });
+
+  it("columna 'estado_producto' se mapea como condition", () => {
+    const raw = { sku: "X-001", title: "Test", price: "100", estado_producto: "usado" };
+    const headers = ["sku", "title", "price", "estado_producto"];
+    const mapped = mapRow(raw, headers);
+    expect(mapped.condition).toBe("usado");
+  });
 });

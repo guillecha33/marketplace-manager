@@ -21,7 +21,8 @@ interface MobileNavProps {
 
 export function MobileNav({ role }: MobileNavProps) {
   const pathname = usePathname();
-  const navItems = role === "ADMIN"
+  const canShowcase = role === "ADMIN" || role === "CATALOG_MANAGER";
+  const navItems = canShowcase
     ? [...BASE_NAV_ITEMS, TV_NAV_ITEM]
     : BASE_NAV_ITEMS;
 

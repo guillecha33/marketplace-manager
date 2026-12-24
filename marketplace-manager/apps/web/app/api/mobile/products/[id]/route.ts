@@ -42,6 +42,7 @@ export async function GET(
       salePrice: true,
       status: true,
       stock: true,
+      condition: true,
       category: true,
       season: true,
       tags: true,
@@ -55,6 +56,15 @@ export async function GET(
           provider: true,
           key: true,
         },
+      },
+      variants: {
+        select: {
+          id: true,
+          size: true,
+          color: true,
+          stock: true,
+        },
+        orderBy: { size: "asc" },
       },
       drafts: {
         orderBy: { generatedAt: "desc" },
@@ -84,10 +94,12 @@ export async function GET(
     salePrice: product.salePrice,
     status: product.status,
     stock: product.stock,
+    condition: product.condition,
     category: product.category,
     season: product.season,
     tags: product.tags,
     images: product.images,
+    variants: product.variants,
     draft: draft
       ? {
           id: draft.id,

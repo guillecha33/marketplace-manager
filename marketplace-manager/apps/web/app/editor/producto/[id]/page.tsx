@@ -15,6 +15,7 @@ interface ProductData {
   title: string;
   description: string;
   status: string;
+  condition?: "new" | "used";
   images: ProductImage[];
 }
 
@@ -27,6 +28,7 @@ export default function EditarProductoPage() {
   const [product, setProduct] = useState<ProductData | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [condition, setCondition] = useState<"new" | "used">("new");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +48,7 @@ export default function EditarProductoPage() {
       setProduct(data);
       setTitle(data.title);
       setDescription(data.description);
+      setCondition(data.condition ?? "new");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al cargar");
     } finally {
@@ -64,7 +67,7 @@ export default function EditarProductoPage() {
       const res = await fetch(`/api/products/${productId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: title.trim(), description: description.trim() }),
+        body: JSON.stringify({ title: title.trim(), description: description.trim(), condition }),
       });
       if (!res.ok) {
         const data = await res.json() as { error?: string };
@@ -272,6 +275,33 @@ export default function EditarProductoPage() {
             className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm
                        focus:outline-none focus:ring-2 focus:ring-purple-400 resize-none"
           />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Condición</label>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setCondition("new")}
+              className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
+                condition === "new"
+                  ? "bg-purple-600 text-white"
+                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              }`}
+            >
+              Nuevo
+            </button>
+            <button
+              type="button"
+              onClick={() => setCondition("used")}
+              className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
+                condition === "used"
+                  ? "bg-purple-600 text-white"
+                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              }`}
+            >
+              Usado
+            </button>
+          </div>
         </div>
       </section>
 

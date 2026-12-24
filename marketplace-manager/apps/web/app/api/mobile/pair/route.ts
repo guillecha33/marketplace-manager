@@ -22,29 +22,11 @@ import {
   generateDeviceToken,
   hashPairingCode,
   MAX_PAIRING_ATTEMPTS,
-  MAX_IP_ATTEMPTS,
-  IP_WINDOW_MS,
 } from "@/lib/mobile-auth";
+import { checkPairingIpRateLimit } from "@/lib/mobile-pair-rate-limit";
 import { z } from "zod";
 
 // ── Rate limiting en memoria (por IP) ──────────────────────────────────────────
-const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const entry = rateLimitMap.get(ip);
-
-  if (!entry || now > entry.resetAt) {
-    rateLimitMap.set(ip, { count: 1, resetAt: now + IP_WINDOW_MS });
-    return true;
-  }
-
-  if (entry.count >= MAX_IP_ATTEMPTS) return false;
-
-  entry.count++;
-  return true;
-}
-
 const pairSchema = z.object({
   code: z.string().length(8).regex(/^\d{8}$/),
   deviceName: z.string().min(1).max(100).trim(),
@@ -58,7 +40,7 @@ export async function POST(request: NextRequest) {
     request.headers.get("x-forwarded-for")?.split(",")[0].trim() ??
     "unknown";
 
-  if (!checkRateLimit(ip)) {
+  if (!(await checkPairingIpRateLimit(ip))) {
     return NextResponse.json(
       { error: "Demasiados intentos. Espera 15 minutos." },
       { status: 429 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Package, Send, Wand2, BarChart3, Plus, Smartphone, ArrowRight, PauseCircle } from "lucide-react";
+import { Package, Send, Wand2, BarChart3, Plus, Smartphone, ArrowRight, PauseCircle, RefreshCw, AlertTriangle } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { formatPrice } from "@/lib/utils";
 
@@ -21,6 +21,12 @@ interface Product {
   status: string;
   price: number;
   images: { url: string; isCover: boolean }[];
+}
+
+interface SyncStatus {
+  pending: number;
+  failed: number;
+  done: number;
 }
 
 function StatCard({
@@ -53,6 +59,9 @@ function StatCard({
 export default function DashboardPage() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [recent, setRecent] = useState<Product[]>([]);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [processingSync, setProcessingSync] = useState(false);
 
   useEffect(() => {
     fetch("/api/stats")
@@ -62,9 +71,39 @@ export default function DashboardPage() {
 
     fetch("/api/products?limit=5")
       .then((r) => r.json())
-      .then((products: Product[]) => setRecent(products.slice(0, 5)))
+      .then((data: { products: Product[] } | Product[]) => {
+        const list = Array.isArray(data) ? data : data.products;
+        setRecent(list.slice(0, 5));
+      })
+      .catch(() => {});
+
+    fetch("/api/me")
+      .then((r) => r.json())
+      .then((data: { role?: string }) => {
+        if (data.role === "ADMIN") {
+          setIsAdmin(true);
+          fetch("/api/sync/status")
+            .then((r) => r.json())
+            .then((d: SyncStatus) => setSyncStatus(d))
+            .catch(() => {});
+        }
+      })
       .catch(() => {});
   }, []);
+
+  const handleProcessSync = async () => {
+    setProcessingSync(true);
+    try {
+      await fetch("/api/sync/status", { method: "POST" });
+      const res = await fetch("/api/sync/status");
+      const data = await res.json() as SyncStatus;
+      setSyncStatus(data);
+    } catch {
+      // silencioso
+    } finally {
+      setProcessingSync(false);
+    }
+  };
 
   return (
     <div className="page-padding max-w-screen-lg mx-auto space-y-6">
@@ -89,6 +128,30 @@ export default function DashboardPage() {
         <StatCard label="Pausados" value={stats?.paused ?? "—"} icon={PauseCircle} href="/catalog?status=PAUSED" />
         <StatCard label="Inventario" value={stats ? stats.totalStock : "—"} icon={BarChart3} href="/inventory" />
       </div>
+
+      {/* Sync status — solo ADMIN */}
+      {isAdmin && syncStatus && (syncStatus.pending > 0 || syncStatus.failed > 0) && (
+        <div className={`flex items-center justify-between px-4 py-3 rounded-lg border ${syncStatus.failed > 0 ? "bg-red-50 border-red-200" : "bg-amber-50 border-amber-200"}`}>
+          <div className="flex items-center gap-2">
+            {syncStatus.failed > 0
+              ? <AlertTriangle className="h-4 w-4 text-red-600" />
+              : <RefreshCw className="h-4 w-4 text-amber-600" />
+            }
+            <span className="text-sm font-medium text-dm-text">
+              Cola de sincronización DM:
+              {syncStatus.failed > 0 && <span className="text-red-600 ml-1">{syncStatus.failed} error{syncStatus.failed !== 1 ? "es" : ""}</span>}
+              {syncStatus.pending > 0 && <span className="text-amber-600 ml-1">{syncStatus.pending} pendiente{syncStatus.pending !== 1 ? "s" : ""}</span>}
+            </span>
+          </div>
+          <button
+            onClick={handleProcessSync}
+            disabled={processingSync}
+            className="text-xs px-3 py-1.5 rounded-lg border border-dm-border bg-white hover:bg-dm-bg disabled:opacity-50 transition-colors"
+          >
+            {processingSync ? "Procesando..." : "Procesar cola"}
+          </button>
+        </div>
+      )}
 
       {/* Accesos rápidos */}
       <div>

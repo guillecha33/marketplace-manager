@@ -10,6 +10,7 @@ export const COLUMN_MAP: Record<string, string[]> = {
   stock: ["stock", "existencia", "cantidad", "inventory"],
   salePrice: ["sale_price", "precio_oferta", "precio_descuento", "oferta"],
   season: ["season", "temporada", "Temporada"],
+  condition: ["condition", "condicion", "condición", "Condición", "estado_producto"],
 };
 
 export function findColumn(headers: string[], candidates: string[]): string | undefined {
@@ -78,5 +79,9 @@ export function normalizeRow(
     season: normalizeSeason(mapped.season?.trim() ?? ""),
     status: "ACTIVE",
     stock: validated.stock && validated.stock !== "" ? parseInt(validated.stock) : 0,
+    condition: (mapped.condition?.trim().toLowerCase() === "used" ||
+      mapped.condition?.trim().toLowerCase() === "usado")
+      ? "used" as const
+      : "new" as const,
   };
 }

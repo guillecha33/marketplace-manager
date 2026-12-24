@@ -8,7 +8,10 @@ const listingSchema = z.object({
   draftId: z.string().optional().nullable(),
   fbUrl: z.string().url().optional().nullable(),
   status: z.enum(["PENDING", "PUBLISHED", "PAUSED", "SOLD", "NEEDS_UPDATE"]).optional().default("PENDING"),
-});
+}).refine(
+  (data) => data.status !== "PUBLISHED" || (data.fbUrl && data.fbUrl.length > 0),
+  { message: "fbUrl es requerida para publicaciones con estado PUBLISHED", path: ["fbUrl"] }
+);
 
 function escapeCsvCell(value: string | number | null | undefined): string {
   const str = value === null || value === undefined ? "" : String(value);
@@ -16,6 +19,41 @@ function escapeCsvCell(value: string | number | null | undefined): string {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function buildCsvResponse(listings: any[]) {
+  const headers = [
+    "ID", "Producto", "SKU", "Categoría", "Temporada", "Condición",
+    "Descripción", "Título del borrador", "Precio", "Stock", "Estado",
+    "URL Facebook", "Fecha publicación", "Fecha confirmación",
+  ];
+
+  const rows = listings.map((l) => [
+    escapeCsvCell(l.id),
+    escapeCsvCell(l.product.title),
+    escapeCsvCell(l.product.sku),
+    escapeCsvCell(l.product.category),
+    escapeCsvCell(l.product.season),
+    escapeCsvCell(l.product.condition === "used" ? "Usado" : "Nuevo"),
+    escapeCsvCell(l.product.description),
+    escapeCsvCell(l.draft?.title),
+    escapeCsvCell(l.product.price),
+    escapeCsvCell(l.product.stock),
+    escapeCsvCell(l.status),
+    escapeCsvCell(l.fbUrl),
+    escapeCsvCell(l.publishedAt ? new Date(l.publishedAt).toISOString() : null),
+    escapeCsvCell(l.confirmedAt ? new Date(l.confirmedAt).toISOString() : null),
+  ]);
+
+  const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+  return new NextResponse(csv, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="inventario-${new Date().toISOString().slice(0, 10)}.csv"`,
+    },
+  });
 }
 
 export async function GET(request: NextRequest) {
@@ -32,66 +70,46 @@ export async function GET(request: NextRequest) {
     const parsedFrom = dateFrom ? new Date(dateFrom) : null;
     const parsedTo   = dateTo   ? new Date(dateTo)   : null;
 
-    const listings = await db.listing.findMany({
-      where: {
-        AND: [
-          status ? { status } : {},
-          parsedFrom && !isNaN(parsedFrom.getTime()) ? { createdAt: { gte: parsedFrom } } : {},
-          parsedTo   && !isNaN(parsedTo.getTime())   ? { createdAt: { lte: parsedTo   } } : {},
-          season ? { product: { season: { equals: season, mode: "insensitive" as const } } } : {},
-        ],
-      },
-      include: {
-        product: {
-          include: { images: { where: { isCover: true } } },
-        },
-        draft: true,
-        groups: {
-          include: { group: true },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    });
+    const where = {
+      AND: [
+        status ? { status } : {},
+        parsedFrom && !isNaN(parsedFrom.getTime()) ? { createdAt: { gte: parsedFrom } } : {},
+        parsedTo   && !isNaN(parsedTo.getTime())   ? { createdAt: { lte: parsedTo   } } : {},
+        season ? { product: { season: { equals: season, mode: "insensitive" as const } } } : {},
+      ],
+    };
 
+    const include = {
+      product: {
+        include: { images: { where: { isCover: true } } },
+      },
+      draft: true,
+      groups: {
+        include: { group: true },
+      },
+    };
+
+    // CSV export: sin paginación (descarga completa)
     if (format === "csv") {
-      const headers = [
-        "ID",
-        "Producto",
-        "SKU",
-        "Temporada",
-        "Título del borrador",
-        "Precio",
-        "Estado",
-        "URL Facebook",
-        "Fecha publicación",
-        "Fecha confirmación",
-      ];
-
-      const rows = listings.map((l) => [
-        escapeCsvCell(l.id),
-        escapeCsvCell(l.product.title),
-        escapeCsvCell(l.product.sku),
-        escapeCsvCell(l.product.season),
-        escapeCsvCell(l.draft?.title),
-        escapeCsvCell(l.product.price),
-        escapeCsvCell(l.status),
-        escapeCsvCell(l.fbUrl),
-        escapeCsvCell(l.publishedAt ? new Date(l.publishedAt).toISOString() : null),
-        escapeCsvCell(l.confirmedAt ? new Date(l.confirmedAt).toISOString() : null),
-      ]);
-
-      const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-
-      return new NextResponse(csv, {
-        status: 200,
-        headers: {
-          "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": `attachment; filename="inventario-${new Date().toISOString().slice(0, 10)}.csv"`,
-        },
-      });
+      const listings = await db.listing.findMany({ where, include, orderBy: { createdAt: "desc" } });
+      return buildCsvResponse(listings);
     }
 
-    return NextResponse.json(listings);
+    // Paginación para JSON
+    const DEFAULT_PAGE_SIZE = 20;
+    const MAX_PAGE_SIZE = 100;
+    const rawPage  = parseInt(searchParams.get("page") ?? "1", 10);
+    const rawLimit = parseInt(searchParams.get("limit") ?? String(DEFAULT_PAGE_SIZE), 10);
+    const page  = Math.max(1, isNaN(rawPage)  ? 1 : rawPage);
+    const limit = Math.min(MAX_PAGE_SIZE, Math.max(1, isNaN(rawLimit) ? DEFAULT_PAGE_SIZE : rawLimit));
+    const skip = (page - 1) * limit;
+
+    const [listings, total] = await db.$transaction([
+      db.listing.findMany({ where, include, orderBy: { createdAt: "desc" }, skip, take: limit }),
+      db.listing.count({ where }),
+    ]);
+
+    return NextResponse.json({ listings, total, page, pages: Math.ceil(total / limit), limit });
   } catch (error) {
     console.error("Error fetching listings:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al obtener publicaciones" }, { status: 500 });

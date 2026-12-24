@@ -14,6 +14,7 @@ const updateSchema = z.object({
   status: z.enum(["ACTIVE", "PAUSED", "SOLD", "OUT_OF_STOCK"]).optional(),
   stock: z.number().int().min(0).optional(),
   season: z.string().optional(),
+  condition: z.enum(["new", "used"]).optional(),
   /** Restaurar producto eliminado lógicamente (solo CATALOG_MANAGER y ADMIN). */
   restore: z.boolean().optional(),
 });

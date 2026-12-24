@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, use } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeft, Trash2, Plus, X, GripVertical } from "lucide-react";
+import { ArrowLeft, Trash2, Plus, X, GripVertical, Wand2, ExternalLink } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import {
   DndContext,
@@ -35,6 +35,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
+import { LISTING_STATUS_LABELS, LISTING_STATUS_COLORS, formatDate } from "@/lib/utils";
 
 function SortableImage({
   img,
@@ -113,6 +114,14 @@ interface ProductImage {
   order: number;
 }
 
+interface ProductListing {
+  id: string;
+  status: string;
+  fbUrl?: string | null;
+  createdAt: string;
+  draft?: { title: string } | null;
+}
+
 interface Product {
   id: string;
   sku: string;
@@ -124,8 +133,10 @@ interface Product {
   status: string;
   stock: number;
   season: string;
+  deletedAt?: string | null;
   images: ProductImage[];
   variants: ProductVariant[];
+  listings?: ProductListing[];
 }
 
 export default function EditProductPage({
@@ -153,6 +164,7 @@ export default function EditProductPage({
     status: "ACTIVE",
     stock: "0",
     season: "General",
+    condition: "new",
   });
   const [extraSeasons, setExtraSeasons] = useState<string[]>([]);
   const [extraCategories, setExtraCategories] = useState<string[]>([]);
@@ -163,6 +175,9 @@ export default function EditProductPage({
   const fetchProduct = useCallback(async () => {
     try {
       const res = await fetch(`/api/products/${id}`);
+      if (!res.ok) {
+        throw new Error(res.status === 404 ? "Producto no encontrado" : "Error al cargar el producto");
+      }
       const data = await res.json();
       setProduct(data);
       setLocalImages(data.images ?? []);
@@ -176,6 +191,7 @@ export default function EditProductPage({
         status: data.status,
         stock: data.stock.toString(),
         season: data.season || "General",
+        condition: data.condition || "new",
       });
       // Cargar temporadas y categorías personalizadas de la BD
       fetch("/api/seasons")
@@ -244,6 +260,22 @@ export default function EditProductPage({
     }
   };
 
+  const handleRestore = async () => {
+    if (!confirm("¿Restaurar este producto?")) return;
+    try {
+      const res = await fetch(`/api/products/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ restore: true }),
+      });
+      if (!res.ok) throw new Error("Error al restaurar");
+      toast({ title: "Restaurado", description: "El producto está activo nuevamente" });
+      await fetchProduct();
+    } catch {
+      toast({ title: "Error", description: "No se pudo restaurar", variant: "destructive" });
+    }
+  };
+
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     accept: { "image/*": [] },
     onDrop: async (files) => {
@@ -273,6 +305,18 @@ export default function EditProductPage({
       fetchProduct();
     } catch {
       toast({ title: "Error", description: "No se pudo eliminar la imagen", variant: "destructive" });
+    }
+  };
+
+  const handleDeleteVariant = async (variantId: string) => {
+    try {
+      const res = await fetch(`/api/products/${id}/variants?variantId=${variantId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error();
+      fetchProduct();
+    } catch {
+      toast({ title: "Error", description: "No se pudo eliminar variante", variant: "destructive" });
     }
   };
 
@@ -356,17 +400,38 @@ export default function EditProductPage({
             <p className="text-gray-400 text-sm">{product.sku}</p>
           </div>
         </div>
-        <Button variant="destructive" size="sm" onClick={handleDelete}>
-          <Trash2 className="h-4 w-4 mr-2" />
-          Eliminar
-        </Button>
+        <div className="flex gap-2">
+          <Link href={`/generator?productId=${id}`}>
+            <Button variant="outline" size="sm" className="border-dm-border text-dm-text-muted hover:text-dm-text">
+              <Wand2 className="h-4 w-4 mr-1.5" />
+              Generar
+            </Button>
+          </Link>
+          {product.deletedAt ? (
+            <Button variant="outline" size="sm" onClick={handleRestore} className="border-green-500 text-green-700 hover:bg-green-50">
+              Restaurar producto
+            </Button>
+          ) : (
+            <Button variant="destructive" size="sm" onClick={handleDelete}>
+              <Trash2 className="h-4 w-4 mr-2" />
+              Eliminar
+            </Button>
+          )}
+        </div>
       </div>
+
+      {product.deletedAt && (
+        <div className="mb-4 px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
+          Este producto fue eliminado el {new Date(product.deletedAt).toLocaleDateString("es-MX")}. Puedes restaurarlo para que vuelva a estar activo en el catálogo.
+        </div>
+      )}
 
       <Tabs defaultValue="info">
         <TabsList className="mb-6">
           <TabsTrigger value="info">Información</TabsTrigger>
           <TabsTrigger value="photos">Fotos ({product.images.length})</TabsTrigger>
           <TabsTrigger value="variants">Variantes ({product.variants.length})</TabsTrigger>
+          <TabsTrigger value="listings">Publicaciones ({product.listings?.length ?? 0})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="info">
@@ -514,22 +579,39 @@ export default function EditProductPage({
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <Label>Estado</Label>
-                  <Select
-                    value={form.status}
-                    onValueChange={(v) => setForm({ ...form, status: v })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="ACTIVE">Activo</SelectItem>
-                      <SelectItem value="PAUSED">Pausado</SelectItem>
-                      <SelectItem value="SOLD">Vendido</SelectItem>
-                      <SelectItem value="OUT_OF_STOCK">Sin stock</SelectItem>
-                    </SelectContent>
-                  </Select>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Estado</Label>
+                    <Select
+                      value={form.status}
+                      onValueChange={(v) => setForm({ ...form, status: v })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ACTIVE">Activo</SelectItem>
+                        <SelectItem value="PAUSED">Pausado</SelectItem>
+                        <SelectItem value="SOLD">Vendido</SelectItem>
+                        <SelectItem value="OUT_OF_STOCK">Sin stock</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Condición</Label>
+                    <Select
+                      value={form.condition}
+                      onValueChange={(v) => setForm({ ...form, condition: v })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="new">Nuevo</SelectItem>
+                        <SelectItem value="used">Usado</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
 
                 <div className="flex justify-end pt-2">
@@ -621,6 +703,13 @@ export default function EditProductPage({
                     {v.sku && (
                       <span className="text-xs text-gray-400">SKU: {v.sku}</span>
                     )}
+                    <button
+                      onClick={() => handleDeleteVariant(v.id)}
+                      className="ml-auto text-gray-400 hover:text-red-500 transition-colors p-1"
+                      title="Eliminar variante"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
                   </div>
                 ))}
                 {product.variants.length === 0 && (
@@ -669,6 +758,58 @@ export default function EditProductPage({
                   </div>
                 </div>
               </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="listings">
+          <Card>
+            <CardHeader>
+              <CardTitle>Historial de publicaciones</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {!product.listings || product.listings.length === 0 ? (
+                <p className="text-sm text-gray-500 py-4 text-center">
+                  Este producto no tiene publicaciones registradas.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {product.listings.map((listing) => (
+                    <div
+                      key={listing.id}
+                      className="flex items-center justify-between gap-3 p-3 border border-dm-border rounded-lg"
+                    >
+                      <div className="flex-1 min-w-0">
+                        {listing.draft?.title ? (
+                          <p className="text-sm font-medium text-dm-text truncate">{listing.draft.title}</p>
+                        ) : (
+                          <p className="text-sm text-dm-text-muted italic">Sin borrador</p>
+                        )}
+                        <p className="text-xs text-dm-text-muted">{formatDate(listing.createdAt)}</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                            LISTING_STATUS_COLORS[listing.status] || "bg-gray-100 text-gray-700"
+                          }`}
+                        >
+                          {LISTING_STATUS_LABELS[listing.status] || listing.status}
+                        </span>
+                        {listing.fbUrl && (
+                          <a
+                            href={listing.fbUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-dm-gold hover:text-dm-gold-dark"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

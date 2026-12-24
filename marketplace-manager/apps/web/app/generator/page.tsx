@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { Wand2, Save, Package } from "lucide-react";
+import { Wand2, Save, Package, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
 import { formatPrice } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
@@ -25,6 +26,7 @@ interface Product {
   title: string;
   price: number;
   category: string;
+  condition?: "new" | "used";
   description: string;
   images: { url: string; isCover: boolean }[];
   variants: { size?: string | null; color?: string | null }[];
@@ -53,16 +55,26 @@ export default function GeneratorPage() {
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<GenerateResult | null>(null);
   const [selectedVariation, setSelectedVariation] = useState<"main" | "1" | "2">("main");
+  const [showNewTemplate, setShowNewTemplate] = useState(false);
+  const [newTplName, setNewTplName] = useState("");
+  const [newTplTitle, setNewTplTitle] = useState("");
+  const [newTplDesc, setNewTplDesc] = useState("");
+  const [savingTemplate, setSavingTemplate] = useState(false);
 
   useEffect(() => {
+    // Pre-seleccionar producto si viene por query param (desde catalog/[id])
+    const params = new URLSearchParams(window.location.search);
+    const preselect = params.get("productId");
+    if (preselect) setSelectedProductId(preselect);
+
     fetch("/api/products")
-      .then((r) => r.json())
-      .then(setProducts)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => setProducts(Array.isArray(data) ? data : []))
       .catch(console.error);
 
     fetch("/api/templates")
-      .then((r) => r.json())
-      .then(setTemplates)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => setTemplates(Array.isArray(data) ? data : []))
       .catch(console.error);
   }, []);
 
@@ -96,6 +108,7 @@ export default function GeneratorPage() {
           productId: selectedProduct.id,
           title: selectedProduct.title,
           category: selectedProduct.category,
+          condition: selectedProduct.condition || "new",
           price: selectedProduct.price,
           description: selectedProduct.description,
           sizes,
@@ -149,6 +162,46 @@ export default function GeneratorPage() {
     }
   };
 
+  const handleSaveTemplate = async () => {
+    if (!newTplName.trim() || !newTplTitle.trim() || !newTplDesc.trim()) return;
+    setSavingTemplate(true);
+    try {
+      const res = await fetch("/api/templates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newTplName.trim(),
+          titleTpl: newTplTitle.trim(),
+          descTpl: newTplDesc.trim(),
+        }),
+      });
+      if (!res.ok) throw new Error();
+      const tpl = await res.json() as Template;
+      setTemplates((prev) => [tpl, ...prev]);
+      setSelectedTemplateId(tpl.id);
+      setNewTplName(""); setNewTplTitle(""); setNewTplDesc("");
+      setShowNewTemplate(false);
+      toast({ title: "Plantilla creada" });
+    } catch {
+      toast({ title: "Error", description: "No se pudo guardar la plantilla", variant: "destructive" });
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
+
+  const handleDeleteTemplate = async (id: string) => {
+    if (!confirm("¿Eliminar esta plantilla?")) return;
+    try {
+      const res = await fetch(`/api/templates/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      setTemplates((prev) => prev.filter((t) => t.id !== id));
+      if (selectedTemplateId === id) setSelectedTemplateId("");
+      toast({ title: "Plantilla eliminada" });
+    } catch {
+      toast({ title: "Error", description: "No se pudo eliminar", variant: "destructive" });
+    }
+  };
+
   const currentVariation =
     result && selectedVariation === "1"
       ? result.variation1
@@ -198,7 +251,17 @@ export default function GeneratorPage() {
               </div>
 
               <div className="space-y-2">
-                <Label className="text-dm-text-muted text-xs uppercase tracking-wide">Plantilla (opcional)</Label>
+                <div className="flex items-center justify-between">
+                  <Label className="text-dm-text-muted text-xs uppercase tracking-wide">Plantilla (opcional)</Label>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewTemplate((v) => !v)}
+                    className="flex items-center gap-1 text-xs text-dm-gold hover:text-dm-gold-dark"
+                  >
+                    <Plus className="h-3 w-3" />
+                    Nueva
+                  </button>
+                </div>
                 <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId}>
                   <SelectTrigger className="border-dm-border">
                     <SelectValue placeholder="Sin plantilla" />
@@ -212,6 +275,59 @@ export default function GeneratorPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {selectedTemplateId && selectedTemplateId !== "none" && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteTemplate(selectedTemplateId)}
+                    className="flex items-center gap-1 text-xs text-red-500 hover:text-red-600"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Eliminar plantilla seleccionada
+                  </button>
+                )}
+                {showNewTemplate && (
+                  <div className="mt-2 p-3 border border-dm-border rounded-lg bg-dm-bg space-y-2">
+                    <Input
+                      placeholder="Nombre de la plantilla"
+                      value={newTplName}
+                      onChange={(e) => setNewTplName(e.target.value)}
+                      className="input-base text-sm"
+                    />
+                    <Input
+                      placeholder="Ejemplo de título"
+                      value={newTplTitle}
+                      onChange={(e) => setNewTplTitle(e.target.value)}
+                      className="input-base text-sm"
+                    />
+                    <Textarea
+                      placeholder="Ejemplo de descripción"
+                      value={newTplDesc}
+                      onChange={(e) => setNewTplDesc(e.target.value)}
+                      rows={3}
+                      className="input-base text-sm resize-none"
+                    />
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={handleSaveTemplate}
+                        disabled={savingTemplate || !newTplName.trim() || !newTplTitle.trim() || !newTplDesc.trim()}
+                        className="bg-dm-gold hover:bg-dm-gold-dark text-white border-0 text-xs"
+                      >
+                        {savingTemplate ? "Guardando..." : "Guardar plantilla"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setShowNewTemplate(false)}
+                        className="text-xs border-dm-border"
+                      >
+                        Cancelar
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <Button
@@ -251,6 +367,11 @@ export default function GeneratorPage() {
                   <div>
                     <p className="font-medium text-sm text-dm-text">{selectedProduct.title}</p>
                     <p className="text-xs text-dm-text-muted">{selectedProduct.sku}</p>
+                    {selectedProduct.condition === "used" && (
+                      <span className="inline-flex mt-1 text-[10px] font-medium bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded-full border border-amber-200">
+                        Usado
+                      </span>
+                    )}
                     <p className="text-dm-gold font-bold text-sm mt-1">
                       {formatPrice(selectedProduct.price)}
                     </p>

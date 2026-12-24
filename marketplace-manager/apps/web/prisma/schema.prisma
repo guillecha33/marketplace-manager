@@ -18,6 +18,7 @@ model Product {
   category            String
   status              String          @default("ACTIVE")
   stock               Int             @default(0)
+  condition           String          @default("new")
   tags                String          @default("")
   season              String          @default("")
   disfracesMaryCopyId Int?
@@ -313,6 +314,17 @@ model MobilePairCode {
   createdAt   DateTime  @default(now())
 
   @@map("mobile_pair_codes")
+}
+
+/// Persisted IP pairing rate-limit window; stores only a one-way IP hash.
+model MobilePairIpRateLimit {
+  ipHash    String   @id
+  attempts  Int      @default(0)
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
+  @@map("mobile_pair_ip_rate_limits")
 }
 
 /// Registro de auditoría para operaciones de catálogo que requieren trazabilidad.

@@ -173,10 +173,24 @@ const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/showcase(\/editor)?$/, methods: [] },
   { pattern: /^\/api\/showcase\/slides(\/.*)?$/, methods: [] },
   { pattern: /^\/api\/showcase\/publish$/, methods: [] },
+  { pattern: /^\/api\/showcase\/images$/, methods: ["POST"] },
   // Dashboard y stats
   { pattern: /^\/api\/stats$/, methods: ["GET"] },
+  // Perfil del usuario actual
+  { pattern: /^\/api\/me$/, methods: ["GET"] },
   // Generador de contenido IA
   { pattern: /^\/api\/generate$/, methods: ["POST"] },
+  // Plantillas del generador
+  { pattern: /^\/api\/templates$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/templates\/[^/]+$/, methods: ["DELETE"] },
+  // Borradores (generator y publisher)
+  { pattern: /^\/api\/drafts$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/drafts\/[^/]+$/, methods: ["GET", "DELETE"] },
+  // Grupos de Facebook
+  { pattern: /^\/api\/groups$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/groups\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
+  // Variantes de producto
+  { pattern: /^\/api\/products\/[^/]+\/variants$/, methods: ["GET", "POST", "DELETE"] },
   // Flujo quick-add
   { pattern: /^\/api\/quick-add$/, methods: ["GET", "POST"] },
   // Importación de CSV/Excel

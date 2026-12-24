@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Image from "next/image";
-import { ExternalLink, Package, TrendingUp, Pause, AlertCircle, Download } from "lucide-react";
+import { ExternalLink, Package, TrendingUp, Pause, AlertCircle, Download, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -52,7 +52,12 @@ export default function InventoryPage() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("");
   const [seasonFilter, setSeasonFilter] = useState("");
+  const [search, setSearch] = useState("");
   const [availableSeasons, setAvailableSeasons] = useState<string[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
+  const PAGE_SIZE = 20;
 
   const fetchListings = useCallback(async () => {
     setLoading(true);
@@ -60,15 +65,27 @@ export default function InventoryPage() {
       const params = new URLSearchParams();
       if (statusFilter && statusFilter !== "all") params.set("status", statusFilter);
       if (seasonFilter && seasonFilter !== "all") params.set("season", seasonFilter);
+      params.set("page", String(page));
+      params.set("limit", String(PAGE_SIZE));
       const res = await fetch(`/api/listings?${params}`);
+      if (!res.ok) throw new Error("Error al cargar inventario");
       const data = await res.json();
-      setListings(data);
+      // Soportar respuesta paginada (envelope) y array plano (backward compat)
+      if (Array.isArray(data)) {
+        setListings(data);
+        setTotal(data.length);
+        setTotalPages(1);
+      } else {
+        setListings(data.listings ?? []);
+        setTotal(data.total ?? 0);
+        setTotalPages(data.pages ?? 1);
+      }
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, seasonFilter]);
+  }, [statusFilter, seasonFilter, page]);
 
   useEffect(() => {
     fetch("/api/seasons")
@@ -96,8 +113,13 @@ export default function InventoryPage() {
     }
   };
 
+  const filteredListings = search.trim()
+    ? listings.filter((l) => l.product.title.toLowerCase().includes(search.toLowerCase()) ||
+        (l.draft?.title ?? "").toLowerCase().includes(search.toLowerCase()))
+    : listings;
+
   const stats = {
-    total: listings.length,
+    total,
     published: listings.filter((l) => l.status === "PUBLISHED").length,
     sold: listings.filter((l) => l.status === "SOLD").length,
     paused: listings.filter((l) => l.status === "PAUSED").length,
@@ -181,8 +203,18 @@ export default function InventoryPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex gap-3 mb-4">
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
+      <div className="flex flex-wrap gap-2 mb-4">
+        <div className="relative flex-1 min-w-[180px] max-w-xs">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-dm-text-muted" />
+          <input
+            type="text"
+            placeholder="Buscar producto…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-9 pr-3 h-9 border border-dm-border rounded-lg bg-dm-surface text-sm text-dm-text placeholder:text-dm-text-muted focus:outline-none focus:ring-1 focus:ring-dm-gold"
+          />
+        </div>
+        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
           <SelectTrigger className="w-44 border-dm-border h-9 text-sm">
             <SelectValue placeholder="Todos los estados" />
           </SelectTrigger>
@@ -196,7 +228,7 @@ export default function InventoryPage() {
           </SelectContent>
         </Select>
         {availableSeasons.length > 0 && (
-          <Select value={seasonFilter} onValueChange={setSeasonFilter}>
+          <Select value={seasonFilter} onValueChange={(v) => { setSeasonFilter(v); setPage(1); }}>
             <SelectTrigger className="w-36 border-dm-border h-9 text-sm">
               <SelectValue placeholder="Temporada" />
             </SelectTrigger>
@@ -213,7 +245,7 @@ export default function InventoryPage() {
       {/* Listings */}
       {loading ? (
         <div className="text-center text-dm-text-muted py-8 text-sm">Cargando...</div>
-      ) : listings.length === 0 ? (
+      ) : filteredListings.length === 0 ? (
         <EmptyState
           icon={Package}
           title="No hay publicaciones"
@@ -223,7 +255,7 @@ export default function InventoryPage() {
         <>
           {/* Mobile cards (< md) */}
           <div className="md:hidden space-y-3">
-            {listings.map((listing) => {
+            {filteredListings.map((listing) => {
               const coverImg = listing.product.images.find((i) => i.isCover);
               return (
                 <Card key={listing.id} className="card-base shadow-none">
@@ -351,7 +383,7 @@ export default function InventoryPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {listings.map((listing) => {
+                    {filteredListings.map((listing) => {
                       const coverImg = listing.product.images.find((i) => i.isCover);
                       return (
                         <TableRow key={listing.id} className="border-dm-border hover:bg-dm-bg">
@@ -464,6 +496,34 @@ export default function InventoryPage() {
               </div>
             </Card>
           </div>
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between mt-4 px-1">
+              <p className="text-xs text-dm-text-muted">
+                Página {page} de {totalPages} · {total} publicaciones
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-9 border-dm-border text-dm-text-muted text-xs"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Anterior
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-9 border-dm-border text-dm-text-muted text-xs"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Siguiente
+                </Button>
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>

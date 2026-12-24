@@ -55,7 +55,9 @@ export default function ShowcaseDevicesPage() {
     setLoading(true);
     try {
       const res = await fetch("/api/showcase/devices");
-      setDevices(await res.json());
+      if (!res.ok) throw new Error("Error al cargar");
+      const data = await res.json();
+      setDevices(Array.isArray(data) ? data : []);
     } catch {
       showToast("Error al cargar dispositivos", "err");
     } finally {

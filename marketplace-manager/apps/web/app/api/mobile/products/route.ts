@@ -7,6 +7,7 @@
  *   search    — texto libre (título, SKU, descripción)
  *   category  — categoría exacta (ej. "Disfraces", "Accesorios", "Calzado")
  *   season    — temporada exacta (ej. "Halloween", "Navidad")
+ *   condition — "new" | "used" (opcional; sin valor → todos)
  *   status    — estado(s) separados por coma (ej. "ACTIVE,SOLD"). Solo acepta
  *               valores definidos en lib/product-statuses.ts. Valores desconocidos
  *               se ignoran; si ninguno es válido, se devuelve array vacío.
@@ -37,9 +38,11 @@ export async function GET(request: NextRequest) {
   }
 
   const { searchParams } = new URL(request.url);
-  const search   = searchParams.get("search")?.trim() ?? "";
-  const category = searchParams.get("category")?.trim() ?? "";
-  const season   = searchParams.get("season")?.trim() ?? "";
+  const search    = searchParams.get("search")?.trim() ?? "";
+  const category  = searchParams.get("category")?.trim() ?? "";
+  const season    = searchParams.get("season")?.trim() ?? "";
+  const rawCondition = searchParams.get("condition")?.trim().toLowerCase() ?? "";
+  const condition = rawCondition === "new" || rawCondition === "used" ? rawCondition : "";
   const rawPage  = parseInt(searchParams.get("page") ?? "1", 10);
   const rawLimit = parseInt(searchParams.get("limit") ?? String(DEFAULT_PAGE_SIZE), 10);
   const page  = Math.max(1, isNaN(rawPage)  ? 1 : rawPage);
@@ -69,6 +72,7 @@ export async function GET(request: NextRequest) {
     ...(season
       ? { season: { equals: season, mode: "insensitive" as const } }
       : {}),
+    ...(condition ? { condition } : {}),
     ...(search
       ? {
           OR: [
@@ -94,6 +98,8 @@ export async function GET(request: NextRequest) {
         salePrice: true,
         status: true,
         stock: true,
+        condition: true,
+        category: true,
         season: true,
         images: {
           where: { OR: [{ isCover: true }, { order: 0 }] },
@@ -114,6 +120,8 @@ export async function GET(request: NextRequest) {
     salePrice: p.salePrice,
     status: p.status,
     stock: p.stock,
+    condition: p.condition,
+    category: p.category,
     season: p.season,
     coverImage: p.images[0] ?? null,
   }));

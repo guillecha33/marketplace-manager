@@ -21,7 +21,10 @@ export async function GET(request: NextRequest) {
       where: productId ? { productId } : {},
       include: {
         product: {
-          include: { images: { where: { isCover: true } } },
+          include: {
+            images: { where: { isCover: true } },
+            listings: { select: { status: true }, orderBy: { createdAt: "desc" }, take: 5 },
+          },
         },
         template: true,
       },

@@ -104,6 +104,7 @@ export async function createQuickProduct(input: QuickProductInput): Promise<Crea
       category: data.category,
       status: finalStatus,
       stock: data.stock,
+      condition: data.condition ?? "new",
       tags: data.tags ?? "",
       season: normalizeSeason(data.season ?? "General"),
     },

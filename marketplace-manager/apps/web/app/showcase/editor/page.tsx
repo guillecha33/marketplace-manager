@@ -271,7 +271,19 @@ function ProductPickerModal({
 }) {
   const [products, setProducts] = useState<ProductOption[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+
+  // Limpiar búsqueda al cerrar el modal
+  useEffect(() => {
+    if (!open) { setSearchInput(""); setSearch(""); }
+  }, [open]);
+
+  // Debounce 300ms para no flood de requests
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(searchInput), 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
 
   useEffect(() => {
     if (!open) return;
@@ -279,8 +291,8 @@ function ProductPickerModal({
     const params = new URLSearchParams({ status: "ACTIVE" });
     if (search) params.set("search", search);
     fetch(`/api/products?${params}`)
-      .then((r) => r.json())
-      .then((data) => setProducts(Array.isArray(data) ? data : []))
+      .then((r) => r.ok ? r.json() : Promise.reject(new Error("Error al cargar productos")))
+      .then((data) => setProducts(Array.isArray(data) ? data : data.products ?? []))
       .catch(console.error)
       .finally(() => setLoading(false));
   }, [open, search]);
@@ -293,8 +305,8 @@ function ProductPickerModal({
         </DialogHeader>
         <Input
           placeholder="Buscar producto…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
           className="mb-3"
         />
         <div className="overflow-y-auto flex-1 space-y-2">
@@ -367,6 +379,7 @@ export default function ShowcaseEditorPage() {
     setLoading(true);
     try {
       const res = await fetch("/api/showcase/slides");
+      if (!res.ok) throw new Error("Error al cargar diapositivas");
       const data = await res.json();
       setPresentationId(data.presentationId);
       setSlides(data.slides ?? []);

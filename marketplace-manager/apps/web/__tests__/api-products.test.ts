@@ -95,6 +95,26 @@ describe("GET /api/products", () => {
     expect(whereStr).toContain("insensitive");
   });
 
+  it("filtro ?condition=used pasa exact match al where de Prisma", async () => {
+    mockDb.product.findMany.mockResolvedValue([]);
+
+    const req = new NextRequest("http://localhost:3000/api/products?condition=used");
+    await GET(req);
+
+    const whereStr = JSON.stringify(mockDb.product.findMany.mock.calls[0][0].where);
+    expect(whereStr).toContain('"condition":"used"');
+  });
+
+  it("condition inválido se ignora", async () => {
+    mockDb.product.findMany.mockResolvedValue([]);
+
+    const req = new NextRequest("http://localhost:3000/api/products?condition=refurbished");
+    await GET(req);
+
+    const whereStr = JSON.stringify(mockDb.product.findMany.mock.calls[0][0].where);
+    expect(whereStr).not.toContain("condition");
+  });
+
   it("búsqueda es case-insensitive (mode: insensitive en Prisma)", async () => {
     mockDb.product.findMany.mockResolvedValue([]);
 
@@ -234,6 +254,32 @@ describe("POST /api/products", () => {
 
     const createCall = mockDb.product.create.mock.calls[0][0].data;
     expect(createCall.season).toBe("Halloween");
+  });
+
+  it("persiste condition=used al crear producto", async () => {
+    mockDb.product.create.mockResolvedValue({ id: "new", sku: "X", title: "T", price: 100 });
+
+    const req = new NextRequest("http://localhost:3000/api/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sku: "X", title: "T", price: 100, category: "C", condition: "used" }),
+    });
+    const res = await POST(req);
+
+    expect(res.status).toBe(201);
+    expect(mockDb.product.create.mock.calls[0][0].data.condition).toBe("used");
+  });
+
+  it("rechaza condition no admitido al crear producto", async () => {
+    const req = new NextRequest("http://localhost:3000/api/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sku: "X", title: "T", price: 100, category: "C", condition: "refurbished" }),
+    });
+    const res = await POST(req);
+
+    expect(res.status).toBe(400);
+    expect(mockDb.product.create).not.toHaveBeenCalled();
   });
 });
 

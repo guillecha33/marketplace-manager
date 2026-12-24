@@ -7,6 +7,11 @@
  *   POST   /api/templates
  *   GET    /api/drafts
  *   POST   /api/drafts
+ *   GET    /api/drafts/[id]
+ *   DELETE /api/drafts/[id]
+ *   GET    /api/stats
+ *   GET    /api/me
+ *   DELETE /api/templates/[id]
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
@@ -26,14 +31,19 @@ const mockDb = {
   },
   product: {
     findMany: vi.fn(),
+    groupBy: vi.fn(),
+    aggregate: vi.fn(),
   },
   template: {
     findMany: vi.fn(),
     create: vi.fn(),
+    deleteMany: vi.fn(),
   },
   listingDraft: {
     findMany: vi.fn(),
+    findUnique: vi.fn(),
     create: vi.fn(),
+    deleteMany: vi.fn(),
   },
 };
 vi.mock("@/lib/db", () => ({ db: mockDb }));
@@ -44,7 +54,11 @@ const { POST: variantsPOST, DELETE: variantsDELETE } = await import(
 const { GET: seasonsGET } = await import("../app/api/seasons/route");
 const { GET: categoriesGET } = await import("../app/api/categories/route");
 const { GET: templatesGET, POST: templatesPOST } = await import("../app/api/templates/route");
+const { DELETE: templateIdDELETE } = await import("../app/api/templates/[id]/route");
 const { GET: draftsGET, POST: draftsPOST } = await import("../app/api/drafts/route");
+const { GET: draftIdGET, DELETE: draftIdDELETE } = await import("../app/api/drafts/[id]/route");
+const { GET: statsGET } = await import("../app/api/stats/route");
+const { GET: meGET } = await import("../app/api/me/route");
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/products/[id]/variants
@@ -390,5 +404,152 @@ describe("GET /api/categories", () => {
     const res = await categoriesGET();
     const data = await res.json();
     expect(data.categories).toEqual([]);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/drafts/[id]
+// ─────────────────────────────────────────────────────────────────────────────
+describe("GET /api/drafts/[id]", () => {
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost/api/drafts/d1");
+    const res = await draftIdGET(req, { params: Promise.resolve({ id: "d1" }) });
+    expect(res.status).toBe(401);
+  });
+
+  it("retorna borrador existente → 200", async () => {
+    mockDb.listingDraft.findUnique.mockResolvedValue({
+      id: "d1", productId: "p1", title: "Disfraz de Bruja",
+      description: "Con capa incluida", product: {}, template: null,
+    });
+    const req = new NextRequest("http://localhost/api/drafts/d1");
+    const res = await draftIdGET(req, { params: Promise.resolve({ id: "d1" }) });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.id).toBe("d1");
+  });
+
+  it("borrador inexistente → 404", async () => {
+    mockDb.listingDraft.findUnique.mockResolvedValue(null);
+    const req = new NextRequest("http://localhost/api/drafts/xxx");
+    const res = await draftIdGET(req, { params: Promise.resolve({ id: "xxx" }) });
+    expect(res.status).toBe(404);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DELETE /api/drafts/[id]
+// ─────────────────────────────────────────────────────────────────────────────
+describe("DELETE /api/drafts/[id]", () => {
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost/api/drafts/d1", { method: "DELETE" });
+    const res = await draftIdDELETE(req, { params: Promise.resolve({ id: "d1" }) });
+    expect(res.status).toBe(401);
+  });
+
+  it("elimina borrador existente → 200", async () => {
+    mockDb.listingDraft.deleteMany.mockResolvedValue({ count: 1 });
+    const req = new NextRequest("http://localhost/api/drafts/d1", { method: "DELETE" });
+    const res = await draftIdDELETE(req, { params: Promise.resolve({ id: "d1" }) });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.success).toBe(true);
+  });
+
+  it("borrador inexistente → 404", async () => {
+    mockDb.listingDraft.deleteMany.mockResolvedValue({ count: 0 });
+    const req = new NextRequest("http://localhost/api/drafts/xxx", { method: "DELETE" });
+    const res = await draftIdDELETE(req, { params: Promise.resolve({ id: "xxx" }) });
+    expect(res.status).toBe(404);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/stats
+// ─────────────────────────────────────────────────────────────────────────────
+describe("GET /api/stats", () => {
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const res = await statsGET();
+    expect(res.status).toBe(401);
+  });
+
+  it("retorna conteos por status y stock total → 200", async () => {
+    mockDb.product.groupBy.mockResolvedValue([
+      { status: "ACTIVE", _count: { _all: 5 } },
+      { status: "PAUSED", _count: { _all: 2 } },
+      { status: "SOLD",   _count: { _all: 1 } },
+    ]);
+    mockDb.product.aggregate.mockResolvedValue({ _sum: { stock: 42 } });
+
+    const res = await statsGET();
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.total).toBe(8);
+    expect(data.active).toBe(5);
+    expect(data.paused).toBe(2);
+    expect(data.sold).toBe(1);
+    expect(data.outOfStock).toBe(0);
+    expect(data.totalStock).toBe(42);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/me
+// ─────────────────────────────────────────────────────────────────────────────
+describe("GET /api/me", () => {
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const res = await meGET();
+    expect(res.status).toBe(401);
+  });
+
+  it("retorna datos del usuario autenticado → 200", async () => {
+    const res = await meGET();
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data).toHaveProperty("id");
+    expect(data).toHaveProperty("email");
+    expect(data).toHaveProperty("role");
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DELETE /api/templates/[id]
+// ─────────────────────────────────────────────────────────────────────────────
+describe("DELETE /api/templates/[id]", () => {
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost/api/templates/t1", { method: "DELETE" });
+    const res = await templateIdDELETE(req, { params: Promise.resolve({ id: "t1" }) });
+    expect(res.status).toBe(401);
+  });
+
+  it("elimina plantilla existente → 200", async () => {
+    mockDb.template.deleteMany.mockResolvedValue({ count: 1 });
+    const req = new NextRequest("http://localhost/api/templates/t1", { method: "DELETE" });
+    const res = await templateIdDELETE(req, { params: Promise.resolve({ id: "t1" }) });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.success).toBe(true);
+  });
+
+  it("plantilla inexistente → 404", async () => {
+    mockDb.template.deleteMany.mockResolvedValue({ count: 0 });
+    const req = new NextRequest("http://localhost/api/templates/xxx", { method: "DELETE" });
+    const res = await templateIdDELETE(req, { params: Promise.resolve({ id: "xxx" }) });
+    expect(res.status).toBe(404);
   });
 });

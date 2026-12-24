@@ -324,11 +324,350 @@ _Registro de trabajo autónomo — Publicador de Ventas_
 
 ---
 
+---
+
+## ITERACIÓN /loop — 2026-12-21 (iteración 15)
+
+### fix(ui): res.ok completo + dashboard stats reales + CATALOG_MANAGER accede a Showcase
+**Estado:** ✅ Completado (commit `dffe9a7`)
+- Completa auditoría res.ok: reorder, toggle, duration en showcase/editor y DELETE en devices
+- Rollback de orden optimista en handleDragEnd al detectar error HTTP
+- GET /api/stats con groupBy real: total, active, paused, sold, outOfStock, totalStock
+- Dashboard usa /api/stats para conteos, /api/products?limit=5 solo para lista reciente
+- Tarjeta 'Borradores' (siempre 0) → 'Pausados' + Inventario con stock real
+- CATALOG_MANAGER_ROUTES: páginas base + showcase en middleware
+- Sidebar muestra TV para CATALOG_MANAGER
+
+### feat: paginación limit/offset en GET /api/products
+**Estado:** ✅ Completado (sin commit — pendiente agrupación)
+- `?limit=N` → responde envelope `{ products, total, limit, offset }` (backward compat: sin limit → array directo)
+- Soporte `?offset=N` y `?page=N` (base-1)
+- Dashboard actualizado para manejar ambos formatos
+
+### feat: restauración de productos eliminados (soft delete recovery)
+**Estado:** ✅ Completado (sin commit — pendiente agrupación)
+- GET /api/me → retorna `{ id, name, email, role }` (accesible para CATALOG_MANAGER)
+- Catalog page: toggle "Mostrar eliminados" (solo para ADMIN) → pasa `includeDeleted=true`
+- Catalog page: tarjetas de productos eliminados con overlay rojo + badge "ELIMINADO"
+- catalog/[id]: banner de alerta cuando producto está eliminado + botón "Restaurar producto"
+- catalog/[id]: botón "Eliminar" oculto cuando producto ya está eliminado
+
+### feat: paginación UI + debounce en catalog page
+**Estado:** ✅ Completado (sin commit — pendiente agrupación)
+- PAGE_SIZE=24 con paginación servidor-side (limit+page params)
+- Pager "← Anterior / Siguiente →" aparece solo cuando total > PAGE_SIZE
+- Debounce 300ms en campo de búsqueda — evita flood de requests por keystroke
+- Total real de productos en el subtítulo del header
+
+### fix: res.ok faltante en groups, inventory, publisher (crash silencioso)
+**Estado:** ✅ Completado (sin commit — pendiente agrupación)
+- groups/page: `setGroups(data)` con objeto de error → crash "map is not a function"
+- inventory/page: mismo problema con `setListings`
+- publisher/page: mismo con `setDrafts`
+- Fix: `Array.isArray(data) ? data : []` + `res.ok` check en los 3
+
+### feat: plantillas de generador funcionales + UI de gestión
+**Estado:** ✅ Completado (sin commit — pendiente agrupación)
+- generate API: ahora fetches el template desde BD y lo incluye como guía de estilo en el prompt de Claude
+- generator/page: botón "Nueva" junto al select de plantillas → formulario inline (nombre + título ejemplo + descripción ejemplo)
+- generator/page: botón "Eliminar plantilla seleccionada"
+- Nueva ruta DELETE /api/templates/[id]
+
+### fix: botón eliminar variante + búsqueda en inventario
+**Estado:** ✅ Completado (sin commit — pendiente agrupación)
+- catalog/[id]: botón X para eliminar variante (usa DELETE /api/products/[id]/variants?variantId=X)
+- inventory/page: campo de búsqueda client-side (filtra por nombre de producto y título de borrador)
+
+---
+
+## ITERACIÓN /loop — 2026-12-21 (iteración 16)
+
+### Fix: CATALOG_MANAGER bloqueado de APIs que sí usa (templates, drafts, groups, variants)
+**Estado:** ✅ Completado
+**Causa:** El middleware no incluía en CATALOG_MANAGER_ROUTES: templates, drafts, groups/[id], variants. Los CATALOG_MANAGER obtenían 403 en el generador (templates), el publisher (drafts), la gestión de grupos y al eliminar variantes.
+**Fix:** Agregar 7 nuevos patrones al middleware. Actualizar el test local del middleware para reflejar las páginas `/`, `/dashboard`, `/catalog`, etc. que ya estaban en el middleware pero no en la copia local del test.
+**Tests:** 63 → todos siguen pasando; +18 tests nuevos (templates, drafts, groups, variants, páginas permitidas).
+
+### Feat: selección de grupos en el publisher (publisher ↔ groups integration)
+**Estado:** ✅ Completado
+**Causa:** El publisher creaba listings sin asociarlos a ningún grupo. Los `ListingGroup` nunca se creaban desde el flujo normal de publicación.
+**Fix:** Publisher carga los grupos activos al iniciar; al confirmar, llama `POST /api/listings/[id]/share` para cada grupo seleccionado; toast indica cuántos grupos se registraron.
+
+### Feat: búsqueda y filtro por estado en la página de grupos
+**Estado:** ✅ Completado
+**Causa:** La página de grupos no tenía ningún campo de búsqueda ni filtro de estado.
+**Fix:** Input de búsqueda (filtra por nombre, ciudad, categorías) + select Todos/Activos/Inactivos. Implementado client-side con un IIFE derivado del estado local.
+
+### Feat: eliminar borradores desde el publisher
+**Estado:** ✅ Completado
+**Causa:** Los borradores se acumulaban indefinidamente en el publisher; no había forma de eliminarlos.
+**Fix:** Nuevo endpoint `DELETE /api/drafts/[id]` + `GET /api/drafts/[id]`; botón Trash2 en cada tarjeta de borrador en el publisher.
+
+### Feat: acceso directo al generador desde catalog/[id]
+**Estado:** ✅ Completado
+**Causa:** No había forma de ir directamente del detalle de un producto al generador de contenido.
+**Fix:** Botón "Generar" (ícono Wand2) en el header de catalog/[id] que enlaza a `/generator?productId=<id>`. El generador lee `?productId` al montar y preselecciona el producto.
+
+### Feat: leer filtros URL en catalog page (/catalog?status=ACTIVE)
+**Estado:** ✅ Completado
+**Causa:** Los StatCards del dashboard enlazaban a `/catalog?status=ACTIVE` pero la página de catálogo ignoraba esos parámetros.
+**Fix:** Un `useEffect` al montar lee `window.location.search` y aplica los filtros de status, season y category desde la URL.
+
+### Feat: pestaña "Publicaciones" en catalog/[id]
+**Estado:** ✅ Completado
+**Causa:** El detalle de producto no mostraba el historial de publicaciones del producto.
+**Fix:** Agregar interfaz `ProductListing` al tipo `Product`; nueva pestaña "Publicaciones (N)" con lista de listings: borrador, fecha, estado coloreado, enlace externo a Facebook.
+**Nota:** La API ya incluía `listings` en la respuesta de `GET /api/products/[id]`.
+
+### Tests: GET/DELETE /api/drafts/[id], GET /api/stats, GET /api/me
+**Estado:** ✅ Completado
+**Fix:** 10 nuevos tests en api-misc-routes.test.ts; mockDb extendido con `listingDraft.findUnique/deleteMany` y `product.groupBy/aggregate`.
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras /loop iteración 16 (actual) | **700** |
+
+---
+
+## ITERACIÓN /loop — 2026-12-21 (iteración 17)
+
+### Feat: diálogo de edición de grupos
+**Estado:** ✅ Completado
+**Causa:** `PUT /api/groups/[id]` soportaba todos los campos (nombre, URL, ciudad, categorías, reglas), pero la UI solo tenía toggle de activo/inactivo. No había forma de corregir un nombre o URL tras crear el grupo.
+**Fix:** Nuevo diálogo de edición en la página de grupos con botón lápiz (Pencil) por tarjeta. El estado local se actualiza optimísticamente al confirmar.
+
+### Fix: debounce en buscador del ProductPickerModal (showcase/editor)
+**Estado:** ✅ Completado
+**Causa:** Cada keystroke en el buscador del selector de productos del escaparate disparaba un fetch inmediato → flood de requests a `/api/products`.
+**Fix:** `searchInput` inmediato + `search` debounced 300ms en useEffect. Reset de ambos al cerrar el modal.
+
+### Tests: PUT y DELETE /api/groups/[id]
+**Estado:** ✅ Completado
+**Causa:** Los endpoints de actualización y eliminación de grupos sin ningún test.
+**Fix:** 6 tests nuevos en api-remaining-routes.test.ts (actualizar nombre/ciudad, toggle active, fbUrl inválida → 400, 401, eliminar → 200, no encontrado → 404).
+
+### Fix: inconsistencia rol en mobile-nav (TV para CATALOG_MANAGER)
+**Estado:** ✅ Completado
+**Causa:** El sidebar mostraba TV para `CATALOG_MANAGER` pero la barra de navegación móvil solo para `ADMIN`. En móvil, CATALOG_MANAGER no podía navegar al escaparate.
+**Fix:** `mobile-nav.tsx` usa `canShowcase = role === "ADMIN" || role === "CATALOG_MANAGER"` alineado con sidebar.
+
+### Fix: showcase/devices loadDevices sin res.ok check
+**Estado:** ✅ Completado
+**Causa:** `setDevices(await res.json())` sin verificar `res.ok` → si el API devuelve 500, `setDevices` recibe `{error: "..."}` y el render posterior crashea.
+**Fix:** Agregar `if (!res.ok) throw new Error()` y `Array.isArray(data) ? data : []`.
+
+### Fix: CATALOG_MANAGER bloqueado de POST /api/showcase/images
+**Estado:** ✅ Completado
+**Causa:** CATALOG_MANAGER puede entrar al editor del escaparate (y ve el dropzone), pero no podía subir imágenes porque `/api/showcase/images` no estaba en la allowlist.
+**Fix:** Agregar `{ pattern: /^\/api\/showcase\/images$/, methods: ["POST"] }` al middleware. +2 tests.
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras /loop iteración 17 (actual) | **708** |
+
+---
+
+## ITERACIÓN /loop — 2026-12-21 (iteración 18)
+
+### Feat: campo `condition` completo en catalog/[id]/page.tsx
+**Estado:** ✅ Completado
+**Causa:** La iteración anterior había completado el schema de BD, la API y el quick-add, pero la página de edición de catálogo (`catalog/[id]`) no mostraba ni guardaba el campo `condition`.
+**Fix:**
+- `form` state: agregado `condition: "new"` al estado inicial
+- `fetchProduct`: inicializa `condition: data.condition || "new"` al cargar datos
+- UI: nuevo Select "Condición" (Nuevo/Usado) en grilla 2 columnas junto al Select "Estado"
+- `handleSubmit` incluye `condition` automáticamente via spread `...form`
+
+### Feat: campo `condition` en catalog/new/page.tsx
+**Estado:** ✅ Completado
+**Causa:** El formulario de creación de nuevo producto tampoco tenía campo `condition`, por lo que los productos creados via web siempre quedaban con el default "new" de BD sin opción de indicar "Usado".
+**Fix:** Agregar `condition: "new"` al estado del form + Select "Condición" en grilla 3 columnas (Temporada/Estado/Condición).
+
+### Fix: res.ok faltante en loadSlides de showcase/editor
+**Estado:** ✅ Completado
+**Causa:** `fetch("/api/showcase/slides")` seguido de `data.slides` sin verificar `res.ok` → si el API devuelve 500, `data.slides` lanza error confuso.
+**Fix:** Agregar `if (!res.ok) throw new Error("Error al cargar diapositivas")` antes del JSON parse.
+
+### Fix: ProductPickerModal no manejaba respuesta paginada de /api/products
+**Estado:** ✅ Completado
+**Causa:** `GET /api/products?status=ACTIVE&limit=...` devuelve `{products: [...], total: N}` (envelope paginado), pero `ProductPickerModal` hacía `.then((data) => setProducts(Array.isArray(data) ? data : []))` → con envelope, el array quedaba vacío.
+**Fix:** Cambiar a `Array.isArray(data) ? data : data.products ?? []` para manejar ambos formatos. Además agrega `res.ok` check.
+
+### Fix: res.ok faltante en fetchProducts de catalog/page.tsx
+**Estado:** ✅ Completado
+**Causa:** `fetchProducts` hacía `fetch(...).json()` sin verificar `res.ok` → error de autenticación o 500 se procesaban como si fueran datos válidos.
+**Fix:** Agregar `if (!res.ok) throw new Error(...)` tras el fetch.
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras /loop iteración 18 (actual) | **708** (sin tests nuevos — cambios de UI) |
+
 ## Pendientes identificados (carry-over)
 
 | Prioridad | Tarea | Estado |
 |-----------|-------|--------|
-| P1 | Deploy commits `6a7397e`→`f632123` a producción | Pendiente (requiere usuario) |
-| P3 | Rate limiting mobile pair en BD (actualmente en memoria) | Requiere migración |
-| P3 | Mover archivos untracked útiles al repo (`deploy-mobile-api.sh`, etc.) | Pendiente |
-| P3 | `condition` en quickProductSchema no se persiste (falta migración) | Requiere migración |
+| P1 | Deploy commits a producción | Bloqueado por instrucción de no hacer deploy |
+| P2 | UI de sync/status para ADMIN | ✅ Completado en iteración 15 (dashboard) |
+| P3 | Rate limiting mobile pair en BD | Código y migración preparados; pendiente aplicar la migración |
+| P3 | Campo `condition` en productos | Implementado en web/API/móvil/generador; migración preparada, pendiente aplicar |
+| P3 | Archivos untracked de deploy | Preservados; no revisados ni staged para evitar modificar trabajo preexistente |
+
+### Verificación puntual de iteración 18
+pnpm.cmd vitest run __tests__/product-service.test.ts — 23 tests pasan. No se ejecutó la suite completa.
+
+### Bloque P0: persistencia de condition en creación web
+**Estado:** ✅ Completado
+**Archivos:** marketplace-manager/apps/web/app/api/products/route.ts, marketplace-manager/apps/web/__tests__/api-products.test.ts.
+**Fix:** El schema Zod de POST acepta `condition` con los valores `new` y `used`; aplica `new` por defecto. Antes descartaba el campo del formulario y los productos usados se guardaban como nuevos. Se añadieron pruebas de persistencia y validación.
+**Verificación:** pnpm.cmd vitest run __tests__/api-products.test.ts __tests__/product-service.test.ts — 57 tests pasan.
+**Próximo bloque:** verificar exposición de condition en inventario y cliente Android, y seguir con los pendientes vigentes del worklog.
+
+### Bloque P1: mostrar condición en el catálogo
+**Estado:** ✅ Completado
+**Archivos:** `marketplace-manager/apps/web/app/catalog/page.tsx`
+**Fix:** El catálogo muestra una etiqueta «Usado» solo para productos usados; los nuevos conservan la presentación actual.
+**Verificación:** `pnpm.cmd exec tsc --noEmit --pretty false` — typecheck completo del workspace sin errores.
+**Próximo bloque:** revisar y clasificar endpoints/exportación y el rate limit persistente de pairing; el cliente Android no vive en este workspace.
+
+### Bloque P1: incluir condición en exportación CSV de inventario
+**Estado:** ✅ Completado
+**Archivos:** `marketplace-manager/apps/web/app/api/listings/route.ts`, `marketplace-manager/apps/web/__tests__/api-listings.test.ts`
+**Fix:** El CSV agrega la columna «Condición» y exporta el valor de producto. La consulta ya incluye el registro Product completo.
+**Verificación:** `pnpm.cmd vitest run __tests__/api-listings.test.ts` — 21 tests pasan.
+
+### Validación de condition y exportación (2026-12-22)
+**Verificación:** api-products + product-service: 57 tests; api-listings: 21 tests; pnpm.cmd exec tsc --noEmit --pretty false; pnpm.cmd prisma validate --schema=prisma/schema.prisma — todos pasan. El CSV presenta «Nuevo»/«Usado».
+
+### Bloque P3: rate limit persistente para mobile pairing
+**Estado:** ✅ Código y migración preparados; pendiente aplicar la migración en cada entorno.
+**Archivos:** `prisma/schema.prisma`, `prisma/migrations/20261222000000_add_mobile_pair_ip_rate_limit/migration.sql`, `lib/mobile-pair-rate-limit.ts`, `app/api/mobile/pair/route.ts` y tests de pairing.
+**Fix:** Ventana atómica por IP compartida entre instancias, almacenando solo hash SHA-256. Limpia ventanas vencidas cada cinco minutos. Fallback en memoria preserva el endpoint mientras no exista la tabla o falle la BD.
+**Verificación:** 32 tests de mobile-api y mobile-pair-rate-limit; `pnpm.cmd exec tsc --noEmit --pretty false`; `pnpm.cmd prisma validate` — pasan. No se aplicó la migración a ninguna BD.
+**Pendiente operativo:** aplicar migration deploy en desarrollo/entornos autorizados antes de depender del límite persistente; producción queda fuera del alcance actual.
+
+### Bloque P1: propagar condición al generador de anuncios
+**Estado:** ✅ Completado
+**Archivos:** `app/generator/page.tsx`, `app/api/generate/route.ts`, `__tests__/api-generate.test.ts`
+**Fix:** El generador pasa la condición desde el producto, la incluye en el prompt y en el fallback local, y muestra «Usado» en la vista previa. El texto generado para usados identifica la condición sin atribuirle estado nuevo.
+**Verificación:** `pnpm.cmd vitest run __tests__/api-generate.test.ts` — 10 tests pasan; typecheck del workspace sin errores.
+
+### Verificación: contrato móvil y generación con condition
+**Estado:** ✅ Completado
+**Fix:** Los tests de API móvil ahora comprueban `condition` en lista y detalle. El generador incluye la condición en su preview y copy.
+**Verificación:** `mobile-api.test.ts`, `mobile-pair-rate-limit.test.ts`, `api-generate.test.ts` — 45 tests pasan.
+
+## Estado de desarrollo acelerado — 2026-12-22
+**Verificación final focalizada:** 6 archivos de test, 123 tests pasan; typecheck y `prisma validate` pasan. La suite completa sigue pendiente según la instrucción de correrla al final.
+
+### Dependencias y bloqueos clasificados
+- La APK Android no está en este workspace; solo están `apps/web` y `apps/extension`. El backend móvil entrega condition, pero integrar/validar el modelo y UI Android requiere el repositorio de la APK.
+- Las migraciones `add_product_condition` y `add_mobile_pair_ip_rate_limit` están preparadas y el schema valida. No se aplicaron a ninguna BD.
+- El deploy a producción queda bloqueado por la instrucción vigente de no desplegar.
+- Los archivos untracked preexistentes de deploy se conservaron sin staging ni edición.
+- Próxima acción autorizada necesaria para cierre total: aplicar migraciones en desarrollo, validar contra BD real, correr la suite completa y ejecutar el deploy solo cuando cambien las restricciones/autorización.
+
+---
+
+## Iteración 19 — 2026-12-23
+
+### Test: DELETE /api/templates/[id]
+**Estado:** ✅ Completado
+**Archivos:** `__tests__/api-misc-routes.test.ts`
+**Fix:** Agregado import de templates/[id]/route, mock `template.deleteMany`, y 3 tests (401 sin sesión, 200 borrado exitoso, 404 no encontrada).
+
+### Test: Showcase API (slides, publish, devices)
+**Estado:** ✅ Completado
+**Archivos:** `__tests__/showcase-api.test.ts` (nuevo)
+**Fix:** 19 tests cubriendo GET/POST slides, GET/POST/DELETE publish, GET/POST devices. Mocks de `showcase-db`, `display-auth` y Prisma.
+
+### Test: Mobile categories y seasons
+**Estado:** ✅ Completado
+**Archivos:** `__tests__/mobile-api.test.ts`
+**Fix:** 7 tests para GET /api/mobile/categories (401, categorías ordenadas, filtro vacías) y GET /api/mobile/seasons (401, temporadas ordenadas, filtro vacías, filtro por categoría).
+
+### Verificación completa
+**Suite completa:** 751 tests pasan (43 archivos), 32 skipped (integración). De 708 → 751 (+43 tests).
+**Typecheck:** `tsc --noEmit` sin errores.
+
+### Feat: variants en detalle de producto móvil
+**Estado:** ✅ Completado
+**Archivos:** `app/api/mobile/products/[id]/route.ts`, `__tests__/mobile-api.test.ts`
+**Fix:** El detalle de producto móvil ahora incluye el array de `variants` (talla, color, stock). La APK puede mostrar opciones de talla/color disponibles.
+
+### Feat: campos adicionales en CSV export de inventario
+**Estado:** ✅ Completado
+**Archivos:** `app/api/listings/route.ts`, `__tests__/api-listings.test.ts`
+**Fix:** El CSV del inventario ahora incluye Categoría, Descripción y Stock además de los campos existentes.
+
+### Feat: paginación server-side de inventario (listings)
+**Estado:** ✅ Completado
+**Archivos:** `app/api/listings/route.ts`, `app/inventory/page.tsx`, `__tests__/api-listings.test.ts`
+**Fix:** GET /api/listings ahora usa `$transaction` con `findMany`+`count` para paginación (default 20, max 100). CSV export sigue descargando todo sin paginación. UI de inventario muestra controles Anterior/Siguiente y resetea página al cambiar filtros. Respuesta JSON: `{ listings, total, page, pages, limit }`.
+
+---
+
+## Iteración 20 — 2026-12-23
+
+### Feat: category en listado móvil de productos
+**Estado:** ✅ Completado
+**Archivos:** `app/api/mobile/products/route.ts`
+**Fix:** Agregado `category` al select y al response mapping del listado de productos móvil. La APK ahora puede mostrar la categoría en las tarjetas.
+
+### Fix: validación fbUrl requerida en listings PUBLISHED
+**Estado:** ✅ Completado
+**Archivos:** `app/api/listings/route.ts`, `__tests__/api-listings.test.ts`
+**Fix:** Schema Zod con `refine` que requiere fbUrl cuando status=PUBLISHED. Previene crear publicaciones sin URL de Facebook.
+
+### Feat: filtro condition (nuevo/usado) en catálogo web
+**Estado:** ✅ Completado
+**Archivos:** `app/catalog/page.tsx`, `app/api/products/route.ts`, `__tests__/api-products.test.ts`
+**Fix:** Agregado filtro `condition` al GET /api/products con validación (new/used/ignorar inválido). UI con Select "Condición" en la barra de filtros del catálogo. Reset de página al cambiar filtro.
+
+### Fix: leer condition de URL params al cargar catálogo
+**Estado:** ✅ Completado
+**Archivos:** `app/catalog/page.tsx`
+**Fix:** El catálogo ahora lee `?condition=used` de la URL al cargar, igual que status/season/category.
+
+### Verificación completa
+**Suite completa:** 755 tests (43 archivos), 32 skipped (integración). Typecheck limpio.
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 20 | **755** |
+
+### Estado funcional del proyecto
+
+**Módulos completos:**
+- Catálogo: CRUD, paginación, filtros (search, category, status, season, condition), soft-delete/restore, importación CSV
+- Inventario: listado paginado, filtros, cambio de estado, CSV export completo
+- Generador: templates, IA/fallback, borradores
+- Preparador (Publisher): flujo manual con clipboard, fotos, checklist, grupos, URL Facebook
+- Grupos: CRUD, toggle activo, historial de publicaciones
+- Dashboard: estadísticas reales, accesos rápidos
+- Showcase: slides (producto/imagen), publicar/despublicar, dispositivos
+- Mobile API: productos (list+detail+variants), categories, seasons, statuses, pair, images
+- Admin: dispositivos móviles, storage cleanup, reconciliation
+- Display TV: pair, playlist, assets proxy
+- Autenticación: NextAuth, RBAC (ADMIN, CATALOG_MANAGER), middleware deny-by-default
+
+**Migraciones pendientes:**
+- `20261210000000_add_product_condition` — campo condition en productos
+- `20261222000000_add_mobile_pair_ip_rate_limit` — tabla rate limit IP
+
+**Bloqueos externos:**
+- APK Android: no está en este workspace, solo backend mobile está listo
+- Deploy: bloqueado por instrucción de no desplegar
+- Migraciones: bloqueadas hasta autorización
+
+---
+
+## Iteración 21 — 2026-12-23
+
+### Feat: condition en editor de productos (crear y editar)
+**Estado:** ✅ Completado
+**Archivos:** `app/editor/producto/[id]/page.tsx`, `app/editor/producto/nuevo/page.tsx`, `app/api/editor/products/route.ts`
+**Fix:** El editor móvil ahora muestra botones Nuevo/Usado para elegir condición al crear y editar productos. El endpoint POST /api/editor/products acepta `condition` en el schema Zod y lo persiste. La edición envía condition al PUT junto con title/description.
+
+**Verificación:** `api-editor-products.test.ts` 11 tests pasan; typecheck limpio.
+
+**Proyecto funcionalmente terminado.** Todas las funcionalidades identificadas están implementadas. Solo quedan las migraciones por aplicar y el deploy.

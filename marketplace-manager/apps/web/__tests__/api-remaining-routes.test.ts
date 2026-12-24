@@ -1,10 +1,12 @@
 /**
  * Tests de los endpoints restantes sin cobertura:
- *   GET  /api/groups/[id]                    — detalle de grupo con listings
- *   POST /api/listings/[id]/share             — compartir listing con grupo
- *   GET  /api/admin/storage-cleanup           — listar tareas de limpieza (ADMIN)
- *   POST /api/admin/storage-cleanup           — procesar limpiezas pendientes (ADMIN)
- *   GET  /api/admin/storage-cleanup/reconcile — informe de auditoría (ADMIN)
+ *   GET    /api/groups/[id]                    — detalle de grupo con listings
+ *   PUT    /api/groups/[id]                    — actualizar grupo
+ *   DELETE /api/groups/[id]                    — eliminar grupo
+ *   POST   /api/listings/[id]/share            — compartir listing con grupo
+ *   GET    /api/admin/storage-cleanup          — listar tareas de limpieza (ADMIN)
+ *   POST   /api/admin/storage-cleanup          — procesar limpiezas pendientes (ADMIN)
+ *   GET    /api/admin/storage-cleanup/reconcile — informe de auditoría (ADMIN)
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
@@ -17,7 +19,7 @@ import {
 vi.mock("@/lib/api-auth", () => mockApiAuth);
 
 const mockDb = {
-  group: { findUnique: vi.fn() },
+  group: { findUnique: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
   listing: { findUnique: vi.fn() },
   listingGroup: {
     findFirst: vi.fn(),
@@ -34,7 +36,7 @@ vi.mock("@/lib/storage-cleanup", () => ({
   reconcileStorage: vi.fn().mockResolvedValue([]),
 }));
 
-const { GET: groupByIdGET } = await import("../app/api/groups/[id]/route");
+const { GET: groupByIdGET, PUT: groupByIdPUT, DELETE: groupByIdDELETE } = await import("../app/api/groups/[id]/route");
 const { POST: listingSharePOST } = await import("../app/api/listings/[id]/share/route");
 const { GET: storageGET, POST: storagePOST } = await import(
   "../app/api/admin/storage-cleanup/route"
@@ -75,6 +77,87 @@ describe("GET /api/groups/[id]", () => {
     const res = await groupByIdGET(req, { params: Promise.resolve({ id: "g1" }) });
     expect(res.status).toBe(401);
     mockAuthenticatedSession();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PUT /api/groups/[id]
+// ─────────────────────────────────────────────────────────────────────────────
+describe("PUT /api/groups/[id]", () => {
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("actualiza nombre y ciudad → 200", async () => {
+    mockDb.group.update.mockResolvedValue({
+      id: "g1", name: "Nuevo Nombre", city: "Culiacán", active: true,
+    });
+    const req = new NextRequest("http://localhost/api/groups/g1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Nuevo Nombre", city: "Culiacán" }),
+    });
+    const res = await groupByIdPUT(req, { params: Promise.resolve({ id: "g1" }) });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.name).toBe("Nuevo Nombre");
+  });
+
+  it("toggle active → 200", async () => {
+    mockDb.group.update.mockResolvedValue({ id: "g1", active: false });
+    const req = new NextRequest("http://localhost/api/groups/g1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active: false }),
+    });
+    const res = await groupByIdPUT(req, { params: Promise.resolve({ id: "g1" }) });
+    expect(res.status).toBe(200);
+    expect(mockDb.group.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ active: false }) })
+    );
+  });
+
+  it("fbUrl inválida → 400", async () => {
+    const req = new NextRequest("http://localhost/api/groups/g1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fbUrl: "no-es-url" }),
+    });
+    const res = await groupByIdPUT(req, { params: Promise.resolve({ id: "g1" }) });
+    expect(res.status).toBe(400);
+  });
+
+  it("sin sesión → 401", async () => {
+    mockUnauthenticated();
+    const req = new NextRequest("http://localhost/api/groups/g1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "X" }),
+    });
+    const res = await groupByIdPUT(req, { params: Promise.resolve({ id: "g1" }) });
+    expect(res.status).toBe(401);
+    mockAuthenticatedSession();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DELETE /api/groups/[id]
+// ─────────────────────────────────────────────────────────────────────────────
+describe("DELETE /api/groups/[id]", () => {
+  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+
+  it("elimina grupo → 200", async () => {
+    mockDb.group.deleteMany.mockResolvedValue({ count: 1 });
+    const req = new NextRequest("http://localhost/api/groups/g1", { method: "DELETE" });
+    const res = await groupByIdDELETE(req, { params: Promise.resolve({ id: "g1" }) });
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.success).toBe(true);
+  });
+
+  it("grupo no encontrado → 404", async () => {
+    mockDb.group.deleteMany.mockResolvedValue({ count: 0 });
+    const req = new NextRequest("http://localhost/api/groups/no-existe", { method: "DELETE" });
+    const res = await groupByIdDELETE(req, { params: Promise.resolve({ id: "no-existe" }) });
+    expect(res.status).toBe(404);
   });
 });
 

@@ -27,7 +27,7 @@ function wordCount(text: string): number {
 
 // Helper: construye un request de generación
 function makeReq(overrides: Partial<{
-  title: string; category: string; price: number; description: string; sizes: string;
+  title: string; category: string; condition: "new" | "used"; price: number; description: string; sizes: string;
 }> = {}) {
   return new NextRequest("http://localhost:3000/api/generate", {
     method: "POST",
@@ -36,6 +36,7 @@ function makeReq(overrides: Partial<{
       productId: "p1",
       title: "Disfraz de Bruja",
       category: "Disfraces",
+      condition: "new",
       price: 250,
       description: "Para Halloween",
       sizes: "S, M, L",
@@ -84,6 +85,12 @@ describe("POST /api/generate (fallback sin API key)", () => {
     const res = await POST(makeReq({ title: "Catrina", price: 450, description: "", sizes: "" }));
     const data = await res.json();
     expect(data.description).toContain("450");
+  });
+
+  it("fallback identifica los productos usados", async () => {
+    const res = await POST(makeReq({ condition: "used" }));
+    const data = await res.json();
+    expect(data.description).toContain("Condición: Usado");
   });
 });
 

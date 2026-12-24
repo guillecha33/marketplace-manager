@@ -17,6 +17,7 @@ import { z } from "zod";
 const createSchema = z.object({
   title: z.string().min(1).max(200),
   description: z.string().max(5000).optional().default(""),
+  condition: z.enum(["new", "used"]).optional().default("new"),
 });
 
 // GET /api/editor/products — listar borradores
@@ -70,7 +71,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { title, description } = createSchema.parse(body);
+    const { title, description, condition } = createSchema.parse(body);
 
     // Generar SKU único (timestamp + aleatorio)
     const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
@@ -83,6 +84,7 @@ export async function POST(request: NextRequest) {
         description,
         price: 0,     // Sin precio hasta que admin revise
         category: "", // Sin categoría hasta revisión
+        condition,
         status: "DRAFT",
         stock: 0,
         createdById: userId,

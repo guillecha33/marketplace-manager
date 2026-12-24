@@ -6,6 +6,8 @@
  *   GET  /api/mobile/products      — catálogo paginado/buscable
  *   GET  /api/mobile/products/[id] — detalle de producto + draft
  *   PATCH /api/admin/mobile/devices/[id] — revocar/restaurar
+ *   GET  /api/mobile/categories    — categorías disponibles
+ *   GET  /api/mobile/seasons       — temporadas disponibles
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
@@ -36,6 +38,8 @@ const mockDb = {
     count: vi.fn(),
     findFirst: vi.fn(),
   },
+  $executeRaw: vi.fn(),
+  $queryRaw: vi.fn(),
   $transaction: vi.fn(),
 };
 vi.mock("@/lib/db", () => ({ db: mockDb }));
@@ -45,6 +49,8 @@ const { POST: pairPOST } = await import("../app/api/mobile/pair/route");
 const { GET: productsGET } = await import("../app/api/mobile/products/route");
 const { GET: productDetailGET } = await import("../app/api/mobile/products/[id]/route");
 const { PATCH: devicePATCH } = await import("../app/api/admin/mobile/devices/[id]/route");
+const { GET: mobileCategoriesGET } = await import("../app/api/mobile/categories/route");
+const { GET: mobileSeasonsGET } = await import("../app/api/mobile/seasons/route");
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function makeRequest(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) {
@@ -83,6 +89,9 @@ describe("POST /api/mobile/pair", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    let attempts = 0;
+    mockDb.$executeRaw.mockResolvedValue(0);
+    mockDb.$queryRaw.mockImplementation(async () => [{ attempts: ++attempts }]);
     mockDb.mobilePairCode.updateMany.mockResolvedValue({ count: 1 });
     mockDb.mobileDevice.create.mockResolvedValue({
       id: "device-1",
@@ -241,6 +250,7 @@ describe("GET /api/mobile/products", () => {
       salePrice: null,
       status: "ACTIVE",
       stock: 5,
+      condition: "used",
       images: [{ url: "/uploads/bruja.jpg", provider: "local", key: "bruja.jpg" }],
     },
     {
@@ -284,6 +294,7 @@ describe("GET /api/mobile/products", () => {
 
     expect(res.status).toBe(200);
     expect(data.products).toHaveLength(fakeProducts.length);
+    expect(data.products[0].condition).toBe("used");
     expect(data).toHaveProperty("total");
     expect(data).toHaveProperty("page", 1);
     expect(data).toHaveProperty("pages");
@@ -409,6 +420,48 @@ describe("GET /api/mobile/products", () => {
     const whereArg = mockDb.product.findMany.mock.calls[0][0].where;
     expect(whereArg.status).toEqual({ not: "DRAFT" });
   });
+
+  it("filtro condition=used pasa exact match al where de Prisma", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.$transaction.mockResolvedValue([[], 0]);
+
+    const req = makeAuthRequest(
+      "http://localhost/api/mobile/products?condition=used",
+      VALID_TOKEN
+    );
+    await productsGET(req);
+
+    const whereArg = mockDb.product.findMany.mock.calls[0][0].where;
+    expect(whereArg.condition).toBe("used");
+  });
+
+  it("condition=new pasa exact match al where", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.$transaction.mockResolvedValue([[], 0]);
+
+    const req = makeAuthRequest(
+      "http://localhost/api/mobile/products?condition=new",
+      VALID_TOKEN
+    );
+    await productsGET(req);
+
+    const whereArg = mockDb.product.findMany.mock.calls[0][0].where;
+    expect(whereArg.condition).toBe("new");
+  });
+
+  it("condition inválido se ignora → where no incluye condition", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.$transaction.mockResolvedValue([[], 0]);
+
+    const req = makeAuthRequest(
+      "http://localhost/api/mobile/products?condition=refurbished",
+      VALID_TOKEN
+    );
+    await productsGET(req);
+
+    const whereArg = mockDb.product.findMany.mock.calls[0][0].where;
+    expect(whereArg.condition).toBeUndefined();
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -430,6 +483,10 @@ describe("GET /api/mobile/products/[id]", () => {
     category: "Disfraces",
     tags: "halloween,bruja",
     images: [{ id: "img1", url: "/img.jpg", isCover: true, order: 0, provider: "local", key: "img.jpg" }],
+    variants: [
+      { id: "v1", size: "M", color: "Negro", stock: 2 },
+      { id: "v2", size: "L", color: "Negro", stock: 3 },
+    ],
     drafts: [
       {
         id: "draft-1",
@@ -498,6 +555,8 @@ describe("GET /api/mobile/products/[id]", () => {
     expect(data.hasDraft).toBe(true);
     expect(data.draft).not.toBeNull();
     expect(data.draft.title).toBe("Bruja Clásica — ¡Oferta!");
+    expect(data.variants).toHaveLength(2);
+    expect(data.variants[0].size).toBe("M");
   });
 
   it("producto sin draft → hasDraft=false, draft=null", async () => {
@@ -531,6 +590,7 @@ describe("GET /api/mobile/products/[id]", () => {
     mockDb.product.findFirst.mockResolvedValue({
       ...fakeProductWithDraft,
       season: "Halloween",
+      condition: "used",
     });
 
     const req = makeAuthRequest("http://localhost/api/mobile/products/p1", VALID_TOKEN);
@@ -539,6 +599,7 @@ describe("GET /api/mobile/products/[id]", () => {
 
     expect(res.status).toBe(200);
     expect(data.season).toBe("Halloween");
+    expect(data.condition).toBe("used");
   });
 });
 
@@ -621,5 +682,108 @@ describe("PATCH /api/admin/mobile/devices/[id]", () => {
 
     // Restaurar autenticación para los demás tests
     mockAuthenticatedSession("ADMIN");
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/mobile/categories
+// ─────────────────────────────────────────────────────────────────────────────
+describe("GET /api/mobile/categories", () => {
+  const VALID_TOKEN = "c".repeat(64);
+  const fakeDevice = { id: "device-1", lastSeenAt: null };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("sin token → 401", async () => {
+    const req = makeRequest("http://localhost/api/mobile/categories");
+    const res = await mobileCategoriesGET(req);
+    expect(res.status).toBe(401);
+  });
+
+  it("retorna categorías ordenadas", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.product.findMany.mockResolvedValue([
+      { category: "Disfraces" },
+      { category: "Accesorios" },
+      { category: "Zapatos" },
+    ]);
+
+    const req = makeAuthRequest("http://localhost/api/mobile/categories", VALID_TOKEN);
+    const res = await mobileCategoriesGET(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.categories).toEqual(["Accesorios", "Disfraces", "Zapatos"]);
+  });
+
+  it("filtra categorías vacías", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.product.findMany.mockResolvedValue([
+      { category: "Disfraces" },
+      { category: "  " },
+      { category: null },
+    ]);
+
+    const req = makeAuthRequest("http://localhost/api/mobile/categories", VALID_TOKEN);
+    const res = await mobileCategoriesGET(req);
+    const data = await res.json();
+    expect(data.categories).toEqual(["Disfraces"]);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/mobile/seasons
+// ─────────────────────────────────────────────────────────────────────────────
+describe("GET /api/mobile/seasons", () => {
+  const VALID_TOKEN = "d".repeat(64);
+  const fakeDevice = { id: "device-1", lastSeenAt: null };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("sin token → 401", async () => {
+    const req = makeRequest("http://localhost/api/mobile/seasons");
+    const res = await mobileSeasonsGET(req);
+    expect(res.status).toBe(401);
+  });
+
+  it("retorna temporadas ordenadas", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.product.findMany.mockResolvedValue([
+      { season: "Halloween" },
+      { season: "Navidad" },
+    ]);
+
+    const req = makeAuthRequest("http://localhost/api/mobile/seasons", VALID_TOKEN);
+    const res = await mobileSeasonsGET(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.seasons).toEqual(["Halloween", "Navidad"]);
+  });
+
+  it("filtra temporadas vacías", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.product.findMany.mockResolvedValue([
+      { season: "Halloween" },
+      { season: " " },
+    ]);
+
+    const req = makeAuthRequest("http://localhost/api/mobile/seasons", VALID_TOKEN);
+    const res = await mobileSeasonsGET(req);
+    const data = await res.json();
+    expect(data.seasons).toEqual(["Halloween"]);
+  });
+
+  it("filtro por categoría se pasa al where de Prisma", async () => {
+    mockDb.mobileDevice.findFirst.mockResolvedValue(fakeDevice);
+    mockDb.product.findMany.mockResolvedValue([{ season: "Halloween" }]);
+
+    const req = makeAuthRequest("http://localhost/api/mobile/seasons?category=Disfraces", VALID_TOKEN);
+    await mobileSeasonsGET(req);
+
+    const callWhere = mockDb.product.findMany.mock.calls[0][0].where;
+    expect(callWhere.category).toEqual({ equals: "Disfraces", mode: "insensitive" });
   });
 });

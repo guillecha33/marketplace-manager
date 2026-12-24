@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/api-auth";
+import { db } from "@/lib/db";
 import { z } from "zod";
 
 const generateSchema = z.object({
   productId: z.string(),
   title: z.string(),
   category: z.string(),
+  condition: z.enum(["new", "used"]).optional().default("new"),
   price: z.number(),
   description: z.string().optional().default(""),
   sizes: z.string().optional().default(""),
@@ -31,15 +33,17 @@ function pickVariationStyle(): string {
 function generateFallback(data: {
   title: string;
   category: string;
+  condition: "new" | "used";
   price: number;
   description: string;
   sizes: string;
 }) {
-  const { title, price, sizes, category, description } = data;
+  const { title, price, sizes, category, condition, description } = data;
   const sizesLine = sizes ? `Disponible en tallas: ${sizes}. ` : "";
   const categoryNote =
     category && category !== "General" ? `, dentro de la categoría ${category},` : "";
   const extraInfo = description ? ` ${description}` : "";
+  const conditionLine = condition === "used" ? "Condición: Usado. " : "";
 
   const mainDesc =
     `¿Buscas el disfraz perfecto para tu próxima celebración? ${title}${categoryNote} ` +
@@ -48,7 +52,7 @@ function generateFallback(data: {
     `Con un diseño atractivo y versátil, es perfecto para Halloween, fiestas de disfraces, ` +
     `eventos escolares y celebraciones temáticas de todo tipo. Una excelente propuesta para ` +
     `niños y adultos que quieren ser el centro de atención de la fiesta.\n\n` +
-    `${sizesLine}` +
+    `${sizesLine}${conditionLine}` +
     `Pensado para quienes buscan originalidad y un estilo inconfundible a un precio accesible.\n\n` +
     `Precio: $${price} MXN. ¿Te interesa? ¡Escríbenos para más información!`;
 
@@ -58,13 +62,13 @@ function generateFallback(data: {
     variation1: {
       title: `${title} | $${price} MXN${sizes ? ` — Tallas: ${sizes}` : ""}`.slice(0, 100),
       description:
-        `¡${title} al mejor precio! Perfecto para toda ocasión especial.${extraInfo} ` +
+        `¡${title} al mejor precio! ${conditionLine}Perfecto para toda ocasión especial.${extraInfo} ` +
         `${sizesLine}Precio: $${price} MXN. ¡Contáctanos para disponibilidad!`,
     },
     variation2: {
       title: `${title} — Disfraces Originales | $${price} MXN`.slice(0, 100),
       description:
-        `${title}${extraInfo} Ideal para Halloween y fiestas de disfraces. ` +
+        `${title}${extraInfo} ${conditionLine}Ideal para Halloween y fiestas de disfraces. ` +
         `${sizesLine}Precio: $${price} MXN. ¡Pregunta por disponibilidad!`,
     },
   };
@@ -79,6 +83,19 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const data = generateSchema.parse(body);
 
+    // Cargar plantilla si se proporcionó templateId
+    let templateGuide = "";
+    if (data.templateId) {
+      try {
+        const tpl = await db.template.findUnique({ where: { id: data.templateId } });
+        if (tpl) {
+          templateGuide = `\nEstilo de referencia — sigue este formato para el título y descripción:\nTítulo de ejemplo: "${tpl.titleTpl}"\nDescripción de ejemplo: "${tpl.descTpl}"\nAdapta el contenido al producto actual manteniendo el estilo y estructura de los ejemplos.`;
+        }
+      } catch {
+        // Ignorar si falla — continuar sin plantilla
+      }
+    }
+
     const apiKey = process.env.ANTHROPIC_API_KEY;
 
     if (!apiKey) {
@@ -90,6 +107,7 @@ export async function POST(request: NextRequest) {
     const client = new Anthropic({ apiKey });
 
     const sizesSection = data.sizes ? `Tallas disponibles: ${data.sizes}` : "";
+    const conditionSection = data.condition === "used" ? "Condición del producto: USADO. Indícala con claridad y no lo describas como nuevo." : "Condición del producto: NUEVO.";
     const descSection = data.description ? `Información adicional: ${data.description}` : "";
     const variationHint = pickVariationStyle();
 
@@ -97,9 +115,11 @@ export async function POST(request: NextRequest) {
 
 Producto: ${data.title}
 Categoría: ${data.category}
+${conditionSection}
 Precio: $${data.price} MXN
 ${sizesSection}
 ${descSection}
+${templateGuide}
 
 Genera una descripción de producto en español mexicano para Facebook Marketplace.
 
@@ -150,6 +170,7 @@ Responde ÚNICAMENTE con un objeto JSON válido (sin markdown, sin texto extra):
       const result = generateFallback({
         title: body.title || "Producto",
         category: body.category || "",
+        condition: body.condition === "used" ? "used" : "new",
         price: body.price || 0,
         description: body.description || "",
         sizes: body.sizes || "",

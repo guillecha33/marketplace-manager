@@ -10,6 +10,7 @@ vi.mock("@/lib/api-auth", () => mockApiAuth);
 const mockDb = {
   listing: {
     findMany: vi.fn(),
+    count: vi.fn(),
     create: vi.fn(),
     findUnique: vi.fn(),
     update: vi.fn(),
@@ -19,6 +20,7 @@ const mockDb = {
   productAuditLog: {
     create: vi.fn().mockResolvedValue({}),
   },
+  $transaction: vi.fn(),
 };
 vi.mock("@/lib/db", () => ({ db: mockDb }));
 
@@ -104,6 +106,19 @@ describe("POST /api/listings", () => {
 
     const res = await POST(req);
     expect(res.status).toBe(201);
+  });
+
+  it("status=PUBLISHED sin fbUrl → 400", async () => {
+    const req = new NextRequest("http://localhost:3000/api/listings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ productId: "p1", status: "PUBLISHED" }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(JSON.stringify(data)).toContain("fbUrl");
   });
 });
 
@@ -269,9 +284,10 @@ describe("GET /api/listings", () => {
     mockAuthenticatedSession();
   });
 
-  it("retorna lista de listings", async () => {
-    mockDb.listing.findMany.mockResolvedValue([
-      { id: "1", status: "PUBLISHED", product: { title: "Bruja" }, groups: [] },
+  it("retorna lista de listings paginada", async () => {
+    mockDb.$transaction.mockResolvedValue([
+      [{ id: "1", status: "PUBLISHED", product: { title: "Bruja" }, groups: [] }],
+      1,
     ]);
 
     const req = new NextRequest("http://localhost:3000/api/listings");
@@ -279,7 +295,9 @@ describe("GET /api/listings", () => {
     const data = await res.json();
 
     expect(res.status).toBe(200);
-    expect(data).toHaveLength(1);
+    expect(data.listings).toHaveLength(1);
+    expect(data.total).toBe(1);
+    expect(data.page).toBe(1);
   });
 
   it("retorna CSV cuando format=csv", async () => {
@@ -290,7 +308,7 @@ describe("GET /api/listings", () => {
         fbUrl: "https://www.facebook.com/marketplace/item/1",
         publishedAt: null,
         confirmedAt: null,
-        product: { title: "Bruja", sku: "DSF-001", price: 200, season: "Halloween" },
+        product: { title: "Bruja", sku: "DSF-001", price: 200, stock: 5, season: "Halloween", condition: "used", category: "Disfraces", description: "Disfraz de bruja clásico" },
         draft: null,
         groups: [],
       },
@@ -305,46 +323,58 @@ describe("GET /api/listings", () => {
     expect(text).toContain("DSF-001");
     expect(text).toContain("Halloween");
     expect(text).toContain("Temporada");
+    expect(text).toContain("Condición");
+    expect(text).toContain("Usado");
+    expect(text).toContain("Categoría");
+    expect(text).toContain("Disfraces");
+    expect(text).toContain("Descripción");
+    expect(text).toContain("Stock");
   });
 
   it("filtros dateFrom/dateTo válidos pasan al where de Prisma", async () => {
-    mockDb.listing.findMany.mockResolvedValue([]);
+    mockDb.$transaction.mockResolvedValue([[], 0]);
 
     const req = new NextRequest(
       "http://localhost:3000/api/listings?dateFrom=2026-01-01&dateTo=2026-12-31"
     );
     await GET(req);
 
-    const { where } = mockDb.listing.findMany.mock.calls[0][0];
-    const whereStr = JSON.stringify(where);
+    const whereStr = JSON.stringify(mockDb.listing.findMany.mock.calls[0][0].where);
     expect(whereStr).toContain("gte");
     expect(whereStr).toContain("lte");
   });
 
   it("filtro ?season= filtra por producto.season (insensitive)", async () => {
-    mockDb.listing.findMany.mockResolvedValue([]);
+    mockDb.$transaction.mockResolvedValue([[], 0]);
 
     const req = new NextRequest("http://localhost:3000/api/listings?season=Halloween");
     await GET(req);
 
-    const { where } = mockDb.listing.findMany.mock.calls[0][0];
-    const whereStr = JSON.stringify(where);
+    const whereStr = JSON.stringify(mockDb.listing.findMany.mock.calls[0][0].where);
     expect(whereStr).toContain("Halloween");
     expect(whereStr).toContain("insensitive");
     expect(whereStr).toContain("product");
   });
 
   it("dateFrom inválido (texto) se ignora sin error 500", async () => {
-    // Regresión: new Date('abc') → Invalid Date → Prisma lanzaba excepción.
-    // Fix: isNaN guard ignora fechas inválidas silenciosamente.
-    mockDb.listing.findMany.mockResolvedValue([]);
+    mockDb.$transaction.mockResolvedValue([[], 0]);
 
     const req = new NextRequest("http://localhost:3000/api/listings?dateFrom=not-a-date");
     const res = await GET(req);
 
     expect(res.status).toBe(200);
-    // Sin filtro de fecha en el where
-    const { where } = mockDb.listing.findMany.mock.calls[0][0];
-    expect(JSON.stringify(where)).not.toContain("gte");
+    const whereStr = JSON.stringify(mockDb.listing.findMany.mock.calls[0][0].where);
+    expect(whereStr).not.toContain("gte");
+  });
+
+  it("paginación page=2&limit=10 pasa skip/take a Prisma", async () => {
+    mockDb.$transaction.mockResolvedValue([[], 0]);
+
+    const req = new NextRequest("http://localhost:3000/api/listings?page=2&limit=10");
+    await GET(req);
+
+    const args = mockDb.listing.findMany.mock.calls[0][0];
+    expect(args.skip).toBe(10);
+    expect(args.take).toBe(10);
   });
 });

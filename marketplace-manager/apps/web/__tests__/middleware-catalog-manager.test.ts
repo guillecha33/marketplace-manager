@@ -4,18 +4,23 @@
  * CATALOG_MANAGER puede:
  *   - Gestionar el catálogo completo (productos, imágenes, publicaciones)
  *   - Acceder a /editor/* y /api/editor/*
+ *   - Acceder a las páginas del dashboard, catálogo, publisher, groups, inventory
  *   - GET + POST /api/products
  *   - GET + PUT + DELETE /api/products/[id]  (DELETE → soft delete en handler)
  *   - GET + POST + DELETE + PUT /api/products/[id]/images
+ *   - GET + POST + DELETE /api/products/[id]/variants
  *   - GET + POST /api/listings
  *   - GET + PUT /api/listings/[id]
+ *   - GET + POST /api/templates; DELETE /api/templates/[id]
+ *   - GET + POST /api/drafts; GET + DELETE /api/drafts/[id]
+ *   - GET + POST /api/groups; GET + PUT + DELETE /api/groups/[id]
  *
  * CATALOG_MANAGER NO puede:
  *   - Administrar usuarios (/api/users)
  *   - Acceder a finanzas ni ventas
  *   - DELETE /api/listings/[id]
  *   - Dispositivos del escaparate (/api/showcase/devices)
- *   - Dashboard, grupos, publisher, inventory
+ *   - Cola de sincronización (/api/sync/status)
  */
 
 import { describe, it, expect, vi } from "vitest";
@@ -41,6 +46,14 @@ interface RoutePermission {
 const ROUTE_PERMISSIONS: Record<string, RoutePermission[]> = {};
 
 const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
+  // Páginas base
+  { pattern: /^\/$/, methods: [] },
+  { pattern: /^\/dashboard$/, methods: [] },
+  { pattern: /^\/catalog(\/.*)?$/, methods: [] },
+  { pattern: /^\/generator(\/.*)?$/, methods: [] },
+  { pattern: /^\/publisher(\/.*)?$/, methods: [] },
+  { pattern: /^\/groups(\/.*)?$/, methods: [] },
+  { pattern: /^\/inventory(\/.*)?$/, methods: [] },
   { pattern: /^\/editor(\/.*)?$/, methods: [] },
   { pattern: /^\/api\/editor\/products(\/.*)?$/, methods: [] },
   { pattern: /^\/api\/seasons$/, methods: ["GET"] },
@@ -51,6 +64,22 @@ const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/api\/listings$/, methods: ["GET", "POST"] },
   { pattern: /^\/api\/listings\/[^/]+$/, methods: ["GET", "PUT"] },
   { pattern: /^\/api\/listings\/[^/]+\/share$/, methods: ["POST"] },
+  { pattern: /^\/showcase(\/editor)?$/, methods: [] },
+  { pattern: /^\/api\/showcase\/slides(\/.*)?$/, methods: [] },
+  { pattern: /^\/api\/showcase\/publish$/, methods: [] },
+  { pattern: /^\/api\/showcase\/images$/, methods: ["POST"] },
+  { pattern: /^\/api\/stats$/, methods: ["GET"] },
+  { pattern: /^\/api\/me$/, methods: ["GET"] },
+  { pattern: /^\/api\/generate$/, methods: ["POST"] },
+  { pattern: /^\/api\/templates$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/templates\/[^/]+$/, methods: ["DELETE"] },
+  { pattern: /^\/api\/drafts$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/drafts\/[^/]+$/, methods: ["GET", "DELETE"] },
+  { pattern: /^\/api\/groups$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/groups\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
+  { pattern: /^\/api\/products\/[^/]+\/variants$/, methods: ["GET", "POST", "DELETE"] },
+  { pattern: /^\/api\/quick-add$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/import$/, methods: ["POST"] },
 ];
 
 function hasPermission(pathname: string, method: string, userRole: string): boolean {
@@ -199,33 +228,117 @@ describe("CATALOG_MANAGER — publicaciones (listings)", () => {
   });
 });
 
+// ─── CATALOG_MANAGER — Páginas de gestión ─────────────────────────────────────
+
+describe("CATALOG_MANAGER — páginas de gestión permitidas", () => {
+  it("permite GET /", () => {
+    expect(hasPermission("/", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite GET /dashboard", () => {
+    expect(hasPermission("/dashboard", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite GET /catalog", () => {
+    expect(hasPermission("/catalog", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite GET /catalog/abc123", () => {
+    expect(hasPermission("/catalog/abc123", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite GET /inventory", () => {
+    expect(hasPermission("/inventory", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite GET /publisher", () => {
+    expect(hasPermission("/publisher", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite GET /groups", () => {
+    expect(hasPermission("/groups", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite GET /generator", () => {
+    expect(hasPermission("/generator", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+});
+
+// ─── CATALOG_MANAGER — Nuevos endpoints ───────────────────────────────────────
+
+describe("CATALOG_MANAGER — templates, drafts, groups, variants", () => {
+  it("permite GET /api/templates", () => {
+    expect(hasPermission("/api/templates", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite POST /api/templates", () => {
+    expect(hasPermission("/api/templates", "POST", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite DELETE /api/templates/abc123", () => {
+    expect(hasPermission("/api/templates/abc123", "DELETE", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("bloquea PUT /api/templates/abc123 (solo DELETE permitido)", () => {
+    expect(hasPermission("/api/templates/abc123", "PUT", "CATALOG_MANAGER")).toBe(false);
+  });
+
+  it("permite GET /api/drafts", () => {
+    expect(hasPermission("/api/drafts", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite GET /api/drafts/abc123", () => {
+    expect(hasPermission("/api/drafts/abc123", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite DELETE /api/drafts/abc123", () => {
+    expect(hasPermission("/api/drafts/abc123", "DELETE", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite GET /api/groups", () => {
+    expect(hasPermission("/api/groups", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite POST /api/groups", () => {
+    expect(hasPermission("/api/groups", "POST", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite GET /api/groups/abc123", () => {
+    expect(hasPermission("/api/groups/abc123", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite PUT /api/groups/abc123 (toggle active)", () => {
+    expect(hasPermission("/api/groups/abc123", "PUT", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite DELETE /api/groups/abc123", () => {
+    expect(hasPermission("/api/groups/abc123", "DELETE", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite GET /api/products/abc123/variants", () => {
+    expect(hasPermission("/api/products/abc123/variants", "GET", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite POST /api/products/abc123/variants", () => {
+    expect(hasPermission("/api/products/abc123/variants", "POST", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite DELETE /api/products/abc123/variants", () => {
+    expect(hasPermission("/api/products/abc123/variants", "DELETE", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("permite POST /api/showcase/images (subir imagen al editor TV)", () => {
+    expect(hasPermission("/api/showcase/images", "POST", "CATALOG_MANAGER")).toBe(true);
+  });
+
+  it("bloquea GET /api/showcase/images (solo POST permitido)", () => {
+    expect(hasPermission("/api/showcase/images", "GET", "CATALOG_MANAGER")).toBe(false);
+  });
+});
+
 // ─── CATALOG_MANAGER — Rutas admin denegadas ──────────────────────────────────
 
 describe("CATALOG_MANAGER — rutas admin denegadas", () => {
-  it("bloquea GET /", () => {
-    expect(hasPermission("/", "GET", "CATALOG_MANAGER")).toBe(false);
-  });
-
-  it("bloquea GET /catalog", () => {
-    expect(hasPermission("/catalog", "GET", "CATALOG_MANAGER")).toBe(false);
-  });
-
-  it("bloquea GET /inventory", () => {
-    expect(hasPermission("/inventory", "GET", "CATALOG_MANAGER")).toBe(false);
-  });
-
-  it("bloquea GET /publisher", () => {
-    expect(hasPermission("/publisher", "GET", "CATALOG_MANAGER")).toBe(false);
-  });
-
-  it("bloquea GET /dashboard", () => {
-    expect(hasPermission("/dashboard", "GET", "CATALOG_MANAGER")).toBe(false);
-  });
-
-  it("bloquea GET /groups", () => {
-    expect(hasPermission("/groups", "GET", "CATALOG_MANAGER")).toBe(false);
-  });
-
   it("bloquea GET /api/users", () => {
     expect(hasPermission("/api/users", "GET", "CATALOG_MANAGER")).toBe(false);
   });
@@ -244,6 +357,10 @@ describe("CATALOG_MANAGER — rutas admin denegadas", () => {
 
   it("bloquea GET /api/sync/status", () => {
     expect(hasPermission("/api/sync/status", "GET", "CATALOG_MANAGER")).toBe(false);
+  });
+
+  it("bloquea DELETE /api/listings/abc123 (solo ADMIN puede eliminar listings)", () => {
+    expect(hasPermission("/api/listings/abc123", "DELETE", "CATALOG_MANAGER")).toBe(false);
   });
 });
 

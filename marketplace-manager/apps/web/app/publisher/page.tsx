@@ -11,6 +11,7 @@ import {
   Send,
   Download,
   Share2,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,6 +39,13 @@ interface Draft {
   template?: { name: string } | null;
 }
 
+interface ActiveGroup {
+  id: string;
+  name: string;
+  city: string;
+  active: boolean;
+}
+
 export default function PublisherPage() {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [loading, setLoading] = useState(true);
@@ -52,14 +60,17 @@ export default function PublisherPage() {
     photosReady: false,
     priceVerified: false,
   });
+  const [activeGroups, setActiveGroups] = useState<ActiveGroup[]>([]);
+  const [selectedGroups, setSelectedGroups] = useState<Set<string>>(new Set());
   const photoScrollRef = useRef<HTMLDivElement>(null);
 
   const fetchDrafts = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch("/api/drafts");
+      if (!res.ok) throw new Error("Error al cargar borradores");
       const data = await res.json();
-      setDrafts(data);
+      setDrafts(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -69,13 +80,30 @@ export default function PublisherPage() {
 
   useEffect(() => {
     fetchDrafts();
+    fetch("/api/groups")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data: ActiveGroup[]) => {
+        const list = Array.isArray(data) ? data : [];
+        setActiveGroups(list.filter((g) => g.active));
+      })
+      .catch(() => {});
   }, [fetchDrafts]);
 
   const handleSelectDraft = (draft: Draft) => {
     setSelectedDraft(draft);
     setFbUrl("");
     setVisiblePhoto(0);
+    setSelectedGroups(new Set());
     setChecklist({ titleCopied: false, descCopied: false, photosReady: false, priceVerified: false });
+  };
+
+  const toggleGroup = (groupId: string) => {
+    setSelectedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
   };
 
   const copyToClipboard = async (text: string, label: string) => {
@@ -176,13 +204,49 @@ export default function PublisherPage() {
 
       if (!res.ok) throw new Error("Error al confirmar");
 
-      toast({ title: "¡Publicado!", description: "La publicación fue confirmada correctamente", duration: 4000 });
+      const listing = await res.json() as { id: string };
+
+      // Registrar en cada grupo seleccionado
+      if (selectedGroups.size > 0) {
+        await Promise.allSettled(
+          Array.from(selectedGroups).map((groupId) =>
+            fetch(`/api/listings/${listing.id}/share`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ groupId }),
+            })
+          )
+        );
+      }
+
+      const groupCount = selectedGroups.size;
+      toast({
+        title: "¡Publicado!",
+        description: groupCount > 0
+          ? `Confirmado en ${groupCount} grupo${groupCount !== 1 ? "s" : ""}`
+          : "La publicación fue confirmada correctamente",
+        duration: 4000,
+      });
       setSelectedDraft(null);
+      setSelectedGroups(new Set());
       fetchDrafts();
     } catch {
       toast({ title: "Error", description: "No se pudo confirmar", variant: "destructive", duration: 3000 });
     } finally {
       setConfirming(false);
+    }
+  };
+
+  const handleDeleteDraft = async (draftId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      const res = await fetch(`/api/drafts/${draftId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      setDrafts((prev) => prev.filter((d) => d.id !== draftId));
+      if (selectedDraft?.id === draftId) setSelectedDraft(null);
+      toast({ title: "Borrador eliminado", duration: 2000 });
+    } catch {
+      toast({ title: "Error", description: "No se pudo eliminar el borrador", variant: "destructive", duration: 3000 });
     }
   };
 
@@ -260,6 +324,13 @@ export default function PublisherPage() {
                           {draft.template && ` · ${draft.template.name}`}
                         </p>
                       </div>
+                      <button
+                        onClick={(e) => handleDeleteDraft(draft.id, e)}
+                        className="shrink-0 p-1 text-dm-text-muted hover:text-red-500 transition-colors"
+                        title="Eliminar borrador"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </div>
                 );
@@ -476,6 +547,34 @@ export default function PublisherPage() {
                     className="input-base h-11 text-base"
                   />
                 </div>
+
+                {/* Groups */}
+                {activeGroups.length > 0 && (
+                  <div className="space-y-2">
+                    <Label className="text-dm-text-muted text-xs uppercase tracking-wide">
+                      Grupos donde publicaste
+                    </Label>
+                    <div className="space-y-1.5">
+                      {activeGroups.map((group) => (
+                        <label
+                          key={group.id}
+                          className="flex items-center gap-2.5 py-1.5 px-2 rounded-lg hover:bg-dm-bg cursor-pointer select-none"
+                        >
+                          <Checkbox
+                            checked={selectedGroups.has(group.id)}
+                            onCheckedChange={() => toggleGroup(group.id)}
+                          />
+                          <span className="text-sm text-dm-text">
+                            {group.name}
+                            {group.city && (
+                              <span className="text-dm-text-muted text-xs ml-1">· {group.city}</span>
+                            )}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Confirm */}
                 <Button

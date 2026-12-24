@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Image from "next/image";
-import { Plus, Users, ExternalLink, History, Package } from "lucide-react";
+import { Plus, Users, ExternalLink, History, Package, Trash2, Search, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -65,16 +65,25 @@ export default function GroupsPage() {
     rules: "",
   });
 
+  const [search, setSearch] = useState("");
+  const [filterActive, setFilterActive] = useState<"all" | "active" | "inactive">("all");
+
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyGroup, setHistoryGroup] = useState<GroupDetail | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<Group | null>(null);
+  const [editForm, setEditForm] = useState({ name: "", fbUrl: "", city: "", categories: "", rules: "" });
+  const [editSaving, setEditSaving] = useState(false);
 
   const fetchGroups = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch("/api/groups");
+      if (!res.ok) throw new Error("Error al cargar grupos");
       const data = await res.json();
-      setGroups(data);
+      setGroups(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -106,6 +115,61 @@ export default function GroupsPage() {
       toast({ title: "Error", description: "No se pudo crear el grupo", variant: "destructive" });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleToggleActive = async (group: Group) => {
+    try {
+      const res = await fetch(`/api/groups/${group.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ active: !group.active }),
+      });
+      if (!res.ok) throw new Error();
+      setGroups((prev) => prev.map((g) => g.id === group.id ? { ...g, active: !g.active } : g));
+    } catch {
+      toast({ title: "Error", description: "No se pudo actualizar el grupo", variant: "destructive" });
+    }
+  };
+
+  const handleDeleteGroup = async (group: Group) => {
+    if (!confirm(`¿Eliminar el grupo "${group.name}"?`)) return;
+    try {
+      const res = await fetch(`/api/groups/${group.id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      setGroups((prev) => prev.filter((g) => g.id !== group.id));
+      toast({ title: "Grupo eliminado" });
+    } catch {
+      toast({ title: "Error", description: "No se pudo eliminar el grupo", variant: "destructive" });
+    }
+  };
+
+  const handleOpenEdit = (group: Group) => {
+    setEditingGroup(group);
+    setEditForm({ name: group.name, fbUrl: group.fbUrl, city: group.city || "", categories: group.categories || "", rules: group.rules || "" });
+    setEditOpen(true);
+  };
+
+  const handleUpdateGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingGroup) return;
+    setEditSaving(true);
+    try {
+      const res = await fetch(`/api/groups/${editingGroup.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editForm),
+      });
+      if (!res.ok) throw new Error();
+      setGroups((prev) =>
+        prev.map((g) => g.id === editingGroup.id ? { ...g, ...editForm } : g)
+      );
+      toast({ title: "Grupo actualizado" });
+      setEditOpen(false);
+    } catch {
+      toast({ title: "Error", description: "No se pudo actualizar el grupo", variant: "destructive" });
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -213,7 +277,44 @@ export default function GroupsPage() {
         }
       />
 
-      {loading ? (
+      {!loading && groups.length > 0 && (
+        <div className="flex gap-2 mb-4">
+          <div className="relative flex-1">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-dm-text-muted pointer-events-none" />
+            <Input
+              placeholder="Buscar grupo..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="input-base pl-8 h-9 text-sm"
+            />
+          </div>
+          <select
+            value={filterActive}
+            onChange={(e) => setFilterActive(e.target.value as typeof filterActive)}
+            className="h-9 px-2 text-sm border border-dm-border rounded-lg bg-dm-surface text-dm-text focus:outline-none focus:ring-2 focus:ring-dm-gold/30"
+          >
+            <option value="all">Todos</option>
+            <option value="active">Activos</option>
+            <option value="inactive">Inactivos</option>
+          </select>
+        </div>
+      )}
+
+      {(() => {
+        const filtered = groups.filter((g) => {
+          const matchSearch =
+            !search ||
+            g.name.toLowerCase().includes(search.toLowerCase()) ||
+            (g.city && g.city.toLowerCase().includes(search.toLowerCase())) ||
+            (g.categories && g.categories.toLowerCase().includes(search.toLowerCase()));
+          const matchActive =
+            filterActive === "all" ||
+            (filterActive === "active" && g.active) ||
+            (filterActive === "inactive" && !g.active);
+          return matchSearch && matchActive;
+        });
+
+        return loading ? (
         <div className="text-center text-dm-text-muted py-8 text-sm">Cargando...</div>
       ) : groups.length === 0 ? (
         <EmptyState
@@ -221,9 +322,11 @@ export default function GroupsPage() {
           title="No hay grupos registrados"
           description="Agrega los grupos de Facebook donde vendes."
         />
+      ) : filtered.length === 0 ? (
+        <EmptyState icon={Search} title="Sin resultados" description="Ajusta los filtros de búsqueda." />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {groups.map((group) => (
+          {filtered.map((group) => (
             <Card key={group.id} className={`card-base shadow-none ${!group.active ? "opacity-60" : ""}`}>
               <CardContent className="p-4">
                 <div className="flex items-start justify-between mb-2">
@@ -260,7 +363,14 @@ export default function GroupsPage() {
                   <span className="text-xs text-dm-text-muted">
                     {group._count?.listings || 0} publicaciones
                   </span>
-                  <div className="flex gap-2 items-center">
+                  <div className="flex gap-1.5 items-center">
+                    <button
+                      onClick={() => handleOpenEdit(group)}
+                      className="text-dm-text-muted hover:text-dm-gold transition-colors p-1"
+                      title="Editar grupo"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
                     <Button
                       size="sm"
                       variant="outline"
@@ -270,14 +380,27 @@ export default function GroupsPage() {
                       <History className="h-3 w-3 mr-1" />
                       Historial
                     </Button>
-                    <span className="text-xs text-dm-text-muted">
-                      {formatDate(group.createdAt)}
-                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className={`text-xs h-7 px-2 border-dm-border ${group.active ? "text-green-600 hover:text-green-700" : "text-dm-text-muted hover:text-dm-text"}`}
+                      onClick={() => handleToggleActive(group)}
+                      title={group.active ? "Pausar grupo" : "Activar grupo"}
+                    >
+                      {group.active ? "Activo" : "Inactivo"}
+                    </Button>
+                    <button
+                      onClick={() => handleDeleteGroup(group)}
+                      className="text-dm-text-muted hover:text-red-500 transition-colors p-1"
+                      title="Eliminar grupo"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                     <a
                       href={group.fbUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-dm-gold hover:text-dm-gold-dark"
+                      className="text-dm-gold hover:text-dm-gold-dark p-1"
                     >
                       <ExternalLink className="h-4 w-4" />
                     </a>
@@ -287,7 +410,72 @@ export default function GroupsPage() {
             </Card>
           ))}
         </div>
-      )}
+      );
+      })()}
+
+      {/* Dialog de edición */}
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent>
+          <form onSubmit={handleUpdateGroup}>
+            <DialogHeader>
+              <DialogTitle>Editar grupo</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label className="text-dm-text-muted text-xs uppercase tracking-wide">Nombre del grupo *</Label>
+                <Input
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  className="input-base"
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-dm-text-muted text-xs uppercase tracking-wide">URL del grupo *</Label>
+                <Input
+                  value={editForm.fbUrl}
+                  onChange={(e) => setEditForm({ ...editForm, fbUrl: e.target.value })}
+                  className="input-base"
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-dm-text-muted text-xs uppercase tracking-wide">Ciudad</Label>
+                <Input
+                  value={editForm.city}
+                  onChange={(e) => setEditForm({ ...editForm, city: e.target.value })}
+                  className="input-base"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-dm-text-muted text-xs uppercase tracking-wide">Categorías</Label>
+                <Input
+                  value={editForm.categories}
+                  onChange={(e) => setEditForm({ ...editForm, categories: e.target.value })}
+                  className="input-base"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-dm-text-muted text-xs uppercase tracking-wide">Reglas del grupo</Label>
+                <Textarea
+                  value={editForm.rules}
+                  onChange={(e) => setEditForm({ ...editForm, rules: e.target.value })}
+                  className="input-base resize-none"
+                  rows={3}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" className="border-dm-border text-dm-text-muted" onClick={() => setEditOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={editSaving} className="bg-dm-gold hover:bg-dm-gold-dark text-white border-0">
+                {editSaving ? "Guardando..." : "Guardar cambios"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Dialog de historial */}
       <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
