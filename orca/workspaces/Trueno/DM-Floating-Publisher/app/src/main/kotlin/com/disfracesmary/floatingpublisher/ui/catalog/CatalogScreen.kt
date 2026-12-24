@@ -85,8 +85,18 @@ fun CatalogScreen(
             FilterBar(
                 hasActiveFilters = state.hasActiveFilters,
                 activeFilterLabel = buildActiveFilterLabel(state),
+                condition = state.condition,
                 onFilterClick = { showFilterDialog = true },
                 onStatusClick = { showStatusDialog = true },
+                onConditionToggle = {
+                    val next = when (state.condition) {
+                        ""     -> "new"
+                        "new"  -> "used"
+                        "used" -> ""
+                        else   -> ""
+                    }
+                    viewModel.onConditionFilter(next)
+                },
                 onClearFilters = viewModel::onClearAllFilters,
             )
 
@@ -223,8 +233,10 @@ private fun SearchBar(
 private fun FilterBar(
     hasActiveFilters: Boolean,
     activeFilterLabel: String,
+    condition: String,
     onFilterClick: () -> Unit,
     onStatusClick: () -> Unit,
+    onConditionToggle: () -> Unit,
     onClearFilters: () -> Unit,
 ) {
     Row(
@@ -263,6 +275,27 @@ private fun FilterBar(
             Text("Estado", fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
 
+        // Botón Condición (cicla: Todos → Nuevo → Usado)
+        val condLabel = when (condition) {
+            "new"  -> "Nuevo"
+            "used" -> "Usado"
+            else   -> "Cond."
+        }
+        val condActive = condition.isNotEmpty()
+        OutlinedButton(
+            onClick = onConditionToggle,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+            modifier = Modifier.height(32.dp),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = if (condActive) Color(0xFFF5EDD8) else Color.Transparent,
+                contentColor = if (condActive) ColorDMGold else ColorGoldDark,
+            ),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (condActive) ColorDMGold else Color(0xFFDDC98A)),
+            shape = RoundedCornerShape(8.dp),
+        ) {
+            Text(condLabel, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+
         // Indicador de filtros activos
         if (hasActiveFilters) {
             Spacer(Modifier.weight(1f))
@@ -296,6 +329,8 @@ private fun buildActiveFilterLabel(state: CatalogUiState): String {
     val parts = mutableListOf<String>()
     if (state.category.isNotEmpty()) parts.add(state.category)
     if (state.season.isNotEmpty()) parts.add(state.season)
+    if (state.condition == "new") parts.add("Nuevo")
+    if (state.condition == "used") parts.add("Usado")
     if (state.selectedStatuses.isNotEmpty()) parts.add("${state.selectedStatuses.size} estado(s)")
     return parts.joinToString(" · ")
 }
