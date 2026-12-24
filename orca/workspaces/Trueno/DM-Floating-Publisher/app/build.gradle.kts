@@ -12,15 +12,25 @@ android {
         applicationId = "com.disfracesmary.floatingpublisher"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file("../dm-release.jks")
+            storePassword = System.getenv("DM_KEYSTORE_PASS") ?: "disfracesmary2026"
+            keyAlias = "dm-floating-publisher"
+            keyPassword = System.getenv("DM_KEY_PASS") ?: "disfracesmary2026"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
