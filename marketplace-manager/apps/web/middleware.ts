@@ -105,6 +105,17 @@ export function isShortLinkRoute(pathname: string): boolean {
   return pathname.startsWith("/r/") && pathname.length > "/r/".length;
 }
 
+/**
+ * Verifica si un pathname es una ruta de la tienda pública (micro-tienda).
+ * /tienda y /api/tienda/* son completamente públicos — no requieren autenticación.
+ */
+export function isPublicStoreRoute(pathname: string): boolean {
+  if (pathname === "/tienda") return true;
+  if (pathname === "/api/tienda") return true;
+  if (pathname.startsWith("/api/tienda/") && pathname.length > "/api/tienda/".length) return true;
+  return false;
+}
+
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
 type Role = "ADMIN" | "SELLER" | "VIEWER" | "INVENTORY" | "CATALOG_MANAGER";
@@ -287,6 +298,12 @@ export default auth((req) => {
   // ── Redireccionador de enlaces cortos — ruta pública ─────────────────────
   // /r/[slug] no requiere autenticación. El handler valida el enlace internamente.
   if (isShortLinkRoute(pathname)) {
+    return NextResponse.next();
+  }
+
+  // ── Tienda pública (micro-tienda) — completamente público ────────────────
+  // /tienda y /api/tienda/* no requieren autenticación.
+  if (isPublicStoreRoute(pathname)) {
     return NextResponse.next();
   }
 

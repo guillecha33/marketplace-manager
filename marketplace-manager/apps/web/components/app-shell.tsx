@@ -16,7 +16,7 @@ export function AppShell({ children, role, userName, userEmail }: AppShellProps)
 
   // El reproductor TV y el editor móvil no usan el layout administrativo.
   // /display/* y /editor/* se renderizan sin sidebar ni barra de navegación.
-  if (pathname.startsWith("/display") || pathname.startsWith("/editor")) {
+  if (pathname.startsWith("/display") || pathname.startsWith("/editor") || pathname.startsWith("/tienda")) {
     return <>{children}</>;
   }
 
