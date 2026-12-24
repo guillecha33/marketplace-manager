@@ -14,17 +14,26 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Publicador de Ventas — Disfraces Mary",
-  description: "Gestión de catálogo y publicaciones de Disfraces Mary",
+  title: "Disfraces Mary",
+  description: "Catálogo y publicaciones de Disfraces Mary",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "32x32" },
+      { url: "/icon192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Publicador",
+    title: "Disfraces Mary",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#7c3aed",
+  themeColor: "#B88A44",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -36,11 +45,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="es" className={inter.variable}>
       <head>
-        <link rel="apple-touch-icon" sizes="192x192" href="/icon192.png" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="Publicador" />
+        <meta name="apple-mobile-web-app-title" content="Disfraces Mary" />
       </head>
       <body>
         <PwaRegister />
