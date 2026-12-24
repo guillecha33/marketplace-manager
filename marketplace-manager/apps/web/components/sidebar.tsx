@@ -12,6 +12,7 @@ import {
   Plus,
   Home,
   Tv2,
+  QrCode,
   Smartphone,
   LogOut,
   UserRound,
@@ -29,6 +30,7 @@ const BASE_NAV_ITEMS = [
 ];
 
 const SHOWCASE_NAV_ITEM = { href: "/showcase", label: "TV", icon: Tv2 };
+const QR_NAV_ITEM = { href: "/qr", label: "Códigos QR", icon: QrCode };
 
 const ADMIN_ONLY_NAV_ITEMS = [
   { href: "/admin/mobile", label: "Dispositivos móviles", icon: Smartphone },
@@ -48,6 +50,7 @@ export function Sidebar({ role, userName, userEmail }: SidebarProps) {
   const navItems = [
     ...BASE_NAV_ITEMS,
     ...(canShowcase ? [SHOWCASE_NAV_ITEM] : []),
+    ...(canShowcase ? [QR_NAV_ITEM] : []),
     ...(isAdmin ? ADMIN_ONLY_NAV_ITEMS : []),
   ];
 

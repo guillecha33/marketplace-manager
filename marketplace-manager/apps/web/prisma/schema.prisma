@@ -241,6 +241,7 @@ model User {
   auditLogs       ProductAuditLog[]  @relation("ProductAuditLogs")
   mobileDevices      MobileDevice[]  @relation("MobileDeviceCreatedBy")
   mobilePairCodes    MobilePairCode[] @relation("MobilePairCodeCreatedBy")
+  shortLinks         ShortLink[]     @relation("ShortLinkCreatedBy")
 
   @@map("users")
 }
@@ -348,4 +349,47 @@ model ProductAuditLog {
   @@index([productId])
   @@index([userId])
   @@map("product_audit_logs")
+}
+
+// ── Módulo QR — Enlaces cortos y códigos QR ──────────────────────────────────
+
+model ShortLink {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  destination String    // URL completa de destino
+  title       String    @default("")
+  /// "promocion" | "evento" | "producto" | "redes" | "tienda" | "otro"
+  type        String    @default("otro")
+  campaign    String    @default("") // UTM campaign
+  utmSource   String    @default("")
+  utmMedium   String    @default("")
+  utmContent  String    @default("")
+  utmTerm     String    @default("")
+  active      Boolean   @default(true)
+  expiresAt   DateTime?
+  clicks      Int       @default(0)
+  createdById String?
+  createdBy   User?     @relation("ShortLinkCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  clickLogs   LinkClick[]
+
+  @@index([slug])
+  @@index([active])
+  @@index([campaign])
+  @@map("short_links")
+}
+
+model LinkClick {
+  id        String   @id @default(cuid())
+  linkId    String
+  link      ShortLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  referer   String?
+  userAgent String?
+  device    String?  // "mobile" | "desktop" | "tablet" | "bot"
+  createdAt DateTime @default(now())
+
+  @@index([linkId])
+  @@index([createdAt])
+  @@map("link_clicks")
 }

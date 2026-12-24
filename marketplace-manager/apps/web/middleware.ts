@@ -97,6 +97,14 @@ export function isMobileRoute(pathname: string): boolean {
   return false;
 }
 
+/**
+ * Verifica si un pathname es una ruta del redireccionador de enlaces cortos.
+ * /r/[slug] es público — no requiere autenticación.
+ */
+export function isShortLinkRoute(pathname: string): boolean {
+  return pathname.startsWith("/r/") && pathname.length > "/r/".length;
+}
+
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
 type Role = "ADMIN" | "SELLER" | "VIEWER" | "INVENTORY" | "CATALOG_MANAGER";
@@ -195,6 +203,12 @@ const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/api\/quick-add$/, methods: ["GET", "POST"] },
   // Importación de CSV/Excel
   { pattern: /^\/api\/import$/, methods: ["POST"] },
+  // QR Links — página y API
+  { pattern: /^\/qr$/, methods: [] },
+  { pattern: /^\/api\/links$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/links\/stats$/, methods: ["GET"] },
+  { pattern: /^\/api\/links\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
+  { pattern: /^\/api\/links\/[^/]+\/stats$/, methods: ["GET"] },
 ];
 
 // ─── Helper: verificar si un rol tiene acceso a una ruta+método ───────────────
@@ -250,6 +264,12 @@ export default auth((req) => {
   // Cualquier ruta nueva bajo /api/mobile/* NO aparece aquí hasta que se añada
   // explícitamente a isMobileRoute.
   if (isMobileRoute(pathname)) {
+    return NextResponse.next();
+  }
+
+  // ── Redireccionador de enlaces cortos — ruta pública ─────────────────────
+  // /r/[slug] no requiere autenticación. El handler valida el enlace internamente.
+  if (isShortLinkRoute(pathname)) {
     return NextResponse.next();
   }
 

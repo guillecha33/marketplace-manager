@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShoppingBag, Wand2, Send, Users, BarChart3, Tv2 } from "lucide-react";
+import { ShoppingBag, Wand2, Send, Users, BarChart3, Tv2, QrCode } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const BASE_NAV_ITEMS = [
@@ -14,6 +14,7 @@ const BASE_NAV_ITEMS = [
 ];
 
 const TV_NAV_ITEM = { href: "/showcase", label: "TV", icon: Tv2 };
+const QR_NAV_ITEM = { href: "/qr", label: "QR", icon: QrCode };
 
 interface MobileNavProps {
   role?: string;
@@ -23,7 +24,7 @@ export function MobileNav({ role }: MobileNavProps) {
   const pathname = usePathname();
   const canShowcase = role === "ADMIN" || role === "CATALOG_MANAGER";
   const navItems = canShowcase
-    ? [...BASE_NAV_ITEMS, TV_NAV_ITEM]
+    ? [...BASE_NAV_ITEMS, TV_NAV_ITEM, QR_NAV_ITEM]
     : BASE_NAV_ITEMS;
 
   return (
