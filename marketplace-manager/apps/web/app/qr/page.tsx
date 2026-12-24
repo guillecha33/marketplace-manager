@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -909,26 +909,23 @@ function QRModal({
   onClose: () => void;
   link: ShortLink;
 }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const shortUrl = `https://${SHORT_DOMAIN}/r/${link.slug}`;
 
   useEffect(() => {
-    if (!canvasRef.current) return;
-    QRCodeLib.toCanvas(
-      canvasRef.current,
+    if (!open) return;
+    setQrDataUrl(null);
+    QRCodeLib.toDataURL(
       shortUrl,
-      { width: 280, margin: 2, color: { dark: "#1a1a1a", light: "#ffffff" } },
-      (err) => {
-        if (err) console.error("Error generando QR:", err);
-      }
-    );
-  }, [shortUrl]);
+      { width: 400, margin: 2, color: { dark: "#1a1a1a", light: "#ffffff" } },
+    ).then((url) => setQrDataUrl(url)).catch(console.error);
+  }, [shortUrl, open]);
 
   const handleDownload = () => {
-    if (!canvasRef.current) return;
+    if (!qrDataUrl) return;
     const a = document.createElement("a");
     a.download = `qr-${link.slug}.png`;
-    a.href = canvasRef.current.toDataURL("image/png");
+    a.href = qrDataUrl;
     a.click();
   };
 
@@ -943,9 +940,16 @@ function QRModal({
         </DialogHeader>
 
         <div className="flex flex-col items-center gap-4">
-          <canvas ref={canvasRef} className="rounded-lg" />
+          {qrDataUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={qrDataUrl} alt={`QR ${link.slug}`} className="rounded-lg" width={280} height={280} />
+          ) : (
+            <div className="w-[280px] h-[280px] flex items-center justify-center">
+              <div className="animate-spin h-6 w-6 border-2 border-dm-gold border-t-transparent rounded-full" />
+            </div>
+          )}
           <p className="text-xs text-dm-text-muted text-center break-all">{shortUrl}</p>
-          <Button onClick={handleDownload} className="w-full bg-dm-gold text-white hover:bg-dm-gold/90">
+          <Button onClick={handleDownload} disabled={!qrDataUrl} className="w-full bg-dm-gold text-white hover:bg-dm-gold/90">
             <Download className="h-4 w-4 mr-1" />
             Descargar PNG
           </Button>
