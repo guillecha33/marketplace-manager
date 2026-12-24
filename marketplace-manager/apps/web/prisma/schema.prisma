@@ -242,6 +242,7 @@ model User {
   mobileDevices      MobileDevice[]  @relation("MobileDeviceCreatedBy")
   mobilePairCodes    MobilePairCode[] @relation("MobilePairCodeCreatedBy")
   shortLinks         ShortLink[]     @relation("ShortLinkCreatedBy")
+  promotions         Promotion[]     @relation("PromotionCreatedBy")
 
   @@map("users")
 }
@@ -392,4 +393,50 @@ model LinkClick {
   @@index([linkId])
   @@index([createdAt])
   @@map("link_clicks")
+}
+
+// ── Módulo Promociones ───────────────────────────────────────────────────────
+
+model Promotion {
+  id            String    @id @default(cuid())
+  name          String
+  description   String    @default("")
+  /// "percentage" | "fixed"
+  type          String    @default("percentage")
+  /// Valor del descuento (porcentaje 0-100 o monto fijo en pesos)
+  value         Float
+  /// Código promocional (opcional, para compartir)
+  code          String?   @unique
+  active        Boolean   @default(true)
+  startsAt      DateTime  @default(now())
+  expiresAt     DateTime?
+  /// Número máximo de usos (null = ilimitado)
+  maxUses       Int?
+  /// Usos actuales
+  uses          Int       @default(0)
+  /// Aplicar a: "all" | "category" | "products"
+  scope         String    @default("all")
+  /// Categoría específica cuando scope="category"
+  scopeCategory String    @default("")
+  createdById   String?
+  createdBy     User?     @relation("PromotionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  products      PromotionProduct[]
+
+  @@index([code])
+  @@index([active])
+  @@index([startsAt, expiresAt])
+  @@map("promotions")
+}
+
+model PromotionProduct {
+  id          String    @id @default(cuid())
+  promotionId String
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  productId   String
+  createdAt   DateTime  @default(now())
+
+  @@unique([promotionId, productId])
+  @@map("promotion_products")
 }
