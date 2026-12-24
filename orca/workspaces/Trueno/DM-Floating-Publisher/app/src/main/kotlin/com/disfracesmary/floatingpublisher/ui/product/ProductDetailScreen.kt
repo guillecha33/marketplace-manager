@@ -335,6 +335,55 @@ private fun ProductDetailContent(
                 }
             }
 
+            // Metadatos: categoría, temporada, condición
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (!product.category.isNullOrBlank()) {
+                    Surface(color = Color(0xFFE3F2FD), shape = RoundedCornerShape(6.dp)) {
+                        Text(product.category, fontSize = 11.sp, color = Color(0xFF1565C0),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                    }
+                }
+                if (!product.season.isNullOrBlank()) {
+                    Surface(color = Color(0xFFFFF3E0), shape = RoundedCornerShape(6.dp)) {
+                        Text(product.season, fontSize = 11.sp, color = Color(0xFFE65100),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                    }
+                }
+                if (product.condition == "used") {
+                    Surface(color = Color(0xFFFCE4EC), shape = RoundedCornerShape(6.dp)) {
+                        Text("Usado", fontSize = 11.sp, color = Color(0xFFC62828),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                    }
+                }
+            }
+
+            // Variantes (tallas/colores)
+            if (product.variants.isNotEmpty()) {
+                SectionLabel("VARIANTES")
+                Surface(color = Color(0xFFFAFAFA), shape = RoundedCornerShape(8.dp)) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        product.variants.forEach { v ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = listOfNotNull(v.size, v.color).joinToString(" · ").ifEmpty { "—" },
+                                    fontSize = 13.sp, color = ColorDMText,
+                                )
+                                Text(
+                                    text = "${v.stock} uds",
+                                    fontSize = 13.sp, color = Color(0xFF757575),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Aviso si no hay draft
             if (!product.hasDraft) {
                 Surface(

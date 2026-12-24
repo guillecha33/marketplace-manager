@@ -8,6 +8,8 @@ import com.disfracesmary.floatingpublisher.model.PairRequest
 import com.disfracesmary.floatingpublisher.model.PairResponse
 import com.disfracesmary.floatingpublisher.model.ProductDetail
 import com.disfracesmary.floatingpublisher.model.ProductsResponse
+import com.disfracesmary.floatingpublisher.model.SeasonsResponse
+import com.disfracesmary.floatingpublisher.model.StatusesResponse
 
 sealed class ApiResult<out T> {
     data class Success<T>(val data: T) : ApiResult<T>()
@@ -55,13 +57,24 @@ class ProductRepository(private val tokenStore: DeviceTokenStore) {
     suspend fun getProducts(
         search: String = "",
         category: String = "",
+        season: String = "",
+        condition: String = "",
+        statuses: List<String> = emptyList(),
         page: Int = 1,
         limit: Int = 20,
     ): ApiResult<ProductsResponse> {
         val token = tokenStore.token ?: return ApiResult.Unauthorized
         return try {
             val service = ApiClient.buildService(token)
-            val response = service.getProducts(search = search, category = category, page = page, limit = limit)
+            val response = service.getProducts(
+                search = search,
+                category = category,
+                season = season,
+                condition = condition,
+                status = statuses.joinToString(","),
+                page = page,
+                limit = limit,
+            )
             if (response.isSuccessful) {
                 val body = response.body()
                 if (body != null) ApiResult.Success(body)
@@ -76,6 +89,50 @@ class ProductRepository(private val tokenStore: DeviceTokenStore) {
             ApiResult.Error("Acceso bloqueado. Contacta al administrador.", 403)
         } catch (e: Exception) {
             ApiResult.Error("Sin conexión. Verifica tu red.")
+        }
+    }
+
+    // ── Temporadas ────────────────────────────────────────────────────────────
+
+    suspend fun getSeasons(category: String = ""): ApiResult<SeasonsResponse> {
+        val token = tokenStore.token ?: return ApiResult.Unauthorized
+        return try {
+            val service = ApiClient.buildService(token)
+            val response = service.getSeasons(category = category)
+            if (response.isSuccessful) {
+                val body = response.body()
+                if (body != null) ApiResult.Success(body)
+                else ApiResult.Error("Respuesta vacía")
+            } else {
+                when (response.code()) {
+                    401 -> ApiResult.Unauthorized
+                    else -> ApiResult.Error("Error al cargar temporadas (${response.code()})", response.code())
+                }
+            }
+        } catch (e: Exception) {
+            ApiResult.Error("Sin conexión")
+        }
+    }
+
+    // ── Estados ───────────────────────────────────────────────────────────────
+
+    suspend fun getStatuses(): ApiResult<StatusesResponse> {
+        val token = tokenStore.token ?: return ApiResult.Unauthorized
+        return try {
+            val service = ApiClient.buildService(token)
+            val response = service.getStatuses()
+            if (response.isSuccessful) {
+                val body = response.body()
+                if (body != null) ApiResult.Success(body)
+                else ApiResult.Error("Respuesta vacía")
+            } else {
+                when (response.code()) {
+                    401 -> ApiResult.Unauthorized
+                    else -> ApiResult.Error("Error al cargar estados (${response.code()})", response.code())
+                }
+            }
+        } catch (e: Exception) {
+            ApiResult.Error("Sin conexión")
         }
     }
 

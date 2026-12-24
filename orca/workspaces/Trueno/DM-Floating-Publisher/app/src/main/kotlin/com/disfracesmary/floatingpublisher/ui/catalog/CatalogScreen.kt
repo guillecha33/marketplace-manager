@@ -627,6 +627,16 @@ private fun ProductCard(product: ProductSummary, onClick: () -> Unit) {
                         )
                     }
                 }
+                // Badge "Usado"
+                if (product.condition == "used") {
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0xFFFCE4EC), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    ) {
+                        Text("Usado", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFC62828))
+                    }
+                }
             }
         }
 

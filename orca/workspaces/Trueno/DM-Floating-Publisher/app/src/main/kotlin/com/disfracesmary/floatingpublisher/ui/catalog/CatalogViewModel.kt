@@ -28,6 +28,8 @@ data class CatalogUiState(
     val season: String = "",
     val availableSeasons: List<String> = emptyList(),
     val isLoadingSeasons: Boolean = false,
+    // Filtro: condición (nuevo/usado)
+    val condition: String = "",
     // Filtro: estados (multiselección)
     val selectedStatuses: List<String> = emptyList(),
     val availableStatuses: List<String> = emptyList(),
@@ -37,7 +39,7 @@ data class CatalogUiState(
     val hasMore: Boolean = false,
 ) {
     val hasActiveFilters: Boolean
-        get() = category.isNotEmpty() || season.isNotEmpty() || selectedStatuses.isNotEmpty()
+        get() = category.isNotEmpty() || season.isNotEmpty() || condition.isNotEmpty() || selectedStatuses.isNotEmpty()
 }
 
 @OptIn(FlowPreview::class)
@@ -121,6 +123,11 @@ class CatalogViewModel(private val repository: ProductRepository) : ViewModel() 
         loadProducts(reset = true)
     }
 
+    fun onConditionFilter(condition: String) {
+        _state.value = _state.value.copy(condition = condition, page = 1)
+        loadProducts(reset = true)
+    }
+
     fun onStatusToggle(status: String) {
         val current = _state.value.selectedStatuses.toMutableList()
         if (current.contains(status)) current.remove(status) else current.add(status)
@@ -137,6 +144,7 @@ class CatalogViewModel(private val repository: ProductRepository) : ViewModel() 
         _state.value = _state.value.copy(
             category = "",
             season = "",
+            condition = "",
             availableSeasons = emptyList(),
             selectedStatuses = emptyList(),
             page = 1,
@@ -162,6 +170,7 @@ class CatalogViewModel(private val repository: ProductRepository) : ViewModel() 
                 search = currentState.query,
                 category = currentState.category,
                 season = currentState.season,
+                condition = currentState.condition,
                 statuses = currentState.selectedStatuses,
                 page = page,
                 limit = 20,

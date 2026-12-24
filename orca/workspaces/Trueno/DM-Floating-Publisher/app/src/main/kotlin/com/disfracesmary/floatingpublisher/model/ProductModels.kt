@@ -20,6 +20,8 @@ data class ProductSummary(
     @SerializedName("salePrice")  val salePrice: Double?,
     @SerializedName("status")     val status: String,
     @SerializedName("stock")      val stock: Int,
+    @SerializedName("condition")  val condition: String? = "new",
+    @SerializedName("category")   val category: String? = null,
     @SerializedName("season")     val season: String? = null,
     @SerializedName("coverImage") val coverImage: ProductImageMeta?,
 )
@@ -41,9 +43,12 @@ data class ProductDetail(
     @SerializedName("salePrice")   val salePrice: Double?,
     @SerializedName("status")      val status: String,
     @SerializedName("stock")       val stock: Int,
+    @SerializedName("condition")   val condition: String? = "new",
     @SerializedName("category")    val category: String,
+    @SerializedName("season")      val season: String? = null,
     @SerializedName("tags")        val tags: String,
     @SerializedName("images")      val images: List<ProductImage>,
+    @SerializedName("variants")    val variants: List<ProductVariant> = emptyList(),
     @SerializedName("draft")       val draft: ListingDraft?,
     @SerializedName("hasDraft")    val hasDraft: Boolean,
 ) {
@@ -61,6 +66,13 @@ data class ProductImage(
     @SerializedName("order")    val order: Int,
     @SerializedName("provider") val provider: String?,
     @SerializedName("key")      val key: String?,
+)
+
+data class ProductVariant(
+    @SerializedName("id")    val id: String,
+    @SerializedName("size")  val size: String?,
+    @SerializedName("color") val color: String?,
+    @SerializedName("stock") val stock: Int,
 )
 
 data class ListingDraft(
