@@ -14,6 +14,8 @@ import {
   Tv2,
   QrCode,
   Tag,
+  ShoppingCart,
+  UserRound as UsersIcon,
   Smartphone,
   LogOut,
   UserRound,
@@ -33,6 +35,8 @@ const BASE_NAV_ITEMS = [
 const SHOWCASE_NAV_ITEM = { href: "/showcase", label: "TV", icon: Tv2 };
 const QR_NAV_ITEM = { href: "/qr", label: "Códigos QR", icon: QrCode };
 const PROMOTIONS_NAV_ITEM = { href: "/promotions", label: "Promociones", icon: Tag };
+const ORDERS_NAV_ITEM = { href: "/orders", label: "Pedidos", icon: ShoppingCart };
+const CUSTOMERS_NAV_ITEM = { href: "/customers", label: "Clientes", icon: UsersIcon };
 
 const ADMIN_ONLY_NAV_ITEMS = [
   { href: "/admin/mobile", label: "Dispositivos móviles", icon: Smartphone },
@@ -54,6 +58,8 @@ export function Sidebar({ role, userName, userEmail }: SidebarProps) {
     ...(canShowcase ? [SHOWCASE_NAV_ITEM] : []),
     ...(canShowcase ? [QR_NAV_ITEM] : []),
     ...(canShowcase ? [PROMOTIONS_NAV_ITEM] : []),
+    ...(canShowcase ? [ORDERS_NAV_ITEM] : []),
+    ...(canShowcase ? [CUSTOMERS_NAV_ITEM] : []),
     ...(isAdmin ? ADMIN_ONLY_NAV_ITEMS : []),
   ];
 

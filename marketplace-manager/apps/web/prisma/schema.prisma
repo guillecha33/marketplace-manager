@@ -243,6 +243,7 @@ model User {
   mobilePairCodes    MobilePairCode[] @relation("MobilePairCodeCreatedBy")
   shortLinks         ShortLink[]     @relation("ShortLinkCreatedBy")
   promotions         Promotion[]     @relation("PromotionCreatedBy")
+  orders             Order[]         @relation("OrderCreatedBy")
 
   @@map("users")
 }
@@ -439,4 +440,66 @@ model PromotionProduct {
 
   @@unique([promotionId, productId])
   @@map("promotion_products")
+}
+
+// ── Módulo Pedidos ───────────────────────────────────────────────────────────
+
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String   @default("")
+  email     String   @default("")
+  notes     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  orders    Order[]
+
+  @@map("customers")
+}
+
+model Order {
+  id            String      @id @default(cuid())
+  /// Número de orden legible (ej: ORD-0001)
+  orderNumber   String      @unique
+  customerId    String?
+  customer      Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  /// "pending" | "preparing" | "shipped" | "delivered" | "cancelled"
+  status        String      @default("pending")
+  subtotal      Float       @default(0)
+  discount      Float       @default(0)
+  total         Float       @default(0)
+  /// "unpaid" | "partial" | "paid"
+  paymentStatus String      @default("unpaid")
+  amountPaid    Float       @default(0)
+  notes         String      @default("")
+  shippingNotes String      @default("")
+  promotionId   String?
+  createdById   String?
+  createdBy     User?       @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  items         OrderItem[]
+
+  @@index([status])
+  @@index([paymentStatus])
+  @@index([customerId])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String?
+  /// Snapshot del nombre al momento de la venta
+  title     String
+  /// Snapshot del precio al momento de la venta
+  unitPrice Float
+  quantity  Int     @default(1)
+  /// Variante seleccionada (ej: "M / Negro")
+  variant   String  @default("")
+  subtotal  Float   @default(0)
+
+  @@map("order_items")
 }
