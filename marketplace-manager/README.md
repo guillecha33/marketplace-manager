@@ -1,282 +1,261 @@
 # Marketplace Manager — Disfraces Mary
 
-Herramienta local para gestionar el catálogo de Disfraces Mary y agilizar la publicación en Facebook Marketplace.
+Sistema completo de gestión de catálogo y publicación de productos para [Disfraces Mary](https://disfracesmary.com) en Facebook Marketplace.
+
+**Produccion:** [manager.disfracesmary.com](https://manager.disfracesmary.com)
+
+## Componentes
+
+| Componente | Tecnologia | Ubicacion |
+|-----------|-----------|-----------|
+| **Web (admin)** | Next.js 15, React, Tailwind, shadcn/ui | `apps/web/` |
+| **APK Android** | Kotlin, Jetpack Compose, Retrofit, Coil | Rama `feat/mobile-catalog` |
+| **Extension Chrome** | React, Vite, Manifest V3 | `apps/extension/` |
 
 ## Arquitectura
 
 ```
 marketplace-manager/
-├── apps/web/          # Aplicación Next.js — catálogo, generador, historial
-└── apps/extension/   # Extensión Chrome — panel lateral para publicar en Facebook
+├── apps/
+│   ├── web/                    # Aplicacion Next.js (backend + frontend)
+│   │   ├── app/                # App Router (21 paginas, 46 API routes)
+│   │   ├── prisma/             # Schema + 13 migraciones PostgreSQL
+│   │   ├── lib/                # Servicios, auth, storage, rate limit
+│   │   ├── components/         # Componentes reutilizables
+│   │   └── __tests__/          # 755 tests (Vitest)
+│   └── extension/              # Extension Chrome (panel lateral)
+└── deploy/                     # Scripts de deploy, Nginx, PM2, Dockerfile
 ```
 
-**Stack:**
-Next.js 15 · Prisma ORM · SQLite · Claude API (opcional) · Vite · React 18 · Tailwind CSS · Vitest
+## Stack
 
----
+| Capa | Tecnologia |
+|------|-----------|
+| Frontend web | Next.js 15 App Router, React 18, Tailwind CSS, shadcn/ui, Lucide icons |
+| Backend API | Next.js API Routes (46 endpoints), Zod validation |
+| Base de datos | PostgreSQL 16, Prisma 6 ORM |
+| Autenticacion | NextAuth v5 (credenciales), RBAC (ADMIN, CATALOG_MANAGER) |
+| Storage | Local filesystem + DigitalOcean Spaces (S3) |
+| Android | Kotlin, Jetpack Compose, Retrofit 2, OkHttp, Coil, Material3 |
+| Infraestructura | DigitalOcean Droplet, Nginx, PM2, Cloudflare |
+| Tests | Vitest, MockK, 755 tests |
 
-## Requisitos
+## Modulos web
 
-| Herramienta | Versión mínima |
-|-------------|---------------|
-| Node.js | 20.x |
-| pnpm | 9.x |
-| Google Chrome | 114+ (Manifest V3) |
-| SQLite | incluido en Prisma |
+| Modulo | Funcionalidad |
+|--------|--------------|
+| **Catalogo** | CRUD productos, paginacion, filtros (busqueda, categoria, temporada, condicion, estado), soft-delete/restore, importacion CSV |
+| **Inventario** | Listado paginado de publicaciones, cambio de estado, exportacion CSV |
+| **Generador** | Templates de texto, generacion IA (OpenAI) con fallback local, borradores |
+| **Preparador** | Flujo de publicacion: clipboard, fotos compartibles, checklist, grupos, URL Facebook |
+| **Grupos** | CRUD grupos de Facebook, toggle activo/inactivo, historial |
+| **Dashboard** | Estadisticas reales desde BD, accesos rapidos |
+| **Showcase TV** | Slides (producto/imagen), publicar/despublicar, gestion de dispositivos display |
+| **Editor movil** | Interfaz simplificada para registrar productos rapido |
+| **Admin** | Dispositivos moviles (pair codes, revoke), storage cleanup |
+| **Mobile API** | 8 endpoints: products, categories, seasons, statuses, pair, images proxy |
 
----
+## APK Android — DM Floating Publisher
 
-## Instalación desde cero
+Aplicacion Android nativa que funciona como **overlay flotante** sobre cualquier app. Permite consultar el catalogo y copiar/compartir datos de productos directamente en Facebook Marketplace o Messenger.
+
+### Caracteristicas
+
+- Burbuja flotante (WindowManager overlay) sobre cualquier app
+- Emparejamiento seguro con codigo de 8 digitos
+- Catalogo paginado con scroll infinito
+- Busqueda con debounce (400ms)
+- Filtros: categoria, temporada, condicion (nuevo/usado), estado
+- Detalle: galeria de imagenes, precio, stock, variantes (talla/color)
+- Copiar titulo/descripcion al portapapeles
+- Compartir imagenes via Messenger y otras apps
+- Guardar imagenes en galeria
+- Abrir Facebook Marketplace directamente
+- Token almacenado con Android Keystore (AES256-GCM)
+
+### Instalacion APK
+
+**Descargar:** [DM-Floating-Publisher-v1.1.0.apk](https://github.com/guillecha33/marketplace-manager/releases)
+
+```
+Version:     1.1.0 (versionCode 2)
+Min SDK:     29 (Android 10)
+Target SDK:  35 (Android 15)
+Tamano:      28 MB
+SHA-256:     0646a1445c6fff561087f2f9e5a13c836878b792c7223590f729ea7138af6e47
+Firma:       CN=Disfraces Mary, OU=Dev, O=Disfraces Mary, L=Ciudad Juarez, ST=Chihuahua, C=MX
+```
+
+**Instalar via ADB:**
+```bash
+adb install DM-Floating-Publisher-v1.1.0.apk
+```
+
+**Emparejar:**
+1. En la web: Admin > Dispositivos moviles > Generar codigo
+2. En la app: Activar burbuja > Ingresar codigo de 8 digitos
+3. El dispositivo queda vinculado con token seguro
+
+## Produccion
+
+| Elemento | Valor |
+|----------|-------|
+| URL | `https://manager.disfracesmary.com` |
+| Servidor | DigitalOcean Droplet (Ubuntu 24.04) |
+| IP | 64.227.16.133 |
+| Puerto | 3001 (reverse proxy via Nginx) |
+| PM2 | Proceso `publicador` |
+| BD | `publicador_prod` (PostgreSQL local) |
+| SSL | Cloudflare Origin Certificate |
+| CDN | Cloudflare (proxy + cache) |
+
+## Requisitos de desarrollo
+
+| Herramienta | Version |
+|-------------|---------|
+| Node.js | 22.x |
+| pnpm | 10.x |
+| PostgreSQL | 16.x (o Docker) |
+| Android Studio | 2024+ (para APK) |
+| JDK | 11+ |
+
+## Instalacion local
 
 ```bash
-# 1. Clonar el repositorio
+# 1. Clonar
 git clone https://github.com/guillecha33/marketplace-manager.git
 cd marketplace-manager
 
 # 2. Instalar dependencias
-pnpm install --ignore-scripts
+pnpm install
 
 # 3. Configurar variables de entorno
 cp apps/web/.env.example apps/web/.env
-# Edita apps/web/.env (ver sección siguiente)
+# Editar DATABASE_URL, NEXTAUTH_SECRET, etc.
 
-# 4. Inicializar base de datos
-pnpm db:migrate
-pnpm db:seed        # opcional — carga datos de demostración
+# 4. Base de datos (Docker)
+docker run -d --name pg-publicador \
+  -e POSTGRES_USER=mary -e POSTGRES_PASSWORD=mary123 \
+  -e POSTGRES_DB=publicador_dev \
+  -p 5432:5432 postgres:16
 
-# 5. Iniciar la aplicación
-pnpm dev
-```
-
-La aplicación queda disponible en `http://localhost:3000`.
-
----
-
-## Variables de entorno
-
-Archivo: `apps/web/.env`
-
-```env
-# Base de datos SQLite (ruta relativa a apps/web/)
-DATABASE_URL="file:./prisma/dev.db"
-
-# API de Anthropic Claude (opcional)
-# Sin esta clave el generador usa plantillas predefinidas (fallback)
-ANTHROPIC_API_KEY=sk-ant-...
-```
-
-> **Nota:** `ANTHROPIC_API_KEY` es opcional. Si no está configurada, el generador de títulos y descripciones utiliza el modo fallback con plantillas locales, sin costo ni dependencia de red.
-
----
-
-## Inicialización de base de datos
-
-```bash
-# Crear tablas (primera vez o después de cambios al schema)
-pnpm db:migrate
-
-# Cargar datos de demostración
-pnpm db:seed
-
-# Explorar la base de datos visualmente
-pnpm db:studio
-```
-
-La base de datos SQLite se guarda en `apps/web/prisma/dev.db`.
-Las imágenes subidas se guardan en `apps/web/public/uploads/<productId>/`.
-
----
-
-## Ejecución
-
-```bash
-# Desarrollo (con hot-reload)
-pnpm dev
-
-# Producción
-pnpm build
-pnpm start
-```
-
----
-
-## Instalación de la extensión Chrome
-
-La extensión debe cargarse en modo desarrollador (no está en la Chrome Web Store).
-
-**Requisitos previos:** la aplicación web debe estar corriendo en `http://localhost:3000`.
-
-**Pasos:**
-
-1. Compilar la extensión:
-   ```bash
-   cd apps/extension
-   pnpm build
-   ```
-
-2. Abrir Chrome y navegar a `chrome://extensions`
-
-3. Activar **Modo desarrollador** (esquina superior derecha)
-
-4. Hacer clic en **Cargar descomprimida**
-
-5. Seleccionar la carpeta `apps/extension/dist`
-
-6. La extensión aparece en la barra de Chrome con el ícono de carrito
-
-7. Hacer clic en el ícono → se abre el **Side Panel** con cuatro pestañas:
-   - **Catálogo** — buscar y seleccionar productos
-   - **Preparar** — copiar/insertar datos en Facebook, gestionar fotos
-   - **Grupos** — grupos de Facebook guardados
-   - **Historial** — publicaciones confirmadas
-
----
-
-## Procedimiento de actualización
-
-```bash
-# Actualizar código
-git pull origin main
-
-# Actualizar dependencias si cambiaron
-pnpm install --ignore-scripts
-
-# Aplicar migraciones de base de datos si las hay
-pnpm db:migrate
-
-# Recompilar la extensión
-cd apps/extension && pnpm build
-
-# En Chrome → chrome://extensions → Recargar (ícono ↺ en la tarjeta de la extensión)
-```
-
----
-
-## Pruebas
-
-```bash
-# Tests unitarios + integración (web)
-cd apps/web && pnpm test
-
-# Tests unitarios (extensión)
-cd apps/extension && pnpm test
-
-# Con cobertura
-cd apps/web && pnpm test:coverage
-```
-
-**Cobertura actual (93 tests):**
-
-| App | Tests | Áreas cubiertas |
-|-----|-------|-----------------|
-| web | 70 | CSV import, generador fallback, URLs FB, orden de imágenes, API products/listings/groups/generate |
-| extension | 23 | SKU generation, detección de temporada, generación de etiquetas, validación URLs |
-
-> Las pruebas no ejecutan código contra Facebook. Todos los servicios externos se mockean.
-
----
-
-## Solución de problemas frecuentes
-
-### "Marketplace Manager no disponible" en la extensión
-
-La aplicación web no está corriendo. Verificar:
-```bash
-pnpm dev   # debe mostrar "Ready on http://localhost:3000"
-```
-
-### "No se encontró el campo de subida" al hacer "Subir a FB"
-
-El formulario de Facebook aún no ha cargado el `<input type="file">`.
-Solución: esperar a que cargue completamente la página de Marketplace antes de hacer clic en "Subir a FB". **No abrir el diálogo de fotos de Facebook antes de usar este botón.**
-
-### Las etiquetas no se crean en Facebook
-
-Facebook requiere un clic real (`isTrusted: true`) para activar el campo de etiquetas. La extensión usa Chrome DevTools Protocol para esto. Si falla:
-1. Verificar que el permiso `debugger` esté habilitado en `chrome://extensions`
-2. Recargar la extensión
-3. Recargar la página de Facebook
-
-### "Error al confirmar publicación" al registrar URL
-
-La URL debe ser de Facebook Marketplace (`facebook.com/marketplace/item/...`) o de un grupo (`facebook.com/groups/...`). Solo se aceptan URLs con `https://`.
-
-### Error de migración de base de datos
-
-```bash
-# Resetear y recrear (borra todos los datos)
+# 5. Migraciones
 cd apps/web
-npx prisma migrate reset
-pnpm db:seed
+npx prisma migrate deploy
+npx prisma db seed   # opcional
+
+# 6. Iniciar
+pnpm dev
+# Disponible en http://localhost:3000
 ```
 
-### La extensión no ve los cambios después de actualizar
-
-En `chrome://extensions`, hacer clic en el ícono ↺ de la tarjeta de Marketplace Manager.
-
----
-
-## Copias de seguridad y restauración
-
-### Crear copia de seguridad
+## Tests
 
 ```bash
-# Copia de la base de datos
-cp apps/web/prisma/dev.db backups/dev-$(date +%Y%m%d).db
+cd apps/web
 
-# Copia de imágenes subidas
-cp -r apps/web/public/uploads backups/uploads-$(date +%Y%m%d)
+# Ejecutar todos los tests
+pnpm exec vitest run
+
+# Typecheck
+pnpm exec tsc --noEmit
+
+# Validar schema Prisma
+pnpm exec prisma validate
 ```
 
-### Restaurar
+**Cobertura actual: 755 tests, 0 fallos**
+
+| Area | Tests | Archivos |
+|------|-------|----------|
+| API Products | 36 | api-products, product-service |
+| API Listings | 23 | api-listings |
+| API Mobile | 39 | mobile-api |
+| Showcase | 40 | showcase-api, showcase-slides, showcase-devices, showcase-security |
+| Middleware RBAC | 65 | middleware-catalog-manager |
+| Display TV | 53 | display-pairing, display-playlist, display-assets |
+| Storage | 35 | storage, storage-cleanup, api-images |
+| Otros | 464 | csv-import, auth, generate, groups, sync, etc. |
+
+## Deploy a produccion
+
+### Via Docker local (recomendado)
 
 ```bash
-# Restaurar base de datos
-cp backups/dev-20261115.db apps/web/prisma/dev.db
+# 1. Build
+docker build -f deploy/Dockerfile.build -t publicador-build .
 
-# Restaurar imágenes
-cp -r backups/uploads-20261115 apps/web/public/uploads
+# 2. Extraer artefacto
+docker create --name pub publicador-build /bin/true
+docker cp pub:/publicador-standalone.tar.gz /tmp/
+docker rm pub
+
+# 3. Transferir al servidor
+scp -i ~/.ssh/id_ed25519_droplet /tmp/publicador-standalone.tar.gz root@64.227.16.133:/tmp/
+
+# 4. En el servidor: extraer, migrar, reiniciar
+ssh root@64.227.16.133
+RELEASE="/var/www/publicador/releases/$(date -u +%Y%m%d-%H%M%S)"
+mkdir -p $RELEASE
+tar -xzf /tmp/publicador-standalone.tar.gz -C $RELEASE
+ln -sfn $RELEASE /var/www/publicador/current
+pm2 restart publicador
 ```
 
-> Las imágenes subidas **no** están en git (`.gitignore`). Hacer copias periódicas del directorio `public/uploads/`.
+### Via GitHub Actions
 
----
+```bash
+gh workflow run build-standalone.yml --ref main
+# Cuando pase CI:
+./deploy/deploy-condition-pagination.sh
+```
 
-## Limitaciones de Meta (Facebook)
+## Compilar APK Android
 
-Restricciones técnicas que no pueden superarse sin violar los Términos de Servicio de Facebook:
+```bash
+# Cambiar a la rama Android
+cd /ruta/a/DM-Floating-Publisher  # worktree de feat/mobile-catalog
 
-| Limitación | Descripción |
+# Debug
+./gradlew assembleDebug
+# APK: app/build/outputs/apk/debug/app-debug.apk
+
+# Release (requiere dm-release.jks)
+./gradlew assembleRelease
+# APK: app/build/outputs/apk/release/app-release.apk
+```
+
+## Seguridad
+
+- Middleware DENY-BY-DEFAULT con RBAC (ADMIN, CATALOG_MANAGER)
+- Rate limiting persistente en BD para mobile pair (SHA-256 de IP)
+- Tokens almacenados con hash SHA-256 (nunca texto plano)
+- Android Keystore (AES256-GCM) para credenciales del dispositivo
+- Cloudflare Access protege el admin web
+- Validacion Zod en todos los endpoints
+- Soft-delete para productos (nunca eliminacion permanente)
+- Cloudflare Interceptor en Android detecta bloqueos HTML
+
+## Migraciones
+
+13 migraciones aplicadas en produccion:
+
+| Migracion | Descripcion |
 |-----------|-------------|
-| **Sin publicación automática** | Facebook bloquea la automatización de publicaciones. El usuario siempre debe hacer clic en "Publicar" manualmente. |
-| **Sin lectura de datos de Facebook** | La extensión no lee ni almacena datos del perfil de Facebook, publicaciones existentes, ni mensajes. |
-| **Drag-and-drop de imágenes bloqueado** | Los archivos creados por JavaScript en el contexto de la extensión (isolated world) no son aceptados por el dropzone de Facebook. Se usa inyección directa al `<input type="file">` en el main world como alternativa. |
-| **Eventos sintéticos ignorados** | Facebook ignora eventos del DOM con `isTrusted: false`. Por eso el campo de etiquetas requiere CDP (Chrome Debugger Protocol) para simular un clic real. |
-| **CSS ofuscado** | Facebook cambia frecuentemente sus class names. Los selectores de la extensión usan atributos ARIA y estructura semántica para ser más resilientes. |
-| **Opciones de dropdown sin `role="option"`** | El portal de React de Facebook no expone roles ARIA estándar. Se usa TreeWalker para encontrar texto exacto en el DOM. |
-| **Sin API oficial de Marketplace** | Facebook no ofrece API pública para Marketplace. Todo el flujo es asistido (el usuario publica manualmente). |
+| `20261121225209_init_pg` | Schema inicial PostgreSQL |
+| `20261122021602_add_image_key` | Clave de imagen para storage |
+| `20261122023644_add_image_provider` | Proveedor de storage (local/spaces) |
+| `20261122024956_add_pending_storage_cleanup` | Cola de limpieza de storage |
+| `20261122030130_add_cleanup_concurrency_fields` | Control de concurrencia en cleanup |
+| `20261124073606_add_tv_module` | Modulo Showcase TV |
+| `20261125000000_add_pairing_protection` | Proteccion de emparejamiento |
+| `20261126000000_add_product_created_by` | Autor del producto |
+| `20261127000000_add_catalog_manager_features` | Features de CATALOG_MANAGER |
+| `20261128000000_add_mobile_devices` | Dispositivos moviles |
+| `20261201000000_add_product_season` | Campo temporada |
+| `20261210000000_add_product_condition` | Campo condicion (nuevo/usado) |
+| `20261222000000_add_mobile_pair_ip_rate_limit` | Rate limit persistente por IP |
 
----
+## Licencia
 
-## Advertencias sobre automatización
-
-- Esta herramienta **asiste** al usuario — no automatiza publicaciones.
-- Nunca se almacenan cookies, tokens de sesión ni credenciales de Facebook.
-- La comunicación de la extensión es exclusivamente con `http://localhost:3000` (tu máquina local).
-- El permiso `chrome.debugger` se usa **únicamente** para simular un clic en el campo de etiquetas de Facebook. Se desconecta inmediatamente después.
-- No usar esta herramienta para publicaciones masivas automatizadas — viola los Términos de Servicio de Facebook.
-
----
-
-## Permisos de la extensión
-
-| Permiso | Uso |
-|---------|-----|
-| `sidePanel` | Abrir el panel lateral al hacer clic en el ícono |
-| `storage` | Guardar historial de publicaciones localmente |
-| `tabs` | Encontrar la pestaña de Facebook Marketplace |
-| `clipboardWrite` | Copiar texto al portapapeles |
-| `scripting` | Ejecutar código en la página de Facebook para rellenar el formulario |
-| `debugger` | Generar clic con `isTrusted: true` en el campo de etiquetas |
-| `host: localhost:3000` | Comunicarse con la app web local |
-| `host: facebook.com` | Interactuar con el formulario de Marketplace |
+Proyecto privado. Todos los derechos reservados.
