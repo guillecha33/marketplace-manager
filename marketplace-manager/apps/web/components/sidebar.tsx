@@ -19,6 +19,7 @@ import {
   Smartphone,
   LogOut,
   UserRound,
+  Megaphone,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,7 @@ const QR_NAV_ITEM = { href: "/qr", label: "Códigos QR", icon: QrCode };
 const PROMOTIONS_NAV_ITEM = { href: "/promotions", label: "Promociones", icon: Tag };
 const ORDERS_NAV_ITEM = { href: "/orders", label: "Pedidos", icon: ShoppingCart };
 const CUSTOMERS_NAV_ITEM = { href: "/customers", label: "Clientes", icon: UsersIcon };
+const CAMPAIGNS_NAV_ITEM = { href: "/campaigns", label: "Campanas", icon: Megaphone };
 const REPORTS_NAV_ITEM = { href: "/reports", label: "Reportes", icon: BarChart3 };
 
 const ADMIN_ONLY_NAV_ITEMS = [
@@ -61,6 +63,7 @@ export function Sidebar({ role, userName, userEmail }: SidebarProps) {
     ...(canShowcase ? [PROMOTIONS_NAV_ITEM] : []),
     ...(canShowcase ? [ORDERS_NAV_ITEM] : []),
     ...(canShowcase ? [CUSTOMERS_NAV_ITEM] : []),
+    ...(canShowcase ? [CAMPAIGNS_NAV_ITEM] : []),
     ...(canShowcase ? [REPORTS_NAV_ITEM] : []),
     ...(isAdmin ? ADMIN_ONLY_NAV_ITEMS : []),
   ];

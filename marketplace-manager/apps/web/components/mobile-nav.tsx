@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShoppingBag, Wand2, Send, Users, BarChart3, Tv2, QrCode, Tag, ShoppingCart } from "lucide-react";
+import { ShoppingBag, Wand2, Send, Users, BarChart3, Tv2, QrCode, Tag, ShoppingCart, Megaphone } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const BASE_NAV_ITEMS = [
@@ -17,6 +17,7 @@ const TV_NAV_ITEM = { href: "/showcase", label: "TV", icon: Tv2 };
 const QR_NAV_ITEM = { href: "/qr", label: "QR", icon: QrCode };
 const PROMOS_NAV_ITEM = { href: "/promotions", label: "Promos", icon: Tag };
 const ORDERS_NAV_ITEM = { href: "/orders", label: "Pedidos", icon: ShoppingCart };
+const CAMPAIGNS_NAV_ITEM = { href: "/campaigns", label: "Campanas", icon: Megaphone };
 const REPORTS_NAV_ITEM = { href: "/reports", label: "Reportes", icon: BarChart3 };
 
 interface MobileNavProps {
@@ -27,7 +28,7 @@ export function MobileNav({ role }: MobileNavProps) {
   const pathname = usePathname();
   const canShowcase = role === "ADMIN" || role === "CATALOG_MANAGER";
   const navItems = canShowcase
-    ? [...BASE_NAV_ITEMS, TV_NAV_ITEM, QR_NAV_ITEM, PROMOS_NAV_ITEM, ORDERS_NAV_ITEM, REPORTS_NAV_ITEM]
+    ? [...BASE_NAV_ITEMS, TV_NAV_ITEM, QR_NAV_ITEM, PROMOS_NAV_ITEM, ORDERS_NAV_ITEM, CAMPAIGNS_NAV_ITEM, REPORTS_NAV_ITEM]
     : BASE_NAV_ITEMS;
 
   return (

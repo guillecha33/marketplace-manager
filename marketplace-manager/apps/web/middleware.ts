@@ -237,6 +237,11 @@ const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/reports$/, methods: [] },
   { pattern: /^\/api\/reports$/, methods: ["GET"] },
   { pattern: /^\/api\/reports\/export$/, methods: ["GET"] },
+  // Campañas — página y API
+  { pattern: /^\/campaigns$/, methods: [] },
+  { pattern: /^\/api\/campaigns$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/campaigns\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
+  { pattern: /^\/api\/campaigns\/[^/]+\/products$/, methods: ["POST", "DELETE"] },
 ];
 
 // ─── Helper: verificar si un rol tiene acceso a una ruta+método ───────────────
