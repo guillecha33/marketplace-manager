@@ -237,6 +237,11 @@ const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/reports$/, methods: [] },
   { pattern: /^\/api\/reports$/, methods: ["GET"] },
   { pattern: /^\/api\/reports\/export$/, methods: ["GET"] },
+  // Gastos — página y API
+  { pattern: /^\/expenses$/, methods: [] },
+  { pattern: /^\/api\/expenses$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/expenses\/summary$/, methods: ["GET"] },
+  { pattern: /^\/api\/expenses\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
   // Campañas — página y API
   { pattern: /^\/campaigns$/, methods: [] },
   { pattern: /^\/api\/campaigns$/, methods: ["GET", "POST"] },

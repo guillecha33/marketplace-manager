@@ -245,6 +245,7 @@ model User {
   promotions         Promotion[]     @relation("PromotionCreatedBy")
   orders             Order[]         @relation("OrderCreatedBy")
   campaigns          Campaign[]      @relation("CampaignCreatedBy")
+  expenses           Expense[]       @relation("ExpenseCreatedBy")
 
   @@map("users")
 }
@@ -542,4 +543,32 @@ model CampaignProduct {
 
   @@unique([campaignId, productId])
   @@map("campaign_products")
+}
+
+// ── Módulo Gastos ────────────────────────────────────────────────────────────
+
+model Expense {
+  id            String   @id @default(cuid())
+  description   String
+  amount        Float
+  /// "inventario" | "envio" | "publicidad" | "renta" | "servicios" | "materiales" | "otro"
+  category      String   @default("otro")
+  /// Optional: link to a specific product purchase
+  productId     String?
+  /// Optional: link to a campaign
+  campaignId    String?
+  /// Receipt or invoice reference
+  reference     String   @default("")
+  /// Payment method: "efectivo" | "transferencia" | "tarjeta" | "otro"
+  paymentMethod String   @default("efectivo")
+  date          DateTime @default(now())
+  notes         String   @default("")
+  createdById   String?
+  createdBy     User?    @relation("ExpenseCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([category])
+  @@index([date])
+  @@map("expenses")
 }
