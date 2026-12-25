@@ -38,7 +38,6 @@ import {
   Pencil,
   Wallet,
   TrendingUp,
-  TrendingDown,
   ArrowUpRight,
   ArrowDownRight,
   Download,
