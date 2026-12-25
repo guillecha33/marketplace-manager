@@ -69,6 +69,8 @@ const nextConfig: NextConfig = {
       { protocol: "http",  hostname: "localhost" },
       { protocol: "https", hostname: "manager.disfracesmary.com" },
       { protocol: "https", hostname: "staging-manager.disfracesmary.com" },
+      { protocol: "https", hostname: "www.disfracesmary.com" },
+      { protocol: "https", hostname: "disfracesmary.com" },
     ],
   },
 };
