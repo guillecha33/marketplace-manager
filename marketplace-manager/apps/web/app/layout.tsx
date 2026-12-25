@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   description: "Catálogo y publicaciones de Disfraces Mary",
   icons: {
     icon: [
-      { url: "/favicon.ico", sizes: "32x32" },
+      { url: "/favicon.ico?v=2", sizes: "32x32" },
       { url: "/icon192.png", sizes: "192x192", type: "image/png" },
     ],
     apple: [
