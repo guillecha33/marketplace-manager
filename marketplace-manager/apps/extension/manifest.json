@@ -38,6 +38,8 @@
     "http://localhost:3000/*",
     "http://localhost:3001/*",
     "https://manager.disfracesmary.com/*",
+    "https://www.disfracesmary.com/*",
+    "https://disfracesmary.com/*",
     "https://www.facebook.com/*"
   ]
 }
