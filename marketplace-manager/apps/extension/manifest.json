@@ -41,5 +41,8 @@
     "https://www.disfracesmary.com/*",
     "https://disfracesmary.com/*",
     "https://www.facebook.com/*"
-  ]
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; img-src 'self' https://manager.disfracesmary.com https://www.disfracesmary.com https://disfracesmary.com http://localhost:3000 http://localhost:3001 data: blob:"
+  }
 }
