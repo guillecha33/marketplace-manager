@@ -723,5 +723,82 @@ pnpm.cmd vitest run __tests__/product-service.test.ts — 23 tests pasan. No se 
 - **Backend web:** `C:\Users\Trueno\orca\workspaces\Trueno\Publicador-de-ventas`
 - **APK Android:** `C:\Users\Trueno\orca\workspaces\Trueno\DM-Floating-Publisher`
 - **Producción:** `manager.disfracesmary.com` (Droplet 64.227.16.133)
-- **Release:** `20261224-044810-4a4cb617`
-- **APK SHA-256:** 7fc77453eda9aa400d8ea81d267ec11135a7706921f84bcc0f52d15b99708b17
+- **APK SHA-256:** 0646a1445c6fff561087f2f9e5a13c836878b792c7223590f729ea7138af6e47
+
+---
+
+## Iteración 23 — 2026-12-24
+
+### Feat: Módulo Códigos QR — enlaces cortos, QR y estadísticas
+**Estado:** ✅ Desplegado en producción
+**Commits:** `8c3ba58`, `d33045e`, `2971292`
+**Archivos nuevos:**
+- `prisma/schema.prisma` — modelos ShortLink + LinkClick
+- `prisma/migrations/20261224000000_add_qr_links/migration.sql`
+- `app/api/links/route.ts` — GET list + POST create
+- `app/api/links/[id]/route.ts` — GET/PUT/DELETE
+- `app/api/links/[id]/stats/route.ts` — stats por enlace
+- `app/api/links/stats/route.ts` — dashboard stats
+- `app/r/[slug]/route.ts` — redirección pública
+- `app/qr/page.tsx` — UI completa (tabs Estadísticas/Links, formulario, modal QR)
+- Navegación: "Códigos QR" en sidebar + mobile-nav
+- Middleware: /r/[slug] público, /qr y /api/links para CATALOG_MANAGER
+
+**Funcionalidades:**
+- CRUD enlaces cortos con slug personalizado o auto-generado
+- Generación QR client-side con descarga PNG (fix: toDataURL en vez de toCanvas)
+- Redirección pública /r/{slug} con registro de clicks fire-and-forget
+- Estadísticas: clics totales, promedio/día, top links, campañas
+- Filtros UTM (campaign, source, medium, content, term)
+- Expiración configurable, activar/desactivar enlaces
+- Búsqueda, filtro por tipo, paginación
+
+**Migración:** Aplicada en producción (tablas short_links + link_clicks)
+**Deploy:** Completado — release `20261224-qr-fix`
+
+### Fix: iconos PWA con logo real de Disfraces Mary
+**Estado:** ✅ Desplegado
+**Archivos:** icon48/128/180/192/512.png, icon-maskable-192/512.png, apple-touch-icon.png, favicon.ico/png, manifest.ts, layout.tsx
+**Fix:** Reemplazados iconos azules genéricos por logo dorado de DM. Manifest name="Disfraces Mary", theme_color dorado.
+
+### Fix: APK release v1.1.0 firmado
+**Estado:** ✅ Instalado y validado
+**Archivos:** app/build.gradle.kts (signingConfig), dm-release.jks
+**APK SHA-256:** 0646a1445c6fff561087f2f9e5a13c836878b792c7223590f729ea7138af6e47
+**Certificado:** CN=Disfraces Mary, OU=Dev, RSA 2048
+
+### Cuentas creadas
+- carlitos@disfracesmary.com (carlitos123) — CATALOG_MANAGER
+- lili@disfracesmary.com (lili123) — CATALOG_MANAGER
+- patricio@disfracesmary.com (patricio123) — CATALOG_MANAGER
+
+---
+
+## Iteración 24 — 2026-12-25
+
+### Feat: módulo Gastos
+**Estado:** ✅ Desplegado
+**Commit:** `e8c7fbe`
+**Funcionalidades:** CRUD gastos, categorías (inventario/envío/publicidad/renta/servicios/materiales), métodos de pago, gráficas por categoría, tendencia mensual, exportar CSV.
+
+### Feat: sincronización bidireccional Tienda ↔ Manager
+**Estado:** ✅ Desplegado y validado
+**Commit:** `e46ca06`
+**Archivos:** `lib/store-sync.ts`, `app/api/sync/pull/route.ts`, `app/api/sync/push/route.ts`, `app/api/sync/logs/route.ts`, `app/sync/page.tsx`, `prisma/migrations/20261225000004_add_sync_log/`
+
+### Validación integral de sincronización (25 dic 2026)
+
+| Test | Resultado |
+|------|-----------|
+| 1. Re-sync sin duplicados | ✅ PASS — 4 productos actualizados, 0 creados, count = 5 |
+| 2. Crear producto en Manager | ✅ PASS — "PRUEBA SYNC" creado |
+| 3. Push Manager → Tienda | ✅ PASS — HTTP 201, id=5 en tienda |
+| 3b. Actualizar precio Manager → Tienda | ✅ PASS — $199→$399, HTTP 200 |
+| 4. Tienda → Manager (stock) | ✅ PASS — stock 18→99 sincronizado |
+| 5. Imágenes sincronizadas | ✅ PASS — 13 imágenes, URLs correctas a disfracesmary.com |
+| 6. Variantes sincronizadas | ✅ PASS — 20 variantes (S/M/L/XL/XXL) |
+| 7. Sin loops infinitos | ✅ PASS — count estable en re-syncs |
+| 8. Cleanup test | ✅ PASS — producto test desactivado en tienda |
+
+**JWT configurado:** Token admin (id=3) guardado en `.env.production` como `DISFRACES_MARY_JWT`
+**Importación inicial:** 4 productos de disfracesmary.com importados al Manager con imágenes y variantes
