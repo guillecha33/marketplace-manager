@@ -317,6 +317,11 @@ export default auth((req) => {
     return NextResponse.next();
   }
 
+  // ── Proxy de imágenes — público (las imágenes ya son públicas en la tienda)
+  if (pathname === "/api/img") {
+    return NextResponse.next();
+  }
+
   // ── Endpoints de sincronización máquina-a-máquina (X-Sync-Key, no NextAuth) ─
   // IMPORTANTE: solo estos paths usan X-Sync-Key. El resto de /api/* requiere sesión.
   // /api/products/[id]/sync-stock → llamado por Disfraces Mary (DM→Publicador)

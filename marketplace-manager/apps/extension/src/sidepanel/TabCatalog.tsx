@@ -34,10 +34,20 @@ export function TabCatalog({
       p.category.toLowerCase().includes(query.toLowerCase())
   );
 
-  /** Construye la URL completa de una imagen relativa o absoluta. */
+  /** Construye la URL completa de una imagen relativa o absoluta.
+   *  URLs externas (ej: disfracesmary.com) se pasan por el proxy /api/img
+   *  del Manager para evitar bloqueo CSP en la extensión Chrome. */
   function imageUrl(url: string): string {
-    if (url.startsWith("http://") || url.startsWith("https://")) return url;
-    return `${apiBase}${url}`;
+    if (!url) return "";
+    // URL relativa del Manager → absoluta con apiBase
+    if (!url.startsWith("http://") && !url.startsWith("https://")) {
+      return `${apiBase}${url}`;
+    }
+    // URL del propio Manager → usar directo
+    if (apiBase && url.startsWith(apiBase)) return url;
+    if (url.includes("manager.disfracesmary.com")) return url;
+    // URL externa (disfracesmary.com, etc.) → proxy
+    return `${apiBase}/api/img?url=${encodeURIComponent(url)}`;
   }
 
   async function handleSelect(product: Product) {
