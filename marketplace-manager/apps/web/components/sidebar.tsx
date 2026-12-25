@@ -21,6 +21,7 @@ import {
   UserRound,
   Megaphone,
   Wallet,
+  RefreshCw,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,7 @@ const EXPENSES_NAV_ITEM = { href: "/expenses", label: "Gastos", icon: Wallet };
 const REPORTS_NAV_ITEM = { href: "/reports", label: "Reportes", icon: BarChart3 };
 
 const ADMIN_ONLY_NAV_ITEMS = [
+  { href: "/sync",         label: "Sincronización",       icon: RefreshCw },
   { href: "/admin/mobile", label: "Dispositivos móviles", icon: Smartphone },
 ];
 

@@ -572,3 +572,18 @@ model Expense {
   @@index([date])
   @@map("expenses")
 }
+
+// ── Módulo Sync — Log de sincronización bidireccional ───────────────────────
+
+model SyncLog {
+  id        String   @id @default(cuid())
+  direction String   // "store_to_manager" | "manager_to_store"
+  operation String   // "create" | "update" | "skip" | "conflict" | "error"
+  productId String?  // Manager product ID
+  storeId   Int?     // Store product ID
+  details   String   @default("") // JSON with field changes
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("sync_logs")
+}

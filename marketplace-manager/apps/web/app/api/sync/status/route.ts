@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { processSyncQueue } from "@/lib/disfraces-mary-sync";
+import { getSyncStatus } from "@/lib/store-sync";
 import { requireSession, requireRole } from "@/lib/api-auth";
 import type { Session } from "next-auth";
 
-/** GET /api/sync/status — estado de la cola (requiere sesión de admin) */
+/** GET /api/sync/status — estado de la cola + stats de sincronización bidireccional */
 export async function GET() {
   const session = await requireSession();
   if (session instanceof Response) return session;
@@ -12,10 +13,11 @@ export async function GET() {
   const authError = requireRole(session as Session, "ADMIN");
   if (authError) return authError;
 
-  const [pending, failed, done] = await Promise.all([
+  const [pending, failed, done, syncStatus] = await Promise.all([
     db.syncQueue.count({ where: { status: "PENDING" } }),
     db.syncQueue.count({ where: { status: "FAILED" } }),
     db.syncQueue.count({ where: { status: "DONE" } }),
+    getSyncStatus(),
   ]);
 
   const recent = await db.syncQueue.findMany({
@@ -28,7 +30,7 @@ export async function GET() {
     },
   });
 
-  return NextResponse.json({ pending, failed, done, recent });
+  return NextResponse.json({ pending, failed, done, recent, sync: syncStatus });
 }
 
 /** POST /api/sync/status — procesar cola manualmente (requiere sesión de admin) */

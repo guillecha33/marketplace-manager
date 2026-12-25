@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Plus, Search, Upload, Package, Smartphone, Trash2 } from "lucide-react";
+import { Plus, Search, Upload, Package, Smartphone, Trash2, RefreshCw } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -143,6 +143,14 @@ export default function CatalogPage() {
         subtitle={loading ? undefined : `${total} producto${total !== 1 ? "s" : ""}`}
         actions={
           <>
+            {isAdmin && (
+              <Link href="/sync">
+                <Button variant="outline" size="sm" className="border-dm-border text-dm-text-muted hover:text-dm-text">
+                  <RefreshCw className="h-4 w-4 mr-1.5" />
+                  Sincronizar
+                </Button>
+              </Link>
+            )}
             <Link href="/catalog/import">
               <Button variant="outline" size="sm" className="border-dm-border text-dm-text-muted hover:text-dm-text">
                 <Upload className="h-4 w-4 mr-1.5" />
