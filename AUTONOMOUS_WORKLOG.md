@@ -1292,6 +1292,34 @@ Integración fire-and-forget del sistema de notificaciones con:
 
 ---
 
+## Iteración 42 — 2026-12-26 (Tests de calidad +12)
+
+### Tests: búsqueda global, export CSV, notificaciones, chat
+- `api-search-export-chat.test.ts` — 12 tests:
+  - Search: 401, query corta, query válida
+  - Export: 401, CSV con headers y datos
+  - Notifications: GET 401/200, POST mark-all, POST mark-ids
+  - Chat: 401, fallback sin API key, vacío→400
+
+### Push 4ded9f4
+Deploy BLOQUEADO — Docker Desktop
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 42 | **806** |
+
+### Resumen acumulado de commits pendientes de deploy
+| Commit | Contenido |
+|--------|-----------|
+| a702578 | Notificaciones automáticas en flujos clave |
+| 5de8bfd | IA 11 tools + TV Showcase horarios |
+| a62fede | Búsqueda global + Export CSV + Resumen diario |
+| 4ded9f4 | Tests +12 (search, export, notifications, chat) |
+
+Migraciones pendientes: notifications, presentation_scheduling
+
+---
+
 ## Iteración 30 — 2026-12-25 (P4+P6: Alertas de Inventario Bajo)
 
 ### Feat: Sistema de alertas de stock bajo

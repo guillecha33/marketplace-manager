@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
   const presentation = await getOrCreatePresentation();
 
   // Opcionales: campos de programación
-  let scheduleData: Record<string, unknown> = {};
+  const scheduleData: Record<string, unknown> = {};
   try {
     const body = await request.json().catch(() => null);
     if (body) {
