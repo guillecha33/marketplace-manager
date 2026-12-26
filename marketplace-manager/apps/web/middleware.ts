@@ -226,6 +226,8 @@ const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/api\/chat$/, methods: ["POST"] },
   // Acciones rápidas móviles
   { pattern: /^\/quick-actions$/, methods: [] },
+  // Etiquetas imprimibles
+  { pattern: /^\/labels$/, methods: [] },
   // Devoluciones
   { pattern: /^\/returns$/, methods: [] },
   { pattern: /^\/api\/returns$/, methods: ["GET", "POST"] },

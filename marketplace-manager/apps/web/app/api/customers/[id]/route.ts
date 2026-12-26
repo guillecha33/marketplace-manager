@@ -40,7 +40,31 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Cliente no encontrado" }, { status: 404 });
     }
 
-    return NextResponse.json(customer);
+    // CRM metrics
+    const orders = customer.orders;
+    const deliveredOrders = orders.filter((o) => o.status === "delivered");
+    const totalSpent = deliveredOrders.reduce((s, o) => s + o.amountPaid, 0);
+    const totalOrders = orders.length;
+    const avgOrderValue = deliveredOrders.length > 0 ? totalSpent / deliveredOrders.length : 0;
+    const firstOrder = orders.length > 0 ? orders[orders.length - 1].createdAt : null;
+    const lastOrder = orders.length > 0 ? orders[0].createdAt : null;
+
+    // Returns count
+    const returnsCount = await db.return.count({ where: { customerId: id } });
+
+    return NextResponse.json({
+      ...customer,
+      crm: {
+        totalOrders,
+        deliveredOrders: deliveredOrders.length,
+        totalSpent,
+        avgOrderValue: Math.round(avgOrderValue * 100) / 100,
+        firstOrder,
+        lastOrder,
+        returnsCount,
+        daysSinceLastOrder: lastOrder ? Math.floor((Date.now() - new Date(lastOrder).getTime()) / 86400000) : null,
+      },
+    });
   } catch (error) {
     console.error("Error al obtener cliente:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al obtener cliente" }, { status: 500 });

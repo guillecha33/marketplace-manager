@@ -471,6 +471,7 @@ export default function EditProductPage({
           <TabsTrigger value="photos">Fotos ({product.images.length})</TabsTrigger>
           <TabsTrigger value="variants">Variantes ({product.variants.length})</TabsTrigger>
           <TabsTrigger value="listings">Publicaciones ({product.listings?.length ?? 0})</TabsTrigger>
+          <TabsTrigger value="price-history">Historial</TabsTrigger>
           <TabsTrigger value="channels">Canales</TabsTrigger>
           <TabsTrigger value="inventory">Inventario</TabsTrigger>
         </TabsList>
@@ -938,6 +939,10 @@ export default function EditProductPage({
           </Card>
         </TabsContent>
 
+        <TabsContent value="price-history">
+          <PriceHistoryTab productId={id} />
+        </TabsContent>
+
         <TabsContent value="channels">
           <ChannelPricesTab productId={id} basePrice={product.price} baseSalePrice={product.salePrice} costPrice={product.costPrice} />
         </TabsContent>
@@ -981,6 +986,69 @@ const TYPE_CONFIG: Record<string, { label: string; color: string }> = {
   out: { label: "Salida", color: "bg-red-100 text-red-700" },
   adjustment: { label: "Ajuste", color: "bg-blue-100 text-blue-700" },
 };
+
+// ── Componente de historial de precios ─────────────────────────────────────
+
+interface PriceHistoryEntry {
+  id: string;
+  price: number;
+  salePrice: number | null;
+  costPrice: number | null;
+  source: string;
+  createdAt: string;
+  changedBy: { name: string } | null;
+}
+
+function PriceHistoryTab({ productId }: { productId: string }) {
+  const [history, setHistory] = useState<PriceHistoryEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch(`/api/products/${productId}/price-history?limit=30`)
+      .then((r) => r.ok ? r.json() : [])
+      .then((data) => setHistory(Array.isArray(data) ? data : []))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [productId]);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Historial de precios</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <p className="text-sm text-gray-400 py-4 text-center">Cargando...</p>
+        ) : history.length === 0 ? (
+          <p className="text-sm text-gray-400 py-4 text-center">Sin cambios de precio registrados</p>
+        ) : (
+          <div className="space-y-1.5 max-h-96 overflow-y-auto">
+            {history.map((h) => (
+              <div key={h.id} className="flex items-center gap-3 text-sm py-2 px-2 rounded hover:bg-gray-50 border-b border-gray-100 last:border-0">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold">${h.price.toFixed(2)}</span>
+                    {h.salePrice && (
+                      <span className="text-green-600 text-xs">Oferta: ${h.salePrice.toFixed(2)}</span>
+                    )}
+                    {h.costPrice && (
+                      <span className="text-gray-400 text-xs">Costo: ${h.costPrice.toFixed(2)}</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 mt-0.5 text-xs text-gray-400">
+                    <span>{new Date(h.createdAt).toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                    {h.changedBy && <span>por {h.changedBy.name}</span>}
+                    <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">{h.source}</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 // ── Componente de precios por canal ────────────────────────────────────────
 

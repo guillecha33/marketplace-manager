@@ -28,6 +28,7 @@ import {
   ScanBarcode,
   MessageSquare,
   RotateCcw,
+  Tags,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { cn } from "@/lib/utils";
@@ -53,6 +54,7 @@ const CAMPAIGNS_NAV_ITEM = { href: "/campaigns", label: "Campanas", icon: Megaph
 const EXPENSES_NAV_ITEM = { href: "/expenses", label: "Gastos", icon: Wallet };
 const REPORTS_NAV_ITEM = { href: "/reports", label: "Reportes", icon: BarChart3 };
 const RETURNS_NAV_ITEM = { href: "/returns", label: "Devoluciones", icon: RotateCcw };
+const LABELS_NAV_ITEM = { href: "/labels", label: "Etiquetas", icon: Tags };
 const SUPPLIERS_NAV_ITEM = { href: "/suppliers", label: "Proveedores", icon: Building2 };
 const PURCHASE_ORDERS_NAV_ITEM = { href: "/purchase-orders", label: "Compras", icon: ClipboardList };
 
@@ -84,6 +86,7 @@ export function Sidebar({ role, userName, userEmail }: SidebarProps) {
     ...(canShowcase ? [SUPPLIERS_NAV_ITEM] : []),
     ...(canShowcase ? [PURCHASE_ORDERS_NAV_ITEM] : []),
     ...(canShowcase ? [RETURNS_NAV_ITEM] : []),
+    ...(canShowcase ? [LABELS_NAV_ITEM] : []),
     ...(canShowcase ? [REPORTS_NAV_ITEM] : []),
     ...(isAdmin ? ADMIN_ONLY_NAV_ITEMS : []),
   ];
