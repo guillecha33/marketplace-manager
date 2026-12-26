@@ -85,7 +85,7 @@
 
 ---
 
-_Última actualización: 2026-12-26 — Iteración 36 — 794 tests, typecheck limpio_
+_Última actualización: 2026-12-26 — Iteración 38 — 794 tests — Desplegado en producción_
 
 ---
 
@@ -119,6 +119,8 @@ _Última actualización: 2026-12-26 — Iteración 36 — 794 tests, typecheck l
 | Dashboard ejecutivo mejorado | ✅ | dashboard/page.tsx — 6 accesos rápidos |
 | Alertas de stock en dashboard | ✅ | Banner agotados/bajo stock |
 | Banner sync DM | ✅ | Cola de sincronización |
+| Notificaciones internas | ✅ | Notification model, API, campana en sidebar |
+| Helpers de notificación backend | ✅ | lib/notifications.ts (lowStock, syncError) |
 
 ## Estado de completitud
 
@@ -130,9 +132,9 @@ _Última actualización: 2026-12-26 — Iteración 36 — 794 tests, typecheck l
 | F3 — Publisher | 14 | 14 | 100% |
 | F5 — Automatizaciones | 4 | 4 | 100% |
 | F6 — IA | 4 | 4 | 100% |
-| F7 — Dashboard | 3 | 3 | 100% |
+| F7 — Dashboard/Notif | 5 | 5 | 100% |
 | F8 — Experiencia Móvil | 5 | 5 | 100% |
-| F9 — Complementarias | 2 | 2 | 100% |
+| F9 — Complementarias | 5 | 5 | 100% |
 
 ---
 
@@ -152,3 +154,6 @@ _Última actualización: 2026-12-26 — Iteración 36 — 794 tests, typecheck l
 |-------|--------|----------|
 | Devoluciones y reclamaciones | ✅ | Return model, API CRUD, /returns page |
 | Restock automático en devolución | ✅ | PUT returns/[id] con stockReturned + InventoryMovement |
+| Etiquetas imprimibles | ✅ | /labels — SKU, precio, marca, 2 tamaños |
+| Historial de precios (UI) | ✅ | Pestaña "Historial" en catalog/[id] |
+| CRM avanzado | ✅ | Métricas por cliente: total, ticket, antigüedad |

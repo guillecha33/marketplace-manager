@@ -10,6 +10,7 @@
  *   - Vínculo: Product.disfracesMaryCopyId (Int?) = id de la tienda
  */
 import { db } from "@/lib/db";
+import { notifySyncError } from "@/lib/notifications";
 
 const STORE_API = process.env.DISFRACES_MARY_STORE_URL?.replace(/\/$/, "") || "http://localhost:3000";
 const STORE_JWT = process.env.DISFRACES_MARY_JWT || "";
@@ -133,6 +134,10 @@ async function logSync(
         details,
       },
     });
+    // Notificación automática de errores de sync
+    if (operation === "error") {
+      notifySyncError(`${direction}: ${details.slice(0, 200)}`).catch(() => {});
+    }
   } catch (err) {
     console.error("[store-sync] Failed to write SyncLog:", err);
   }

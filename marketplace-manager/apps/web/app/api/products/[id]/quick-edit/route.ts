@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { z } from "zod";
 import { requireSession } from "@/lib/api-auth";
+import { notifyLowStock } from "@/lib/notifications";
 
 const quickEditSchema = z.object({
   stock: z.number().int().min(0).optional(),
@@ -87,6 +88,14 @@ export async function PATCH(
 
       return updated;
     });
+
+    // Fire-and-forget: notificación de stock bajo
+    if (data.stock !== undefined) {
+      const threshold = await db.product.findUnique({ where: { id }, select: { lowStockThreshold: true } });
+      if (threshold && threshold.lowStockThreshold > 0 && data.stock <= threshold.lowStockThreshold) {
+        notifyLowStock(id, result.title, data.stock).catch(() => {});
+      }
+    }
 
     return NextResponse.json(result);
   } catch (error) {

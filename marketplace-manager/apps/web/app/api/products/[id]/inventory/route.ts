@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { z } from "zod";
 import { requireSession } from "@/lib/api-auth";
+import { notifyLowStock } from "@/lib/notifications";
 
 const adjustmentSchema = z.object({
   /** Nuevo stock absoluto (si se proporciona, calcula delta automáticamente) */
@@ -143,6 +144,12 @@ export async function POST(
 
       return { movement, previousStock, newStock };
     });
+
+    // Fire-and-forget: notificación de stock bajo
+    const product = await db.product.findUnique({ where: { id }, select: { title: true, lowStockThreshold: true } });
+    if (product && product.lowStockThreshold > 0 && result.newStock <= product.lowStockThreshold) {
+      notifyLowStock(id, product.title, result.newStock).catch(() => {});
+    }
 
     return NextResponse.json(result, { status: 201 });
   } catch (error) {

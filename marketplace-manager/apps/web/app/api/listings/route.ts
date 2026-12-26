@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { z } from "zod";
+import { createNotification } from "@/lib/notifications";
 
 const listingSchema = z.object({
   productId: z.string(),
@@ -174,6 +175,17 @@ export async function POST(request: NextRequest) {
         newValue: JSON.stringify({ listingId: listing.id, status: listing.status }),
       },
     });
+
+    // Fire-and-forget: notificación de publicación
+    if (data.status === "PUBLISHED") {
+      const platformLabel = data.platform === "mercadolibre" ? "MercadoLibre" : data.platform === "web" ? "Tienda Web" : "Facebook";
+      createNotification({
+        type: "success",
+        title: `Publicado en ${platformLabel}`,
+        message: listing.product?.title ?? "",
+        link: data.fbUrl || data.externalUrl || "/publisher",
+      }).catch(() => {});
+    }
 
     return NextResponse.json(listing, { status: 201 });
   } catch (error) {

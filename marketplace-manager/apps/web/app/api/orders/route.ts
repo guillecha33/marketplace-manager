@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireSession } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { z } from "zod";
+import { createNotification } from "@/lib/notifications";
 
 const itemSchema = z.object({
   productId: z.string().optional(),
@@ -155,6 +156,14 @@ export async function POST(request: NextRequest) {
         items: true,
       },
     });
+
+    // Fire-and-forget: notificación de nuevo pedido
+    createNotification({
+      type: "success",
+      title: `Nuevo pedido ${order.orderNumber}`,
+      message: `${order.items.length} producto${order.items.length !== 1 ? "s" : ""} · $${order.total.toFixed(2)}`,
+      link: `/orders`,
+    }).catch(() => {});
 
     return NextResponse.json(order, { status: 201 });
   } catch (error) {

@@ -1202,6 +1202,25 @@ Roadmap de implementación con 5 fases, estado por tarea, decisiones arquitectó
 
 ---
 
+## Iteración 38 — 2026-12-26 (Notificaciones internas)
+
+### Feat: Sistema de notificaciones internas
+- Modelo Notification — tipo, título, mensaje, link, read, userId (null=broadcast)
+- API GET/POST /api/notifications — listar y marcar leídas
+- lib/notifications.ts — helpers: createNotification, notifyLowStock, notifySyncError
+- NotificationBell component — campana con badge rojo, dropdown, polling 60s
+- Integrado en sidebar header
+
+### Deploy c9b8efd
+- Migración 20261226010000_add_notifications aplicada en producción
+- Health: 200
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 38 | **794** |
+
+---
+
 ## Iteración 30 — 2026-12-25 (P4+P6: Alertas de Inventario Bajo)
 
 ### Feat: Sistema de alertas de stock bajo
