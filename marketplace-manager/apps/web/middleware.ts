@@ -180,6 +180,8 @@ const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/api\/products$/, methods: ["GET", "POST"] },
   // Producto individual: ver, editar, eliminar (soft delete en handler para CATALOG_MANAGER)
   { pattern: /^\/api\/products\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
+  // Exportar catálogo CSV
+  { pattern: /^\/api\/products\/export$/, methods: ["GET"] },
   // Imágenes de productos: todas las operaciones
   { pattern: /^\/api\/products\/[^/]+\/images$/, methods: ["GET", "POST", "DELETE", "PUT"] },
   // Publicaciones: listar y crear
@@ -230,6 +232,8 @@ const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/labels$/, methods: [] },
   // Notificaciones
   { pattern: /^\/api\/notifications$/, methods: ["GET", "POST"] },
+  // Búsqueda global
+  { pattern: /^\/api\/search$/, methods: ["GET"] },
   // Devoluciones
   { pattern: /^\/returns$/, methods: [] },
   { pattern: /^\/api\/returns$/, methods: ["GET", "POST"] },

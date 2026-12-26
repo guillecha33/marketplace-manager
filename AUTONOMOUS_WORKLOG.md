@@ -1241,6 +1241,33 @@ Integración fire-and-forget del sistema de notificaciones con:
 
 ---
 
+## Iteración 40 — 2026-12-26 (IA 11 tools + TV Showcase horarios)
+
+### Feat: Asistente IA mejorado (7 → 11 herramientas)
+- getTopCustomers — clientes que más compran
+- getProductsWithoutContent — productos sin borrador
+- getRecentListings — publicaciones recientes
+- getBusinessSummary — resumen ejecutivo 30 días
+- Fallback sin IA actualizado
+- 8 sugerencias en la UI del chat
+
+### Feat: TV Showcase con programación de horarios
+- Campos en Presentation: season, startTime, endTime, activeDays, priority
+- POST /api/showcase/publish acepta programación
+- display/playlist selecciona presentación por horario + día + prioridad
+- Fallback a presentación sin restricciones
+- Migración 20261226020000
+
+### Push 5de8bfd
+- Deploy BLOQUEADO — Docker Desktop inestable
+- Código en origin/main listo
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 40 | **794** |
+
+---
+
 ## Iteración 30 — 2026-12-25 (P4+P6: Alertas de Inventario Bajo)
 
 ### Feat: Sistema de alertas de stock bajo

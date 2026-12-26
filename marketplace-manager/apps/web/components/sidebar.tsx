@@ -33,6 +33,7 @@ import {
 import { signOut } from "next-auth/react";
 import { cn } from "@/lib/utils";
 import { NotificationBell } from "./notification-bell";
+import { GlobalSearch } from "./global-search";
 
 const BASE_NAV_ITEMS = [
   { href: "/dashboard", label: "Inicio",     icon: Home },
@@ -133,6 +134,11 @@ export function Sidebar({ role, userName, userEmail }: SidebarProps) {
       </div>
 
       {/* Navegación */}
+      {/* Búsqueda global */}
+      <div className="px-3 py-2 border-b border-dm-border">
+        <GlobalSearch />
+      </div>
+
       <nav className="flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
