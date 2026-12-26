@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { cn } from "@/lib/utils";
+import { NotificationBell } from "./notification-bell";
 
 const BASE_NAV_ITEMS = [
   { href: "/dashboard", label: "Inicio",     icon: Home },
@@ -95,6 +96,7 @@ export function Sidebar({ role, userName, userEmail }: SidebarProps) {
     <aside className="w-60 bg-dm-surface border-r border-dm-border flex flex-col h-full">
       {/* Logo */}
       <div className="px-5 py-5 border-b border-dm-border flex items-center gap-3">
+        <NotificationBell />
         <div className="relative w-9 h-9 flex-shrink-0">
           <Image
             src="/logo-dm.png"

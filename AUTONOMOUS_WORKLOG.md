@@ -1180,6 +1180,28 @@ Roadmap de implementación con 5 fases, estado por tarea, decisiones arquitectó
 
 ---
 
+## Iteración 37 — 2026-12-26 (P10: Funcionalidades complementarias)
+
+### Feat: UI historial de precios
+- Pestaña "Historial" en catalog/[id] — lista visual de PriceHistory con precio, oferta, costo, fecha, autor y fuente
+
+### Feat: Etiquetas imprimibles
+- `/labels` — selección múltiple de productos, búsqueda, dos tamaños (45mm/60mm)
+- CSS print optimizado, SKU, precio, precio oferta, marca Disfraces Mary
+
+### Feat: CRM avanzado
+- GET /api/customers/[id] enriquecido con métricas: total gastado, ticket promedio, primera/última compra, devoluciones, días inactivo
+
+### Deploy b93fc7b
+- Commit + push + Docker build + SCP + PM2 restart
+- Health: 200 en producción
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 37 | **794** |
+
+---
+
 ## Iteración 30 — 2026-12-25 (P4+P6: Alertas de Inventario Bajo)
 
 ### Feat: Sistema de alertas de stock bajo
