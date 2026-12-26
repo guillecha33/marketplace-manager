@@ -80,6 +80,54 @@ const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/api\/products\/[^/]+\/variants$/, methods: ["GET", "POST", "DELETE"] },
   { pattern: /^\/api\/quick-add$/, methods: ["GET", "POST"] },
   { pattern: /^\/api\/import$/, methods: ["POST"] },
+  // Rutas nuevas (iteraciones 25-42)
+  { pattern: /^\/api\/products\/[^/]+\/price-history$/, methods: ["GET"] },
+  { pattern: /^\/api\/products\/[^/]+\/inventory$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/products\/[^/]+\/quick-edit$/, methods: ["PATCH"] },
+  { pattern: /^\/api\/products\/export$/, methods: ["GET"] },
+  { pattern: /^\/api\/inventory\/alerts$/, methods: ["GET"] },
+  { pattern: /^\/api\/channel-prices$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/channel-commissions$/, methods: ["GET"] },
+  { pattern: /^\/publish-queue$/, methods: [] },
+  { pattern: /^\/api\/publish-queue$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/publish-queue\/[^/]+$/, methods: ["PATCH", "DELETE"] },
+  { pattern: /^\/suppliers$/, methods: [] },
+  { pattern: /^\/api\/suppliers$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/suppliers\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
+  { pattern: /^\/purchase-orders$/, methods: [] },
+  { pattern: /^\/api\/purchase-orders$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/purchase-orders\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
+  { pattern: /^\/api\/purchase-orders\/[^/]+\/receive$/, methods: ["POST"] },
+  { pattern: /^\/scan$/, methods: [] },
+  { pattern: /^\/assistant$/, methods: [] },
+  { pattern: /^\/api\/chat$/, methods: ["POST"] },
+  { pattern: /^\/quick-actions$/, methods: [] },
+  { pattern: /^\/labels$/, methods: [] },
+  { pattern: /^\/returns$/, methods: [] },
+  { pattern: /^\/api\/returns$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/returns\/[^/]+$/, methods: ["GET", "PUT"] },
+  { pattern: /^\/api\/notifications$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/search$/, methods: ["GET"] },
+  // QR, promotions, orders, customers, campaigns, expenses, reports (ya existentes en middleware)
+  { pattern: /^\/qr$/, methods: [] },
+  { pattern: /^\/api\/links$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/links\/stats$/, methods: ["GET"] },
+  { pattern: /^\/api\/links\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
+  { pattern: /^\/api\/links\/[^/]+\/stats$/, methods: ["GET"] },
+  { pattern: /^\/promotions$/, methods: [] },
+  { pattern: /^\/api\/promotions$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/promotions\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
+  { pattern: /^\/orders$/, methods: [] },
+  { pattern: /^\/api\/orders$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/orders\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
+  { pattern: /^\/customers$/, methods: [] },
+  { pattern: /^\/api\/customers$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/customers\/[^/]+$/, methods: ["GET", "PUT"] },
+  { pattern: /^\/reports$/, methods: [] },
+  { pattern: /^\/api\/reports$/, methods: ["GET"] },
+  { pattern: /^\/api\/reports\/export$/, methods: ["GET"] },
+  { pattern: /^\/expenses$/, methods: [] },
+  { pattern: /^\/api\/expenses$/, methods: ["GET", "POST"] },
 ];
 
 function hasPermission(pathname: string, method: string, userRole: string): boolean {
@@ -390,6 +438,56 @@ describe("ADMIN — acceso total se mantiene", () => {
   it("permite GET /api/showcase/devices al ADMIN", () => {
     expect(hasPermission("/api/showcase/devices", "GET", "ADMIN")).toBe(true);
   });
+});
+
+// ─── Rutas nuevas (iteraciones 25-42) ───────────────────────────────────────
+
+describe("CATALOG_MANAGER — rutas nuevas (F2-F9)", () => {
+  const cm = "CATALOG_MANAGER";
+
+  // Inventario
+  it("GET /api/products/X/inventory → allowed", () => expect(hasPermission("/api/products/p1/inventory", "GET", cm)).toBe(true));
+  it("POST /api/products/X/inventory → allowed", () => expect(hasPermission("/api/products/p1/inventory", "POST", cm)).toBe(true));
+  it("GET /api/inventory/alerts → allowed", () => expect(hasPermission("/api/inventory/alerts", "GET", cm)).toBe(true));
+  it("GET /api/products/X/price-history → allowed", () => expect(hasPermission("/api/products/p1/price-history", "GET", cm)).toBe(true));
+  it("PATCH /api/products/X/quick-edit → allowed", () => expect(hasPermission("/api/products/p1/quick-edit", "PATCH", cm)).toBe(true));
+  it("GET /api/products/export → allowed", () => expect(hasPermission("/api/products/export", "GET", cm)).toBe(true));
+
+  // Canales
+  it("GET /api/channel-prices → allowed", () => expect(hasPermission("/api/channel-prices", "GET", cm)).toBe(true));
+  it("POST /api/channel-prices → allowed", () => expect(hasPermission("/api/channel-prices", "POST", cm)).toBe(true));
+  it("GET /api/channel-commissions → allowed", () => expect(hasPermission("/api/channel-commissions", "GET", cm)).toBe(true));
+
+  // Cola de publicaciones
+  it("/publish-queue page → allowed", () => expect(hasPermission("/publish-queue", "GET", cm)).toBe(true));
+  it("GET /api/publish-queue → allowed", () => expect(hasPermission("/api/publish-queue", "GET", cm)).toBe(true));
+  it("POST /api/publish-queue → allowed", () => expect(hasPermission("/api/publish-queue", "POST", cm)).toBe(true));
+
+  // Proveedores
+  it("/suppliers page → allowed", () => expect(hasPermission("/suppliers", "GET", cm)).toBe(true));
+  it("GET /api/suppliers → allowed", () => expect(hasPermission("/api/suppliers", "GET", cm)).toBe(true));
+  it("POST /api/suppliers → allowed", () => expect(hasPermission("/api/suppliers", "POST", cm)).toBe(true));
+
+  // Órdenes de compra
+  it("/purchase-orders page → allowed", () => expect(hasPermission("/purchase-orders", "GET", cm)).toBe(true));
+  it("GET /api/purchase-orders → allowed", () => expect(hasPermission("/api/purchase-orders", "GET", cm)).toBe(true));
+  it("POST /api/purchase-orders/X/receive → allowed", () => expect(hasPermission("/api/purchase-orders/po1/receive", "POST", cm)).toBe(true));
+
+  // Devoluciones
+  it("/returns page → allowed", () => expect(hasPermission("/returns", "GET", cm)).toBe(true));
+  it("GET /api/returns → allowed", () => expect(hasPermission("/api/returns", "GET", cm)).toBe(true));
+  it("POST /api/returns → allowed", () => expect(hasPermission("/api/returns", "POST", cm)).toBe(true));
+
+  // Notificaciones y búsqueda
+  it("GET /api/notifications → allowed", () => expect(hasPermission("/api/notifications", "GET", cm)).toBe(true));
+  it("GET /api/search → allowed", () => expect(hasPermission("/api/search", "GET", cm)).toBe(true));
+
+  // Asistente y escáner
+  it("/assistant page → allowed", () => expect(hasPermission("/assistant", "GET", cm)).toBe(true));
+  it("POST /api/chat → allowed", () => expect(hasPermission("/api/chat", "POST", cm)).toBe(true));
+  it("/scan page → allowed", () => expect(hasPermission("/scan", "GET", cm)).toBe(true));
+  it("/labels page → allowed", () => expect(hasPermission("/labels", "GET", cm)).toBe(true));
+  it("/quick-actions page → allowed", () => expect(hasPermission("/quick-actions", "GET", cm)).toBe(true));
 });
 
 // ─── isDisplayRoute — sin cambios ─────────────────────────────────────────────
