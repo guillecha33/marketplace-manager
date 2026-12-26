@@ -1268,6 +1268,30 @@ Integración fire-and-forget del sistema de notificaciones con:
 
 ---
 
+## Iteración 41 — 2026-12-26 (Búsqueda global + Export CSV + Resumen diario)
+
+### Feat: Búsqueda global
+- GET /api/search?q= — busca en productos (título/SKU), clientes (nombre/tel/email), pedidos (número)
+- GlobalSearch component — input con debounce 300ms, dropdown con resultados agrupados, links directos
+- Integrado en sidebar
+
+### Feat: Exportar catálogo CSV
+- GET /api/products/export — CSV completo: SKU, título, categoría, temporada, condición, precio, oferta, costo, margen, stock, umbral, estado, variantes, tallas, publicaciones, borradores, fecha
+- Botón "Exportar" en catalog/page.tsx
+
+### Feat: Resumen diario con notificación
+- daily-report-worker ahora genera notificación automática al final
+- Resumen incluye: pedidos, agotados, stock bajo, publicaciones, errores sync
+
+### Push a62fede
+- Deploy BLOQUEADO — Docker Desktop inestable
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 41 | **794** |
+
+---
+
 ## Iteración 30 — 2026-12-25 (P4+P6: Alertas de Inventario Bajo)
 
 ### Feat: Sistema de alertas de stock bajo
