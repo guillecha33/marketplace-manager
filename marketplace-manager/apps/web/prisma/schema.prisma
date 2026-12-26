@@ -56,6 +56,16 @@ model Presentation {
   id          String    @id @default(cuid())
   name        String    @default("Mi televisión")
   publishedAt DateTime?
+  /// Temporada asociada (halloween, navidad, etc.) — null = todo el año
+  season      String?
+  /// Hora inicio en formato HH:mm (ej: "09:00") — null = todo el día
+  startTime   String?
+  /// Hora fin en formato HH:mm (ej: "21:00") — null = todo el día
+  endTime     String?
+  /// Días activos como string separado por comas (ej: "1,2,3,4,5" = lun-vie) — null = todos
+  activeDays  String?
+  /// Prioridad: mayor número = se muestra primero cuando hay conflictos de horario
+  priority    Int       @default(0)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   slides      Slide[]

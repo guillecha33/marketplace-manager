@@ -1221,6 +1221,26 @@ Roadmap de implementación con 5 fases, estado por tarea, decisiones arquitectó
 
 ---
 
+## Iteración 39 — 2026-12-26 (Notificaciones automáticas + integraciones)
+
+### Feat: Notificaciones automáticas en flujos clave
+Integración fire-and-forget del sistema de notificaciones con:
+- **Stock bajo**: quick-edit + inventory POST — notifica cuando stock ≤ threshold
+- **Nuevo pedido**: orders POST — notifica con número de orden y total
+- **Publicación confirmada**: listings POST PUBLISHED — notifica con plataforma
+- **Error de sync**: store-sync logSync — notifica cuando hay errores DM ↔ Manager
+
+### Deploy a702578
+- Push exitoso a origin/main
+- Docker Desktop inestable — deploy pendiente de reinicio de Docker
+- **BLOQUEADO**: el código está en GitHub, listo para deploy cuando Docker se recupere
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 39 | **794** |
+
+---
+
 ## Iteración 30 — 2026-12-25 (P4+P6: Alertas de Inventario Bajo)
 
 ### Feat: Sistema de alertas de stock bajo

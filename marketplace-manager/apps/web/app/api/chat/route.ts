@@ -143,8 +143,28 @@ async function handleWithoutAI(message: string): Promise<NextResponse> {
       return NextResponse.json({ response: result.summary });
     }
 
+    if (lower.includes("cliente") || lower.includes("comprador") || lower.includes("frecuente")) {
+      const result = await executeTool("getTopCustomers", { limit: 5 });
+      return NextResponse.json({ response: result.summary });
+    }
+
+    if (lower.includes("sin contenido") || lower.includes("sin borrador") || lower.includes("sin descripción")) {
+      const result = await executeTool("getProductsWithoutContent", { limit: 10 });
+      return NextResponse.json({ response: result.summary });
+    }
+
+    if (lower.includes("publicamos") || lower.includes("publicación") || lower.includes("publicaciones recientes")) {
+      const result = await executeTool("getRecentListings", { limit: 10 });
+      return NextResponse.json({ response: result.summary });
+    }
+
+    if (lower.includes("resumen") || lower.includes("cómo va") || lower.includes("estado del negocio")) {
+      const result = await executeTool("getBusinessSummary", {});
+      return NextResponse.json({ response: result.summary });
+    }
+
     return NextResponse.json({
-      response: "Puedo ayudarte con información de ventas, inventario, productos, gastos y rentabilidad. ¿Qué te gustaría saber?",
+      response: "Puedo ayudarte con ventas, inventario, productos, gastos, rentabilidad, clientes, publicaciones y más. ¿Qué necesitas?",
     });
   } catch {
     return NextResponse.json({ response: "Error al consultar la información." });

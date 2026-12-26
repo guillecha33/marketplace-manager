@@ -120,9 +120,29 @@ export async function GET(request: NextRequest) {
   let presentation = device.presentation?.publishedAt ? device.presentation : null;
 
   if (!presentation) {
-    presentation = await db.presentation.findFirst({
+    // Buscar todas las presentaciones publicadas y filtrar por horario
+    const allPublished = await db.presentation.findMany({
       where: { publishedAt: { not: null } },
-      orderBy: { publishedAt: "desc" },
+      orderBy: [{ priority: "desc" }, { publishedAt: "desc" }],
+      select: { id: true, startTime: true, endTime: true, activeDays: true, priority: true },
+    });
+
+    const now = new Date();
+    const currentHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const currentDay = String(now.getDay()); // 0=dom, 1=lun, ...
+
+    // Encontrar la mejor presentación según horario
+    let bestId: string | null = null;
+    for (const p of allPublished) {
+      const dayOk = !p.activeDays || p.activeDays.split(",").includes(currentDay);
+      const timeOk = (!p.startTime || currentHHMM >= p.startTime) && (!p.endTime || currentHHMM <= p.endTime);
+      if (dayOk && timeOk) { bestId = p.id; break; }
+    }
+    // Fallback: primera publicada sin restricciones de horario
+    if (!bestId) bestId = allPublished.find((p) => !p.startTime && !p.endTime && !p.activeDays)?.id ?? allPublished[0]?.id ?? null;
+
+    presentation = bestId ? await db.presentation.findFirst({
+      where: { id: bestId },
       include: {
         slides: {
           where: { active: true },
@@ -144,7 +164,7 @@ export async function GET(request: NextRequest) {
           },
         },
       },
-    });
+    }) : null;
   }
 
   if (!presentation) {

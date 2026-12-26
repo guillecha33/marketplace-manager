@@ -55,6 +55,7 @@ const mockDb = {
   },
   presentation: {
     findFirst: vi.fn().mockResolvedValue(null),
+    findMany: vi.fn().mockResolvedValue([]),
   },
 };
 

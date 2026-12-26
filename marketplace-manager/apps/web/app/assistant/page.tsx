@@ -15,12 +15,14 @@ interface Message {
 }
 
 const SUGGESTIONS = [
+  "Dame un resumen del negocio",
   "¿Cuánto vendimos esta semana?",
-  "¿Cuáles son los productos más rentables?",
-  "¿Qué productos no se han vendido?",
+  "¿Cuáles son los más rentables?",
+  "¿Quiénes son mis mejores clientes?",
+  "¿Qué productos no tienen contenido?",
+  "¿Qué publicamos recientemente?",
   "¿Cómo está el inventario?",
   "¿Cuánto gastamos este mes?",
-  "¿Cuáles son los más vendidos?",
 ];
 
 export default function AssistantPage() {
