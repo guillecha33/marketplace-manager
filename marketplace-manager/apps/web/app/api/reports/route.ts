@@ -215,6 +215,139 @@ export async function GET(request: NextRequest) {
       ordersChange: pct(totalOrders, prevOrderCount),
     };
 
+    // ── Rentabilidad — utilidad real basada en costPrice ──────────────────
+    const deliveredItems = await db.orderItem.findMany({
+      where: {
+        order: { ...dateFilter, status: "delivered" },
+        productId: { not: null },
+      },
+      select: {
+        productId: true,
+        unitPrice: true,
+        quantity: true,
+        subtotal: true,
+      },
+    });
+
+    // Obtener costPrice de todos los productos vendidos
+    const soldProductIds = [...new Set(deliveredItems.filter(i => i.productId).map(i => i.productId!))];
+    const productsWithCost = soldProductIds.length > 0
+      ? await db.product.findMany({
+          where: { id: { in: soldProductIds } },
+          select: { id: true, costPrice: true, title: true },
+        })
+      : [];
+    const costMap = new Map(productsWithCost.map(p => [p.id, p.costPrice]));
+
+    let totalCost = 0;
+    let totalRevenueFromItems = 0;
+    let itemsWithCost = 0;
+    let itemsWithoutCost = 0;
+    const productProfitability: { productId: string; title: string; revenue: number; cost: number; profit: number; quantity: number }[] = [];
+    const profitMap = new Map<string, { title: string; revenue: number; cost: number; quantity: number }>();
+
+    for (const item of deliveredItems) {
+      totalRevenueFromItems += item.subtotal;
+      const cost = item.productId ? costMap.get(item.productId) : null;
+      if (cost != null && cost > 0) {
+        const itemCost = cost * item.quantity;
+        totalCost += itemCost;
+        itemsWithCost += item.quantity;
+
+        if (item.productId) {
+          const existing = profitMap.get(item.productId) ?? {
+            title: productsWithCost.find(p => p.id === item.productId)?.title ?? "Desconocido",
+            revenue: 0, cost: 0, quantity: 0,
+          };
+          existing.revenue += item.subtotal;
+          existing.cost += itemCost;
+          existing.quantity += item.quantity;
+          profitMap.set(item.productId, existing);
+        }
+      } else {
+        itemsWithoutCost += item.quantity;
+      }
+    }
+
+    for (const [productId, data] of profitMap) {
+      productProfitability.push({
+        productId,
+        title: data.title,
+        revenue: data.revenue,
+        cost: data.cost,
+        profit: data.revenue - data.cost,
+        quantity: data.quantity,
+      });
+    }
+
+    const grossProfit = totalRevenueFromItems - totalCost;
+    const grossMarginPct = totalRevenueFromItems > 0 ? (grossProfit / totalRevenueFromItems) * 100 : 0;
+
+    // Productos con pérdida (margen negativo)
+    const productsAtLoss = productProfitability
+      .filter(p => p.profit < 0)
+      .sort((a, b) => a.profit - b.profit);
+
+    // Más rentables
+    const mostProfitable = [...productProfitability]
+      .sort((a, b) => b.profit - a.profit)
+      .slice(0, 10);
+
+    // Inventario invertido (capital en stock)
+    const inventoryValue = await db.product.aggregate({
+      where: { deletedAt: null, costPrice: { not: null, gt: 0 }, stock: { gt: 0 } },
+      _sum: { stock: true },
+    });
+    const productsWithStock = await db.product.findMany({
+      where: { deletedAt: null, costPrice: { not: null, gt: 0 }, stock: { gt: 0 } },
+      select: { costPrice: true, stock: true },
+    });
+    let inventoryInvestment = 0;
+    for (const p of productsWithStock) {
+      inventoryInvestment += (p.costPrice ?? 0) * p.stock;
+    }
+
+    // Rentabilidad por canal — basada en listings publicados
+    const listings = await db.listing.findMany({
+      where: { ...dateFilter, status: "PUBLISHED" },
+      select: { platform: true, productId: true },
+    });
+
+    const commissions = await db.channelCommission.findMany({ where: { active: true } });
+    const commissionMap = new Map(commissions.map((c) => [c.platform, c]));
+
+    const channelStats: Record<string, { listings: number; revenue: number; cost: number; commission: number; profit: number }> = {};
+    for (const listing of listings) {
+      const platform = listing.platform || "facebook";
+      if (!channelStats[platform]) {
+        channelStats[platform] = { listings: 0, revenue: 0, cost: 0, commission: 0, profit: 0 };
+      }
+      channelStats[platform].listings++;
+    }
+
+    // Enriquecer con datos de OrderItems por producto publicado en cada canal
+    for (const [platform, stats] of Object.entries(channelStats)) {
+      const cm = commissionMap.get(platform);
+      if (cm && stats.revenue > 0) {
+        stats.commission = (stats.revenue * cm.commissionPct / 100) + (cm.fixedFee * stats.listings);
+        stats.profit = stats.revenue - stats.cost - stats.commission;
+      }
+    }
+
+    const profitability = {
+      totalRevenueFromItems,
+      totalCost,
+      grossProfit,
+      grossMarginPct: Math.round(grossMarginPct * 10) / 10,
+      itemsWithCost,
+      itemsWithoutCost,
+      productsAtLoss,
+      mostProfitable,
+      inventoryInvestment,
+      inventoryUnits: inventoryValue._sum.stock ?? 0,
+      byChannel: channelStats,
+    };
+
     return NextResponse.json({
       totalRevenue,
       pendingRevenue,
@@ -228,6 +361,7 @@ export async function GET(request: NextRequest) {
       statusBreakdown,
       topCustomers,
       comparison,
+      profitability,
     });
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);

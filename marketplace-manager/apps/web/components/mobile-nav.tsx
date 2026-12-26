@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShoppingBag, Wand2, Send, Users, BarChart3, Tv2, QrCode, Tag, ShoppingCart, Megaphone, Wallet } from "lucide-react";
+import { ShoppingBag, Wand2, Send, Users, BarChart3, Tv2, QrCode, Tag, ShoppingCart, Megaphone, Wallet, ListOrdered } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const BASE_NAV_ITEMS = [
   { href: "/catalog",   label: "Catálogo",   icon: ShoppingBag },
   { href: "/generator", label: "Generador",  icon: Wand2 },
   { href: "/publisher", label: "Preparar",   icon: Send },
+  { href: "/publish-queue", label: "Cola", icon: ListOrdered },
   { href: "/groups",    label: "Grupos",     icon: Users },
   { href: "/inventory", label: "Inventario", icon: BarChart3 },
 ];

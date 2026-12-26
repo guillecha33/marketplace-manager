@@ -12,6 +12,7 @@ const generateSchema = z.object({
   description: z.string().optional().default(""),
   sizes: z.string().optional().default(""),
   templateId: z.string().optional().nullable(),
+  platform: z.enum(["facebook", "mercadolibre", "web", "general"]).optional().default("facebook"),
 });
 
 // ── Variación de enfoque — garantiza redacciones diferentes en cada regeneración
@@ -111,6 +112,33 @@ export async function POST(request: NextRequest) {
     const descSection = data.description ? `Información adicional: ${data.description}` : "";
     const variationHint = pickVariationStyle();
 
+    const platformInstructions: Record<string, string> = {
+      facebook: `Genera una descripción de producto en español mexicano para Facebook Marketplace.
+- Extensión: entre 130 y 180 palabras.
+- Tono: comercial, persuasivo, cálido y profesional.
+- Estructura: introducción atractiva → beneficios → características → cierre con invitación a preguntar.
+- Título: máximo 100 caracteres, optimizado para búsquedas en Facebook.`,
+      mercadolibre: `Genera una descripción de producto en español mexicano para MercadoLibre.
+- Extensión: entre 150 y 250 palabras.
+- Tono: profesional, detallado y orientado a conversión.
+- Estructura: título descriptivo con keywords → descripción detallada → especificaciones → condiciones de venta.
+- Título: máximo 60 caracteres, incluye palabras clave de búsqueda.
+- Incluye sección de "Características" con viñetas si hay datos suficientes.
+- NO incluir precio en el título (MercadoLibre lo muestra aparte).`,
+      web: `Genera una descripción de producto en español mexicano para tienda web (disfracesmary.com).
+- Extensión: entre 100 y 150 palabras.
+- Tono: amigable, informativo y orientado al SEO.
+- Estructura: descripción atractiva → ocasiones de uso → características.
+- Título: máximo 80 caracteres, descriptivo y con keywords naturales.`,
+      general: `Genera una descripción de producto en español mexicano adaptable a cualquier plataforma.
+- Extensión: entre 130 y 180 palabras.
+- Tono: comercial, persuasivo, cálido y profesional.
+- Estructura: introducción atractiva → beneficios → características → cierre.
+- Título: máximo 100 caracteres.`,
+    };
+
+    const platformGuide = platformInstructions[data.platform] || platformInstructions.general;
+
     const prompt = `Eres un experto en copywriting comercial para venta de disfraces y accesorios en México.
 
 Producto: ${data.title}
@@ -121,18 +149,15 @@ ${sizesSection}
 ${descSection}
 ${templateGuide}
 
-Genera una descripción de producto en español mexicano para Facebook Marketplace.
+${platformGuide}
 
-Instrucciones:
-- Extensión: entre 130 y 180 palabras.
-- Tono: comercial, persuasivo, cálido y profesional.
-- Estructura: introducción atractiva → beneficios y ocasiones de uso → características destacadas → cierre con invitación a comprar o preguntar.
+Instrucciones adicionales:
 - Enfoque para esta generación: ${variationHint}
 - Emojis: 0 a 2 como máximo, solo si aportan valor visual. Pueden ser ninguno.
 - PROHIBIDO: urgencias falsas ("últimas piezas"), superlativos no comprobados ("la mejor calidad"), afirmaciones sobre envíos o garantías no indicados explícitamente.
 - PROHIBIDO inventar: materiales, tallas, colores, accesorios, marca ni ningún dato no incluido arriba. Si un dato no está disponible, omítelo.
 
-Genera también un título optimizado para búsquedas (máximo 100 caracteres) y dos variaciones adicionales con diferente enfoque, cada una entre 80 y 150 palabras.
+Genera también dos variaciones adicionales con diferente enfoque, cada una entre 80 y 150 palabras.
 
 Responde ÚNICAMENTE con un objeto JSON válido (sin markdown, sin texto extra):
 {

@@ -27,6 +27,11 @@ vi.mock("@/lib/disfraces-mary-sync", () => ({
   syncUpdateProduct: vi.fn(),
 }));
 
+const mockGetSyncStatus = vi.fn();
+vi.mock("@/lib/store-sync", () => ({
+  getSyncStatus: mockGetSyncStatus,
+}));
+
 const { GET, POST } = await import("../app/api/sync/status/route");
 
 describe("GET /api/sync/status", () => {
@@ -35,6 +40,11 @@ describe("GET /api/sync/status", () => {
     mockAuthenticatedSession("ADMIN");
     mockDb.syncQueue.count.mockResolvedValue(0);
     mockDb.syncQueue.findMany.mockResolvedValue([]);
+    mockGetSyncStatus.mockResolvedValue({
+      lastPull: null, lastPush: null,
+      totalSynced: 0, pendingSync: 0,
+      recentErrors: 0, totalProducts: 0,
+    });
   });
 
   it("retorna conteos y lista de tareas recientes", async () => {

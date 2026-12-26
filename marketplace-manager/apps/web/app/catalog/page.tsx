@@ -333,7 +333,39 @@ export default function CatalogPage() {
                       <StatusBadge status={product.status} />
                     </div>
                     <div className="flex items-center justify-between mt-1.5">
-                      <p className="text-[10px] text-dm-text-muted">Stock: {product.stock}</p>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const newStock = Math.max(0, product.stock - 1);
+                            fetch(`/api/products/${product.id}/quick-edit`, {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ stock: newStock }),
+                            }).then(() => {
+                              setProducts((prev) => prev.map((p) => p.id === product.id ? { ...p, stock: newStock } : p));
+                            }).catch(() => {});
+                          }}
+                          className="w-5 h-5 rounded bg-gray-100 text-gray-600 text-xs flex items-center justify-center active:bg-gray-200"
+                        >−</button>
+                        <p className="text-[10px] text-dm-text-muted min-w-[2rem] text-center">{product.stock}</p>
+                        <button
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const newStock = product.stock + 1;
+                            fetch(`/api/products/${product.id}/quick-edit`, {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ stock: newStock }),
+                            }).then(() => {
+                              setProducts((prev) => prev.map((p) => p.id === product.id ? { ...p, stock: newStock } : p));
+                            }).catch(() => {});
+                          }}
+                          className="w-5 h-5 rounded bg-gray-100 text-gray-600 text-xs flex items-center justify-center active:bg-gray-200"
+                        >+</button>
+                      </div>
                       {product.season && product.season !== "General" && (
                         <span className="text-[9px] bg-dm-surface-2 text-dm-gold px-1.5 py-0.5 rounded-full border border-dm-gold/20 truncate max-w-[70px]">
                           {product.season}

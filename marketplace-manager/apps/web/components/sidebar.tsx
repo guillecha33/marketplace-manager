@@ -22,6 +22,12 @@ import {
   Megaphone,
   Wallet,
   RefreshCw,
+  ListOrdered,
+  Building2,
+  ClipboardList,
+  ScanBarcode,
+  MessageSquare,
+  RotateCcw,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { cn } from "@/lib/utils";
@@ -31,8 +37,11 @@ const BASE_NAV_ITEMS = [
   { href: "/catalog",   label: "Catálogo",   icon: ShoppingBag },
   { href: "/generator", label: "Generador",  icon: Wand2 },
   { href: "/publisher", label: "Preparador", icon: Send },
+  { href: "/publish-queue", label: "Cola", icon: ListOrdered },
   { href: "/groups",    label: "Grupos",     icon: Users },
   { href: "/inventory", label: "Inventario", icon: BarChart3 },
+  { href: "/scan", label: "Escáner", icon: ScanBarcode },
+  { href: "/assistant", label: "Asistente", icon: MessageSquare },
 ];
 
 const SHOWCASE_NAV_ITEM = { href: "/showcase", label: "TV", icon: Tv2 };
@@ -43,6 +52,9 @@ const CUSTOMERS_NAV_ITEM = { href: "/customers", label: "Clientes", icon: UsersI
 const CAMPAIGNS_NAV_ITEM = { href: "/campaigns", label: "Campanas", icon: Megaphone };
 const EXPENSES_NAV_ITEM = { href: "/expenses", label: "Gastos", icon: Wallet };
 const REPORTS_NAV_ITEM = { href: "/reports", label: "Reportes", icon: BarChart3 };
+const RETURNS_NAV_ITEM = { href: "/returns", label: "Devoluciones", icon: RotateCcw };
+const SUPPLIERS_NAV_ITEM = { href: "/suppliers", label: "Proveedores", icon: Building2 };
+const PURCHASE_ORDERS_NAV_ITEM = { href: "/purchase-orders", label: "Compras", icon: ClipboardList };
 
 const ADMIN_ONLY_NAV_ITEMS = [
   { href: "/sync",         label: "Sincronización",       icon: RefreshCw },
@@ -69,6 +81,9 @@ export function Sidebar({ role, userName, userEmail }: SidebarProps) {
     ...(canShowcase ? [CUSTOMERS_NAV_ITEM] : []),
     ...(canShowcase ? [CAMPAIGNS_NAV_ITEM] : []),
     ...(canShowcase ? [EXPENSES_NAV_ITEM] : []),
+    ...(canShowcase ? [SUPPLIERS_NAV_ITEM] : []),
+    ...(canShowcase ? [PURCHASE_ORDERS_NAV_ITEM] : []),
+    ...(canShowcase ? [RETURNS_NAV_ITEM] : []),
     ...(canShowcase ? [REPORTS_NAV_ITEM] : []),
     ...(isAdmin ? ADMIN_ONLY_NAV_ITEMS : []),
   ];

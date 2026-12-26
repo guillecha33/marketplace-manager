@@ -41,6 +41,19 @@ interface ReportData {
   statusBreakdown: Record<string, number>;
   topCustomers: { name: string; orders: number; totalSpent: number }[];
   comparison: { revenueChange: number; ordersChange: number };
+  profitability?: {
+    totalRevenueFromItems: number;
+    totalCost: number;
+    grossProfit: number;
+    grossMarginPct: number;
+    itemsWithCost: number;
+    itemsWithoutCost: number;
+    productsAtLoss: { productId: string; title: string; revenue: number; cost: number; profit: number; quantity: number }[];
+    mostProfitable: { productId: string; title: string; revenue: number; cost: number; profit: number; quantity: number }[];
+    inventoryInvestment: number;
+    inventoryUnits: number;
+    byChannel?: Record<string, { listings: number; revenue: number; cost: number; commission: number; profit: number }>;
+  };
 }
 
 type Period = "7" | "30" | "90" | "custom";
@@ -505,6 +518,126 @@ export default function ReportsPage() {
             {/* Payment breakdown */}
             <PaymentBreakdown breakdown={data.paymentBreakdown} />
           </div>
+
+          {/* Profitability section */}
+          {data.profitability && (
+            <>
+              <h2 className="text-lg font-semibold text-dm-text mt-8 mb-4">Rentabilidad</h2>
+
+              {/* Profitability summary cards */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                <SummaryCard
+                  icon={DollarSign}
+                  color={data.profitability.grossProfit >= 0 ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}
+                  value={formatPrice(data.profitability.grossProfit)}
+                  label="Utilidad bruta"
+                  change={data.profitability.grossMarginPct}
+                />
+                <SummaryCard
+                  icon={Package}
+                  color="bg-orange-100 text-orange-700"
+                  value={formatPrice(data.profitability.totalCost)}
+                  label="Costo de ventas"
+                />
+                <SummaryCard
+                  icon={ShoppingCart}
+                  color="bg-blue-100 text-blue-700"
+                  value={formatPrice(data.profitability.inventoryInvestment)}
+                  label="Capital en inventario"
+                />
+                <SummaryCard
+                  icon={Package}
+                  color="bg-purple-100 text-purple-700"
+                  value={`${data.profitability.inventoryUnits}`}
+                  label="Unidades en stock"
+                />
+              </div>
+
+              {data.profitability.itemsWithoutCost > 0 && (
+                <div className="mb-4 px-4 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-sm">
+                  {data.profitability.itemsWithoutCost} unidades vendidas sin costo registrado — la utilidad real puede ser diferente.
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Most profitable */}
+                <Card className="p-5">
+                  <h3 className="text-sm font-semibold text-dm-text mb-3">Más rentables</h3>
+                  {data.profitability.mostProfitable.length === 0 ? (
+                    <p className="text-sm text-dm-text-muted">Sin datos de costo</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {data.profitability.mostProfitable.map((p) => (
+                        <div key={p.productId} className="flex items-center justify-between gap-2 text-sm">
+                          <span className="truncate max-w-[200px]">{p.title}</span>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span className="text-xs text-dm-text-muted">{p.quantity} uds</span>
+                            <span className="font-semibold text-green-600">{formatPrice(p.profit)}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+
+                {/* Products at loss */}
+                <Card className="p-5">
+                  <h3 className="text-sm font-semibold text-dm-text mb-3">
+                    Productos con pérdida
+                    {data.profitability.productsAtLoss.length > 0 && (
+                      <span className="ml-2 text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full">
+                        {data.profitability.productsAtLoss.length}
+                      </span>
+                    )}
+                  </h3>
+                  {data.profitability.productsAtLoss.length === 0 ? (
+                    <p className="text-sm text-green-600">Sin productos con pérdida</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {data.profitability.productsAtLoss.map((p) => (
+                        <div key={p.productId} className="flex items-center justify-between gap-2 text-sm">
+                          <span className="truncate max-w-[200px]">{p.title}</span>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span className="text-xs text-dm-text-muted">{p.quantity} uds</span>
+                            <span className="font-semibold text-red-600">{formatPrice(p.profit)}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              </div>
+
+              {/* Rentabilidad por canal */}
+              {data.profitability.byChannel && Object.keys(data.profitability.byChannel).length > 0 && (
+                <Card className="p-5 mt-6">
+                  <h3 className="text-sm font-semibold text-dm-text mb-3">Publicaciones por canal</h3>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="text-xs text-gray-500 border-b">
+                          <th className="text-left py-2">Canal</th>
+                          <th className="text-right py-2">Publicaciones</th>
+                          <th className="text-right py-2">Comisión est.</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(data.profitability.byChannel).map(([platform, ch]) => (
+                          <tr key={platform} className="border-b last:border-0">
+                            <td className="py-2 font-medium capitalize">{platform}</td>
+                            <td className="text-right">{ch.listings}</td>
+                            <td className="text-right text-gray-500">
+                              {ch.commission > 0 ? formatPrice(ch.commission) : "—"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              )}
+            </>
+          )}
         </>
       )}
     </div>

@@ -10,9 +10,11 @@ const updateSchema = z.object({
   description: z.string().optional(),
   price: z.number().positive().optional(),
   salePrice: z.number().positive().optional().nullable(),
+  costPrice: z.number().min(0).optional().nullable(),
   category: z.string().min(1).optional(),
   status: z.enum(["ACTIVE", "PAUSED", "SOLD", "OUT_OF_STOCK"]).optional(),
   stock: z.number().int().min(0).optional(),
+  lowStockThreshold: z.number().int().min(0).optional(),
   season: z.string().optional(),
   condition: z.enum(["new", "used"]).optional(),
   /** Restaurar producto eliminado lógicamente (solo CATALOG_MANAGER y ADMIN). */
@@ -44,7 +46,21 @@ export async function GET(
       return NextResponse.json({ error: "Producto no encontrado" }, { status: 404 });
     }
 
-    return NextResponse.json(product);
+    // Calcular stock reservado (pedidos pending/preparing)
+    const reserved = await db.orderItem.aggregate({
+      where: {
+        productId: id,
+        order: { status: { in: ["pending", "preparing"] } },
+      },
+      _sum: { quantity: true },
+    });
+    const reservedStock = reserved._sum.quantity ?? 0;
+
+    return NextResponse.json({
+      ...product,
+      reservedStock,
+      availableStock: product.stock - reservedStock,
+    });
   } catch (error) {
     console.error("Error fetching product:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al obtener producto" }, { status: 500 });
@@ -75,7 +91,7 @@ export async function PUT(
     }
 
     // Cargar estado actual para auditoría y lógica de restauración
-    const current = await db.product.findUnique({ where: { id }, select: { price: true, stock: true, deletedAt: true, disfracesMaryCopyId: true, status: true } });
+    const current = await db.product.findUnique({ where: { id }, select: { price: true, salePrice: true, costPrice: true, stock: true, deletedAt: true, disfracesMaryCopyId: true, status: true } });
     if (!current) {
       return NextResponse.json({ error: "Producto no encontrado" }, { status: 404 });
     }
@@ -152,6 +168,41 @@ export async function PUT(
           db.productAuditLog.create({ data: entry })
         )
       );
+    }
+
+    // ── Movimiento de inventario ────────────────────────────────────────────
+    if (data.stock !== undefined && data.stock !== current.stock) {
+      const quantity = data.stock - current.stock;
+      await db.inventoryMovement.create({
+        data: {
+          productId: id,
+          type: quantity > 0 ? "in" : quantity < 0 ? "out" : "adjustment",
+          quantity,
+          previousStock: current.stock,
+          newStock: data.stock,
+          reason: "adjustment",
+          notes: "Ajuste desde edición de producto",
+          createdById: userId,
+        },
+      });
+    }
+
+    // ── Historial de precios ─────────────────────────────────────────────────
+    const priceChanged = (data.price !== undefined && data.price !== current.price)
+      || (data.salePrice !== undefined && data.salePrice !== current.salePrice)
+      || (data.costPrice !== undefined && data.costPrice !== current.costPrice);
+
+    if (priceChanged) {
+      await db.priceHistory.create({
+        data: {
+          productId: id,
+          price: product.price,
+          salePrice: product.salePrice,
+          costPrice: product.costPrice,
+          source: "manual",
+          changedById: userId,
+        },
+      });
     }
 
     // ── Sincronización con Disfraces Mary ─────────────────────────────────────

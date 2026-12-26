@@ -61,6 +61,7 @@ export default function NewProductPage() {
     description: "",
     price: "",
     salePrice: "",
+    costPrice: "",
     category: "Disfraces",
     status: "ACTIVE",
     stock: "0",
@@ -101,6 +102,7 @@ export default function NewProductPage() {
           ...form,
           price: parseFloat(form.price),
           salePrice: form.salePrice ? parseFloat(form.salePrice) : null,
+          costPrice: form.costPrice ? parseFloat(form.costPrice) : null,
           stock: parseInt(form.stock),
         }),
       });
@@ -212,7 +214,7 @@ export default function NewProductPage() {
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="price">Precio (MXN) *</Label>
                 <Input
@@ -236,6 +238,18 @@ export default function NewProductPage() {
                   placeholder="300"
                   value={form.salePrice}
                   onChange={(e) => setForm({ ...form, salePrice: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="costPrice">Costo</Label>
+                <Input
+                  id="costPrice"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="Opcional"
+                  value={form.costPrice}
+                  onChange={(e) => setForm({ ...form, costPrice: e.target.value })}
                 />
               </div>
               <div className="space-y-2">

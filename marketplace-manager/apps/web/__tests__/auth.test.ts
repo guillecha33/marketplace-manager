@@ -41,6 +41,20 @@ const mockDb = {
 };
 vi.mock("@/lib/db", () => ({ db: mockDb }));
 
+vi.mock("@/lib/store-sync", () => ({
+  getSyncStatus: vi.fn().mockResolvedValue({
+    lastPull: null, lastPush: null,
+    totalSynced: 0, pendingSync: 0,
+    recentErrors: 0, totalProducts: 0,
+  }),
+}));
+
+vi.mock("@/lib/disfraces-mary-sync", () => ({
+  processSyncQueue: vi.fn().mockResolvedValue({ processed: 0, failed: 0 }),
+  syncCreateProduct: vi.fn(),
+  syncUpdateProduct: vi.fn(),
+}));
+
 // ─── Importar handlers después de los mocks ───────────────────────────────────
 const { GET: getProducts, POST: postProduct } = await import("../app/api/products/route");
 const { GET: getSyncStatus, POST: processSyncQueue } = await import("../app/api/sync/status/route");

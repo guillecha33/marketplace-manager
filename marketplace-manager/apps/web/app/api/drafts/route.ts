@@ -8,6 +8,7 @@ const draftSchema = z.object({
   title: z.string().min(1),
   description: z.string().min(1),
   templateId: z.string().optional().nullable(),
+  platform: z.enum(["facebook", "mercadolibre", "web", "general"]).optional().default("facebook"),
 });
 
 export async function GET(request: NextRequest) {

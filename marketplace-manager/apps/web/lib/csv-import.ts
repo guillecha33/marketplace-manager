@@ -9,6 +9,7 @@ export const COLUMN_MAP: Record<string, string[]> = {
   description: ["description", "descripcion", "Descripción", "detalle"],
   stock: ["stock", "existencia", "cantidad", "inventory"],
   salePrice: ["sale_price", "precio_oferta", "precio_descuento", "oferta"],
+  costPrice: ["cost_price", "costo_adquisicion", "costo_producto", "cost", "precio_costo"],
   season: ["season", "temporada", "Temporada"],
   condition: ["condition", "condicion", "condición", "Condición", "estado_producto"],
 };
@@ -75,6 +76,9 @@ export function normalizeRow(
     description: mapped.description?.trim() || "",
     price: parseFloat(validated.price),
     salePrice: salePriceRaw && salePriceRaw !== "" ? parseFloat(salePriceRaw) : null,
+    costPrice: mapped.costPrice && mapped.costPrice.trim() !== "" && !isNaN(parseFloat(mapped.costPrice))
+      ? parseFloat(mapped.costPrice)
+      : null,
     category: mapped.category?.trim() || "General",
     season: normalizeSeason(mapped.season?.trim() ?? ""),
     status: "ACTIVE",

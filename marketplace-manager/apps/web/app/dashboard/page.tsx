@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Package, Send, Wand2, BarChart3, Plus, Smartphone, ArrowRight, PauseCircle, RefreshCw, AlertTriangle } from "lucide-react";
+import { Package, Send, Wand2, BarChart3, Plus, Smartphone, ArrowRight, PauseCircle, RefreshCw, AlertTriangle, MessageSquare, ScanBarcode } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { formatPrice } from "@/lib/utils";
 
@@ -13,6 +13,8 @@ interface Stats {
   sold: number;
   outOfStock: number;
   totalStock: number;
+  reservedStock?: number;
+  availableStock?: number;
 }
 
 interface Product {
@@ -62,6 +64,7 @@ export default function DashboardPage() {
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [processingSync, setProcessingSync] = useState(false);
+  const [stockAlerts, setStockAlerts] = useState<{ outOfStock: number; lowStock: number; noMovement: number } | null>(null);
 
   useEffect(() => {
     fetch("/api/stats")
@@ -74,6 +77,13 @@ export default function DashboardPage() {
       .then((data: { products: Product[] } | Product[]) => {
         const list = Array.isArray(data) ? data : data.products;
         setRecent(list.slice(0, 5));
+      })
+      .catch(() => {});
+
+    fetch("/api/inventory/alerts")
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => {
+        if (data) setStockAlerts({ outOfStock: data.outOfStock, lowStock: data.lowStock, noMovement: data.noMovement });
       })
       .catch(() => {});
 
@@ -153,6 +163,27 @@ export default function DashboardPage() {
         </div>
       )}
 
+      {/* Alertas de stock */}
+      {stockAlerts && (stockAlerts.outOfStock > 0 || stockAlerts.lowStock > 0) && (
+        <Link
+          href="/inventory"
+          className={`flex items-center gap-2 px-4 py-3 rounded-lg border ${
+            stockAlerts.outOfStock > 0 ? "bg-red-50 border-red-200" : "bg-amber-50 border-amber-200"
+          }`}
+        >
+          <AlertTriangle className={`h-4 w-4 ${stockAlerts.outOfStock > 0 ? "text-red-600" : "text-amber-600"}`} />
+          <span className="text-sm font-medium text-dm-text">
+            {stockAlerts.outOfStock > 0 && (
+              <span className="text-red-600">{stockAlerts.outOfStock} agotado{stockAlerts.outOfStock !== 1 ? "s" : ""}</span>
+            )}
+            {stockAlerts.outOfStock > 0 && stockAlerts.lowStock > 0 && " · "}
+            {stockAlerts.lowStock > 0 && (
+              <span className="text-amber-600">{stockAlerts.lowStock} con stock bajo</span>
+            )}
+          </span>
+        </Link>
+      )}
+
       {/* Accesos rápidos */}
       <div>
         <h2 className="text-sm font-medium text-dm-text-muted uppercase tracking-wider mb-3">
@@ -196,6 +227,26 @@ export default function DashboardPage() {
             <div>
               <p className="text-sm font-medium text-dm-text">Ver inventario</p>
               <p className="text-xs text-dm-text-muted">Existencias por talla</p>
+            </div>
+            <ArrowRight className="h-4 w-4 text-dm-border-strong ml-auto group-hover:text-dm-gold transition-colors" />
+          </Link>
+          <Link href="/assistant" className="card-base p-4 flex items-center gap-3 hover:shadow-dm-md transition-shadow group">
+            <div className="w-9 h-9 rounded-lg bg-purple-100 flex items-center justify-center">
+              <MessageSquare className="h-4 w-4 text-purple-600" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-dm-text">Asistente IA</p>
+              <p className="text-xs text-dm-text-muted">Consulta con lenguaje natural</p>
+            </div>
+            <ArrowRight className="h-4 w-4 text-dm-border-strong ml-auto group-hover:text-dm-gold transition-colors" />
+          </Link>
+          <Link href="/scan" className="card-base p-4 flex items-center gap-3 hover:shadow-dm-md transition-shadow group">
+            <div className="w-9 h-9 rounded-lg bg-blue-100 flex items-center justify-center">
+              <ScanBarcode className="h-4 w-4 text-blue-600" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-dm-text">Escáner</p>
+              <p className="text-xs text-dm-text-muted">Buscar por código de barras</p>
             </div>
             <ArrowRight className="h-4 w-4 text-dm-border-strong ml-auto group-hover:text-dm-gold transition-colors" />
           </Link>

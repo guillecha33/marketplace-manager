@@ -27,6 +27,7 @@ interface Draft {
   id: string;
   title: string;
   description: string;
+  platform?: string;
   generatedAt: string;
   product: {
     id: string;
@@ -39,6 +40,26 @@ interface Draft {
   template?: { name: string } | null;
 }
 
+const PLATFORM_LABELS: Record<string, string> = {
+  facebook: "Facebook",
+  mercadolibre: "MercadoLibre",
+  web: "Tienda Web",
+  general: "General",
+};
+
+const PLATFORM_COLORS: Record<string, string> = {
+  facebook: "bg-blue-100 text-blue-700",
+  mercadolibre: "bg-yellow-100 text-yellow-800",
+  web: "bg-green-100 text-green-700",
+  general: "bg-gray-100 text-gray-700",
+};
+
+const PLATFORM_URLS: Record<string, { href: string; label: string }> = {
+  facebook: { href: "https://www.facebook.com/marketplace/create/item", label: "Abrir Facebook Marketplace" },
+  mercadolibre: { href: "https://www.mercadolibre.com.mx/publicar", label: "Abrir MercadoLibre" },
+  web: { href: "https://www.disfracesmary.com/admin/products", label: "Abrir Admin Tienda" },
+};
+
 interface ActiveGroup {
   id: string;
   name: string;
@@ -50,7 +71,7 @@ export default function PublisherPage() {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDraft, setSelectedDraft] = useState<Draft | null>(null);
-  const [fbUrl, setFbUrl] = useState("");
+  const [publishUrl, setPublishUrl] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [sharingPhotos, setSharingPhotos] = useState(false);
   const [visiblePhoto, setVisiblePhoto] = useState(0);
@@ -91,7 +112,7 @@ export default function PublisherPage() {
 
   const handleSelectDraft = (draft: Draft) => {
     setSelectedDraft(draft);
-    setFbUrl("");
+    setPublishUrl("");
     setVisiblePhoto(0);
     setSelectedGroups(new Set());
     setChecklist({ titleCopied: false, descCopied: false, photosReady: false, priceVerified: false });
@@ -182,14 +203,17 @@ export default function PublisherPage() {
     setVisiblePhoto(index);
   };
 
+  const draftPlatform = selectedDraft?.platform || "facebook";
+
   const handleConfirm = async () => {
     if (!selectedDraft) return;
-    if (!fbUrl) {
-      toast({ title: "Ingresa la URL de Facebook", variant: "destructive", duration: 3000 });
+    if (!publishUrl) {
+      toast({ title: "Ingresa la URL de la publicación", variant: "destructive", duration: 3000 });
       return;
     }
 
     setConfirming(true);
+    const isFb = draftPlatform === "facebook";
     try {
       const res = await fetch("/api/listings", {
         method: "POST",
@@ -197,12 +221,27 @@ export default function PublisherPage() {
         body: JSON.stringify({
           productId: selectedDraft.product.id,
           draftId: selectedDraft.id,
-          fbUrl,
+          fbUrl: isFb ? publishUrl : null,
+          externalUrl: !isFb ? publishUrl : null,
+          platform: draftPlatform,
           status: "PUBLISHED",
         }),
       });
 
-      if (!res.ok) throw new Error("Error al confirmar");
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => null);
+        if (res.status === 409 && errorData?.duplicate) {
+          toast({
+            title: "Publicación duplicada",
+            description: errorData.error || "Este producto ya está publicado en esta plataforma",
+            variant: "destructive",
+            duration: 5000,
+          });
+          setConfirming(false);
+          return;
+        }
+        throw new Error("Error al confirmar");
+      }
 
       const listing = await res.json() as { id: string };
 
@@ -250,6 +289,38 @@ export default function PublisherPage() {
     }
   };
 
+  const [addingToQueue, setAddingToQueue] = useState(false);
+
+  const handleAddToQueue = async () => {
+    if (!selectedDraft) return;
+    setAddingToQueue(true);
+    try {
+      const res = await fetch("/api/publish-queue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId: selectedDraft.product.id,
+          draftId: selectedDraft.id,
+          platform: draftPlatform,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        if (res.status === 409 && data?.duplicate) {
+          toast({ title: "Ya en cola", description: data.error, variant: "destructive", duration: 4000 });
+        } else {
+          throw new Error();
+        }
+        return;
+      }
+      toast({ title: "Agregado a la cola", description: `${selectedDraft.product.title} será publicado en ${PLATFORM_LABELS[draftPlatform]}`, duration: 3000 });
+    } catch {
+      toast({ title: "Error", description: "No se pudo agregar a la cola", variant: "destructive", duration: 3000 });
+    } finally {
+      setAddingToQueue(false);
+    }
+  };
+
   const hasPublishedListing = selectedDraft?.product?.listings?.some(
     (l) => l.status === "PUBLISHED"
   );
@@ -267,7 +338,7 @@ export default function PublisherPage() {
     <div className="page-padding max-w-screen-xl mx-auto">
       <PageHeader
         title="Preparador"
-        subtitle="Prepara y confirma tus publicaciones de Facebook Marketplace"
+        subtitle="Prepara y confirma tus publicaciones en múltiples canales"
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -319,10 +390,17 @@ export default function PublisherPage() {
                       <div className="flex-1 min-w-0">
                         <p className="text-xs text-dm-text-muted">{draft.product.title}</p>
                         <p className="text-sm font-medium text-dm-text line-clamp-1">{draft.title}</p>
-                        <p className="text-xs text-dm-text-muted mt-1">
-                          {formatDate(draft.generatedAt)}
-                          {draft.template && ` · ${draft.template.name}`}
-                        </p>
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <p className="text-xs text-dm-text-muted">
+                            {formatDate(draft.generatedAt)}
+                            {draft.template && ` · ${draft.template.name}`}
+                          </p>
+                          {draft.platform && draft.platform !== "facebook" && (
+                            <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${PLATFORM_COLORS[draft.platform] || PLATFORM_COLORS.general}`}>
+                              {PLATFORM_LABELS[draft.platform] || draft.platform}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <button
                         onClick={(e) => handleDeleteDraft(draft.id, e)}
@@ -521,35 +599,46 @@ export default function PublisherPage() {
                   ))}
                 </div>
 
-                {/* Open FB */}
-                <a
-                  href="https://www.facebook.com/marketplace/create/item"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 w-full h-11 rounded-md border border-dm-border text-dm-text-muted active:text-dm-text active:bg-dm-surface-2 text-sm font-medium transition-colors"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  Abrir Facebook Marketplace
-                </a>
+                {/* Platform badge */}
+                {draftPlatform !== "facebook" && (
+                  <div className="flex items-center gap-2">
+                    <span className={`text-xs px-2 py-1 rounded font-medium ${PLATFORM_COLORS[draftPlatform] || PLATFORM_COLORS.general}`}>
+                      {PLATFORM_LABELS[draftPlatform] || draftPlatform}
+                    </span>
+                  </div>
+                )}
 
-                {/* FB URL */}
+                {/* Open platform */}
+                {PLATFORM_URLS[draftPlatform] && (
+                  <a
+                    href={PLATFORM_URLS[draftPlatform].href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-center gap-2 w-full h-11 rounded-md border border-dm-border text-dm-text-muted active:text-dm-text active:bg-dm-surface-2 text-sm font-medium transition-colors"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    {PLATFORM_URLS[draftPlatform].label}
+                  </a>
+                )}
+
+                {/* Publish URL */}
                 <div className="space-y-2">
-                  <Label htmlFor="fbUrl" className="text-dm-text-muted text-xs uppercase tracking-wide">
-                    URL de la publicación en Facebook
+                  <Label htmlFor="publishUrl" className="text-dm-text-muted text-xs uppercase tracking-wide">
+                    URL de la publicación
                   </Label>
                   <Input
-                    id="fbUrl"
+                    id="publishUrl"
                     type="url"
                     inputMode="url"
-                    placeholder="https://www.facebook.com/marketplace/item/..."
-                    value={fbUrl}
-                    onChange={(e) => setFbUrl(e.target.value)}
+                    placeholder={draftPlatform === "mercadolibre" ? "https://articulo.mercadolibre.com.mx/..." : draftPlatform === "web" ? "https://www.disfracesmary.com/..." : "https://www.facebook.com/marketplace/item/..."}
+                    value={publishUrl}
+                    onChange={(e) => setPublishUrl(e.target.value)}
                     className="input-base h-11 text-base"
                   />
                 </div>
 
                 {/* Groups */}
-                {activeGroups.length > 0 && (
+                {activeGroups.length > 0 && draftPlatform === "facebook" && (
                   <div className="space-y-2">
                     <Label className="text-dm-text-muted text-xs uppercase tracking-wide">
                       Grupos donde publicaste
@@ -576,15 +665,26 @@ export default function PublisherPage() {
                   </div>
                 )}
 
-                {/* Confirm */}
-                <Button
-                  onClick={handleConfirm}
-                  disabled={confirming || !fbUrl}
-                  className="w-full h-12 bg-dm-gold active:bg-dm-gold-dark text-white border-0 text-base font-semibold"
-                >
-                  <CheckCircle2 className="h-5 w-5 mr-2" />
-                  {confirming ? "Confirmando..." : "Confirmar publicado"}
-                </Button>
+                {/* Actions */}
+                <div className="flex gap-2">
+                  <Button
+                    onClick={handleAddToQueue}
+                    disabled={addingToQueue}
+                    variant="outline"
+                    className="flex-1 h-12 border-dm-border text-dm-text text-sm font-medium"
+                  >
+                    <Package className="h-4 w-4 mr-2" />
+                    {addingToQueue ? "Agregando..." : "Agregar a cola"}
+                  </Button>
+                  <Button
+                    onClick={handleConfirm}
+                    disabled={confirming || !publishUrl}
+                    className="flex-1 h-12 bg-dm-gold active:bg-dm-gold-dark text-white border-0 text-base font-semibold"
+                  >
+                    <CheckCircle2 className="h-5 w-5 mr-2" />
+                    {confirming ? "Confirmando..." : "Confirmar"}
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           ) : (

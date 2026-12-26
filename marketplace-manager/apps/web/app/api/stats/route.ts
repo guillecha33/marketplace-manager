@@ -7,7 +7,7 @@ export async function GET() {
   if (s instanceof Response) return s;
 
   try {
-    const [counts, stockAgg] = await Promise.all([
+    const [counts, stockAgg, reservedItems] = await Promise.all([
       db.product.groupBy({
         by: ["status"],
         where: { deletedAt: null },
@@ -17,6 +17,14 @@ export async function GET() {
         where: { deletedAt: null },
         _sum: { stock: true },
       }),
+      // Stock reservado: items de pedidos pending/preparing
+      db.orderItem.aggregate({
+        where: {
+          order: { status: { in: ["pending", "preparing"] } },
+          productId: { not: null },
+        },
+        _sum: { quantity: true },
+      }),
     ]);
 
     const byStatus = Object.fromEntries(
@@ -24,6 +32,8 @@ export async function GET() {
     );
 
     const total = counts.reduce((acc, r) => acc + r._count._all, 0);
+    const totalStock = stockAgg._sum.stock ?? 0;
+    const reservedStock = reservedItems._sum.quantity ?? 0;
 
     return NextResponse.json({
       total,
@@ -31,7 +41,9 @@ export async function GET() {
       paused: byStatus["PAUSED"] ?? 0,
       sold: byStatus["SOLD"] ?? 0,
       outOfStock: byStatus["OUT_OF_STOCK"] ?? 0,
-      totalStock: stockAgg._sum.stock ?? 0,
+      totalStock,
+      reservedStock,
+      availableStock: totalStock - reservedStock,
     });
   } catch (error) {
     console.error("Error fetching stats:", error instanceof Error ? error.message : String(error));

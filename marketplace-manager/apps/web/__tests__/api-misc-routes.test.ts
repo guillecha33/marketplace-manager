@@ -45,6 +45,9 @@ const mockDb = {
     create: vi.fn(),
     deleteMany: vi.fn(),
   },
+  orderItem: {
+    aggregate: vi.fn().mockResolvedValue({ _sum: { quantity: 0 } }),
+  },
 };
 vi.mock("@/lib/db", () => ({ db: mockDb }));
 
@@ -218,7 +221,7 @@ describe("GET /api/templates", () => {
 
   it("sin sesión → 401", async () => {
     mockUnauthenticated();
-    const res = await templatesGET();
+    const res = await templatesGET(new NextRequest("http://localhost:3000/api/templates"));
     expect(res.status).toBe(401);
     mockAuthenticatedSession();
   });
@@ -228,7 +231,7 @@ describe("GET /api/templates", () => {
       { id: "t1", name: "Básica", titleTpl: "{{title}}", descTpl: "Desc" },
     ]);
 
-    const res = await templatesGET();
+    const res = await templatesGET(new NextRequest("http://localhost:3000/api/templates"));
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data).toHaveLength(1);

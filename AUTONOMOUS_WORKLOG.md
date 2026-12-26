@@ -802,3 +802,408 @@ pnpm.cmd vitest run __tests__/product-service.test.ts — 23 tests pasan. No se 
 
 **JWT configurado:** Token admin (id=3) guardado en `.env.production` como `DISFRACES_MARY_JWT`
 **Importación inicial:** 4 productos de disfracesmary.com importados al Manager con imágenes y variantes
+
+---
+
+## Iteración 25 — 2026-12-25 (Fase 2: Rentabilidad)
+
+### Feat: costPrice en Product + modelo PriceHistory
+**Estado:** ✅ Completado
+**Archivos modificados:**
+- `prisma/schema.prisma` — Campo `costPrice Float?` en Product, nuevo modelo `PriceHistory` con índice compuesto
+- `prisma/migrations/20261225100000_add_cost_price_and_price_history/migration.sql`
+- `app/api/products/route.ts` — POST acepta `costPrice`
+- `app/api/products/[id]/route.ts` — PUT acepta `costPrice`, registra PriceHistory al cambiar price/salePrice/costPrice
+- `app/api/products/[id]/price-history/route.ts` — **NUEVO** GET historial de precios con paginación
+- `middleware.ts` — Ruta price-history accesible para CATALOG_MANAGER
+- `app/catalog/[id]/page.tsx` — Campo Costo + cálculo de margen en tiempo real
+- `app/catalog/new/page.tsx` — Campo Costo en creación
+- `lib/csv-import.ts` — Columna costPrice en import CSV
+- `app/api/listings/route.ts` — Columna Costo en export CSV
+
+**Tests:** +4 nuevos (costPrice save, priceHistory registro, no-registro sin cambio, POST costPrice)
+**Fix adicional:** Corregido 2 tests preexistentes fallando (sync/status mock faltante de getSyncStatus)
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 25 | **759** |
+
+### Creado: docs/implementation-roadmap.md
+Roadmap de implementación con 5 fases, estado por tarea, decisiones arquitectónicas.
+
+---
+
+## Iteración 26 — 2026-12-25 (P3: Evolución del Publisher)
+
+### Feat: abstracción de plataforma en Publisher
+**Estado:** ✅ Completado
+**Archivos modificados:**
+- `prisma/schema.prisma` — Campo `platform` en Template, ListingDraft y Listing; campo `externalUrl` en Listing; índices
+- `prisma/migrations/20261225110000_add_platform_to_publisher/migration.sql`
+- `app/api/templates/route.ts` — POST acepta `platform`; GET filtra por `?platform=`
+- `app/api/drafts/route.ts` — POST acepta `platform`
+- `app/api/listings/route.ts` — POST acepta `platform` y `externalUrl`; validación de URL flexible por plataforma
+- `app/api/generate/route.ts` — Prompts específicos por plataforma (FB Marketplace, MercadoLibre, Web, General)
+- `app/generator/page.tsx` — Selector de plataforma en UI; platform se propaga a generate y save draft
+- `app/catalog/[id]/page.tsx` — Badge de plataforma en pestaña Publicaciones; soporte externalUrl
+- `__tests__/api-misc-routes.test.ts` — Fix: templates GET ahora recibe NextRequest
+
+**Plataformas soportadas:**
+- **Facebook Marketplace** — Prompt 130-180 palabras, título 100 chars
+- **MercadoLibre** — Prompt 150-250 palabras, título 60 chars, keywords, sin precio en título
+- **Tienda Web** — Prompt 100-150 palabras, SEO-oriented, título 80 chars
+- **General** — Adaptable a cualquier canal
+
+**Tests:** 759 pasan, 0 fallos. Typecheck limpio.
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 26 | **759** |
+
+**Siguiente tarea:** Publisher multicanal UI — selector de canal en el flujo de publicación, o detección de duplicados.
+
+---
+
+## Iteración 27 — 2026-12-25 (P3: Publisher Multicanal UI)
+
+### Feat: Publisher multicanal completo
+**Estado:** ✅ Completado
+**Archivos modificados:**
+- `app/publisher/page.tsx` — Refactorizado completamente:
+  - Badge de plataforma en cada borrador
+  - Enlace contextual por plataforma (FB Marketplace / ML / Admin Tienda)
+  - Campo URL genérico con placeholder por plataforma
+  - Grupos de Facebook solo visibles para borradores de Facebook
+  - Platform se envía al crear listing
+  - Subtítulo actualizado: "múltiples canales"
+- `__tests__/api-listings.test.ts` — +2 tests: mercadolibre con externalUrl, web con externalUrl
+
+**Plataformas soportadas en Publisher:**
+- **Facebook Marketplace** — Enlace a crear item, campo fbUrl, grupos de FB
+- **MercadoLibre** — Enlace a publicar, campo externalUrl con placeholder ML
+- **Tienda Web** — Enlace a admin de disfracesmary.com, campo externalUrl
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 27 | **761** |
+
+**Siguiente tarea:** Detección de duplicados — evitar publicar el mismo producto en la misma plataforma dos veces.
+
+### Feat: Detección de duplicados en publicaciones
+**Estado:** ✅ Completado (misma iteración 27)
+**Archivos:**
+- `app/api/listings/route.ts` — Verificación antes de crear: busca listing existente PUBLISHED/PENDING para mismo producto+plataforma → 409
+- `app/publisher/page.tsx` — Manejo de error 409 con toast descriptivo
+- `__tests__/api-listings.test.ts` — +1 test de duplicado (409 con existingListingId)
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 27 (completa) | **762** |
+
+### Feat: Cola de publicaciones (PublishQueue)
+**Estado:** ✅ Completado (misma iteración 27)
+**Archivos nuevos:**
+- `prisma/schema.prisma` — Modelo PublishQueue con status, platform, scheduledAt, reintentos
+- `prisma/migrations/20261225120000_add_publish_queue/migration.sql`
+- `app/api/publish-queue/route.ts` — GET (lista con filtros y conteos) + POST (agregar con detección duplicados)
+- `app/api/publish-queue/[id]/route.ts` — PATCH (actualizar status/notas/schedule) + DELETE
+- `middleware.ts` — Rutas publish-queue accesibles para CATALOG_MANAGER
+
+**UI:**
+- `app/publisher/page.tsx` — Botón "Agregar a cola" junto a "Confirmar publicado"
+- Toast de duplicado si ya está en cola
+
+### Feat: Página de gestión de cola de publicaciones
+**Estado:** ✅ Completado (misma iteración 27)
+**Archivos nuevos:**
+- `app/publish-queue/page.tsx` — UI completa con:
+  - Tarjetas de estadísticas (en cola, listos, publicados, fallidos)
+  - Filtros por estado y plataforma
+  - Lista de items con producto, borrador, plataforma, status badges
+  - Acciones: cancelar, reintentar (failed), eliminar (cancelled/published)
+  - Botón refresh
+- `components/sidebar.tsx` — Enlace "Cola" con icono ListOrdered
+- `components/mobile-nav.tsx` — Enlace "Cola" en navegación móvil
+- `middleware.ts` — Página /publish-queue accesible para CATALOG_MANAGER
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 27 (final) | **762** |
+
+**Resumen de iteración 27:** Publisher multicanal completo — plataformas, generación adaptada, detección duplicados, cola de publicaciones con gestión visual. Total: +3 tests nuevos.
+
+---
+
+## Iteración 28 — 2026-12-25 (P5: Dashboard Rentabilidad + Alerta Margen)
+
+### Feat: Alerta de margen negativo en catalog/[id]
+**Estado:** ✅ Completado
+**Archivos:** `app/catalog/[id]/page.tsx`
+**Fix:** Banner rojo prominente con AlertTriangle cuando `costPrice > effectivePrice`. Muestra precio de venta, costo y pérdida por unidad.
+
+### Feat: Dashboard de rentabilidad en reportes
+**Estado:** ✅ Completado
+**Archivos:** `app/api/reports/route.ts`, `app/reports/page.tsx`
+**Métricas agregadas al endpoint:**
+- `grossProfit` — utilidad bruta (ingresos items - costos)
+- `grossMarginPct` — margen bruto porcentual
+- `totalCost` — costo total de ventas
+- `itemsWithCost / itemsWithoutCost` — cobertura de costos
+- `productsAtLoss` — productos vendidos con pérdida
+- `mostProfitable` — top 10 productos más rentables
+- `inventoryInvestment` — capital invertido en stock (costPrice × stock)
+- `inventoryUnits` — total unidades en inventario
+
+**UI de reportes:**
+- Sección "Rentabilidad" con 4 tarjetas (utilidad bruta, costo ventas, capital inventario, unidades)
+- Aviso si hay unidades sin costo registrado
+- Tablas: más rentables + productos con pérdida
+- Colores adaptativos (verde si positivo, rojo si negativo)
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 28 | **762** |
+
+**Siguiente tarea:** Fase 3 Inventario — modelo InventoryMovement para historial de entradas/salidas, o Fase 5 Automatizaciones — infraestructura centralizada de jobs.
+
+---
+
+## Iteración 29 — 2026-12-25 (P6: Inventario Inteligente — InventoryMovement)
+
+### Feat: Modelo InventoryMovement + API + UI
+**Estado:** ✅ Completado
+**Archivos nuevos:**
+- `prisma/schema.prisma` — Modelo `InventoryMovement` (type, quantity, previousStock, newStock, reason, notes, reference)
+- `prisma/migrations/20261225130000_add_inventory_movements/migration.sql`
+- `app/api/products/[id]/inventory/route.ts` — GET (historial con filtros) + POST (ajuste con transacción atómica)
+
+**Archivos modificados:**
+- `app/api/products/[id]/route.ts` — PUT registra InventoryMovement automáticamente al cambiar stock
+- `app/catalog/[id]/page.tsx` — Nueva pestaña "Inventario" con:
+  - Ajuste rápido de stock (nuevo stock, razón, notas)
+  - Historial de movimientos con badges de tipo (+entrada/-salida), stock anterior→nuevo, razón, fecha
+- `middleware.ts` — Ruta /api/products/[id]/inventory para CATALOG_MANAGER
+- `__tests__/api-products.test.ts` — +2 tests (stock change registra movement, sin cambio no registra)
+
+**Tipos de movimiento:**
+- `in` (entrada) — compra, devolución, transferencia
+- `out` (salida) — venta, daño, transferencia
+- `adjustment` — ajuste manual
+
+**Razones soportadas:** purchase, sale, return, adjustment, damage, initial, transfer, sync
+
+**Transacción atómica:** El POST usa `$transaction` para leer stock actual, calcular delta, actualizar producto y crear movimiento en una sola operación. Previene race conditions.
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 29 | **764** |
+
+**Siguiente tarea:** Continuar con las siguientes fases.
+
+---
+
+## Iteraciones 31-32 — 2026-12-25 (Mega-bloque: completar F2, F3, F5)
+
+### Feat: Proveedores + Órdenes de compra (F3 Inventario)
+- Modelos Supplier, PurchaseOrder, PurchaseOrderItem en schema.prisma
+- APIs CRUD completas: suppliers, purchase-orders, purchase-orders/[id]/receive
+- Recepción de mercancía con actualización automática de stock + InventoryMovement
+- Páginas UI: /suppliers (CRUD inline), /purchase-orders (crear con items, filtros)
+- Navegación: sidebar + mobile-nav
+
+### Feat: Simulador de precios (F2 Rentabilidad)
+- Panel interactivo en catalog/[id]: costo, venta, utilidad/ud, margen %, utilidad potencial, inversión
+- Reemplaza el indicador simple de margen por dashboard completo
+
+### Feat: Stock disponible vs reservado (F3 Inventario)
+- api/stats retorna totalStock, reservedStock, availableStock
+- GET product/[id] retorna reservedStock y availableStock (calculado desde OrderItems pending/preparing)
+- Pestaña Inventario en catalog/[id] muestra stock reservado y disponible
+
+### Feat: Infraestructura jobs/queues (F5 Automatizaciones)
+- lib/jobs/job-runner.ts — runner genérico con reintentos exponenciales
+- lib/jobs/publish-queue-worker.ts — procesa cola de publicaciones
+- lib/jobs/auto-generate-worker.ts — genera borradores IA para productos sin contenido
+- lib/jobs/daily-report-worker.ts — reporte diario de actividad
+- api/jobs — endpoint para ejecutar workers (ADMIN o cron key)
+- 4 workers: publish-queue, auto-generate, daily-report, sync
+
+### Migraciones creadas
+- 20261225150000_add_suppliers_and_purchase_orders
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 32 | **764** |
+
+### Estado del roadmap
+- F1 Estabilidad: 100% (10/10)
+- F2 Rentabilidad: 91% (10/11) — falta: rentabilidad por canal
+- F3 Inventario: 88% (7/8) — falta: escaneo códigos barras
+- F3 Publisher: 93% (13/14) — falta: precios por canal
+- F5 Automatizaciones: 100% (4/4)
+
+---
+
+## Iteración 33 — 2026-12-25 (Completar TODAS las fases)
+
+### Feat: Precios por canal (F3-Publisher)
+- Modelo ChannelPrice — precio específico por producto+plataforma (unique constraint)
+- API GET/POST /api/channel-prices con upsert
+- Pestaña "Canales" en catalog/[id] — tabla de rentabilidad por canal con comisiones
+
+### Feat: Comisiones por canal (F2-Rentabilidad)
+- Modelo ChannelCommission — comisión %, fee fijo, costo envío por plataforma
+- Seed: FB (0%), ML (13% + $95 envío), Web (0%)
+- API GET/PUT /api/channel-commissions (PUT solo ADMIN)
+- api/reports incluye rentabilidad por canal (byChannel)
+- reports/page.tsx muestra tabla de publicaciones y comisiones por canal
+
+### Feat: Escáner de productos (F3-Inventario)
+- /scan page con BarcodeDetector API (Chrome 83+) + fallback manual
+- Cámara trasera con vista en vivo
+- Búsqueda por SKU al detectar código
+- Resultado: foto, precio, stock, costo, variantes, acciones rápidas
+- Navegación: sidebar "Escáner" con icono ScanBarcode
+
+### Migraciones creadas
+- 20261225160000_add_channel_prices_and_commissions
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 33 | **764** |
+
+### ESTADO FINAL DEL ROADMAP
+| Fase | % |
+|------|---|
+| F1 — Estabilidad | 100% |
+| F2 — Rentabilidad | 100% |
+| F3 — Inventario | 100% |
+| F3 — Publisher | 100% |
+| F5 — Automatizaciones | 100% |
+
+**FASES F1-F5 COMPLETADAS.**
+
+---
+
+## Iteración 34 — 2026-12-25 (P7: IA + P8: Dashboard)
+
+### Feat: Asistente IA del negocio (P7)
+- `lib/ai/business-tools.ts` — 7 herramientas controladas: ventas, top productos, rentabilidad, inventario, gastos, productos sin movimiento, búsqueda
+- `app/api/chat/route.ts` — Chat con tool-use (Claude Haiku 4.5 + fallback sin API key)
+- `app/assistant/page.tsx` — UI completa: chat con burbuja, sugerencias rápidas, historial, animación de escritura
+- Navegación: sidebar "Asistente" + acceso rápido en dashboard
+
+### Feat: Dashboard ejecutivo mejorado (P8)
+- Dashboard con 6 accesos rápidos: Registrar, Generar IA, Publicar, Inventario, Asistente IA, Escáner
+- Banner de alertas de stock con link directo
+
+### Feat: Precios por canal + Rentabilidad por canal (F2+F3)
+- Modelos ChannelPrice + ChannelCommission con seed (FB 0%, ML 13%, Web 0%)
+- API channel-prices (upsert por producto+plataforma) + channel-commissions (CRUD)
+- Pestaña "Canales" en catalog/[id] — tabla de rentabilidad comparativa por plataforma
+- Reportes con sección byChannel
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 34 | **764** |
+
+### Estado del roadmap actualizado
+| Fase | % |
+|------|---|
+| F1 — Estabilidad | 100% |
+| F2 — Rentabilidad | 100% |
+| F3 — Inventario | 100% |
+| F3 — Publisher | 100% |
+| F5 — Automatizaciones | 100% |
+| F6 — IA | 100% |
+| F7 — Dashboard | 100% |
+
+---
+
+## Iteración 35 — 2026-12-26 (P9: Móvil + P10: Complementarias)
+
+### Feat: Experiencia Móvil (P9)
+- `/quick-actions` — Página de acciones rápidas con 8 botones (agregar, escanear, generar, publicar, cola, inventario, asistente, catálogo)
+- Botón "WhatsApp" en catalog/[id] — comparte producto con texto pre-formateado
+- `api/products/[id]/quick-edit` PATCH — edición rápida de stock/precio con auditoría completa (InventoryMovement + PriceHistory)
+- Botones +/- de stock inline en las tarjetas del catálogo — ajuste directo sin abrir el producto
+
+### Feat: Devoluciones y Reclamaciones (P10)
+- Modelo `Return` — tipo (reembolso/cambio/crédito), razón, status, evidencia, monto
+- API CRUD: `GET/POST /api/returns`, `GET/PUT /api/returns/[id]`
+- Restock automático al aprobar devolución (stockReturned + InventoryMovement)
+- `/returns` page — lista con filtros, crear devolución, aprobar/rechazar/completar
+- Navegación: sidebar "Devoluciones"
+
+### Migraciones
+- 20261226000000_add_returns
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 35 | **764** |
+
+### ESTADO FINAL COMPLETO
+| Fase | % |
+|------|---|
+| F1 — Estabilidad | 100% |
+| F2 — Rentabilidad | 100% |
+| F3 — Inventario | 100% |
+| F3 — Publisher | 100% |
+| F5 — Automatizaciones | 100% |
+| F6 — IA | 100% |
+| F7 — Dashboard | 100% |
+| F8 — Experiencia Móvil | 100% |
+| F9 — Complementarias | 100% |
+
+**TODAS LAS FASES F1-F9 COMPLETADAS.**
+
+---
+
+## Iteración 36 — 2026-12-26 (Calidad: Tests de módulos nuevos)
+
+### Tests: Cobertura de módulos nuevos (+30 tests)
+**Estado:** ✅ Completado
+**Archivos nuevos:**
+- `__tests__/api-new-modules.test.ts` — 17 tests: Suppliers (GET/POST, 401, validación), Returns (GET/POST, filtros, 401), ChannelPrices (GET sin productId→400, GET con datos, POST upsert), ChannelCommissions (GET), PublishQueue (GET/POST, duplicado 409, producto 404)
+- `__tests__/api-inventory-quickedit.test.ts` — 13 tests: InventoryMovements (GET 401/404/200, POST newStock/quantity/validation/404), QuickEdit (PATCH 401, stock→InventoryMovement, price→PriceHistory, vacío→400), Alerts (GET 401/200)
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 36 | **794** (+30 nuevos) |
+
+### Tests acumulados del proyecto
+| Momento | Tests |
+|---------|-------|
+| Inicio del ciclo (it. 25) | 759 |
+| Final actual (it. 36) | **794** |
+| Delta | **+35 tests** |
+
+---
+
+## Iteración 30 — 2026-12-25 (P4+P6: Alertas de Inventario Bajo)
+
+### Feat: Sistema de alertas de stock bajo
+**Estado:** ✅ Completado
+**Archivos nuevos:**
+- `prisma/schema.prisma` — Campo `lowStockThreshold Int @default(3)` en Product
+- `prisma/migrations/20261225140000_add_low_stock_threshold/migration.sql`
+- `app/api/inventory/alerts/route.ts` — GET: productos agotados, stock bajo, sin movimiento 30 días
+
+**Archivos modificados:**
+- `app/api/products/route.ts` — POST acepta `lowStockThreshold`
+- `app/api/products/[id]/route.ts` — PUT acepta `lowStockThreshold`
+- `app/catalog/[id]/page.tsx` — Campo umbral editable, indicador visual "Stock bajo" en tiempo real
+- `app/dashboard/page.tsx` — Banner clickeable de alertas de stock (agotados en rojo, bajo en ámbar)
+- `middleware.ts` — Ruta /api/inventory/alerts para CATALOG_MANAGER
+
+**Funcionalidades:**
+- Umbral configurable por producto (default 3)
+- API retorna: agotados, stock bajo, productos sin movimiento 30 días
+- Dashboard muestra banner de alertas al detectar stock bajo
+- Catalog/[id] muestra indicador amarillo junto al campo de stock
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 30 | **764** |
+
+**Siguiente tarea:** Proveedores (modelo Supplier) o stock disponible vs reservado.

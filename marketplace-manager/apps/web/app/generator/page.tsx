@@ -36,6 +36,7 @@ interface Template {
   id: string;
   name: string;
   category: string;
+  platform?: string;
 }
 
 interface GenerateResult {
@@ -60,6 +61,7 @@ export default function GeneratorPage() {
   const [newTplTitle, setNewTplTitle] = useState("");
   const [newTplDesc, setNewTplDesc] = useState("");
   const [savingTemplate, setSavingTemplate] = useState(false);
+  const [platform, setPlatform] = useState<"facebook" | "mercadolibre" | "web" | "general">("facebook");
 
   useEffect(() => {
     // Pre-seleccionar producto si viene por query param (desde catalog/[id])
@@ -113,6 +115,7 @@ export default function GeneratorPage() {
           description: selectedProduct.description,
           sizes,
           templateId: selectedTemplateId || null,
+          platform,
         }),
       });
 
@@ -147,6 +150,7 @@ export default function GeneratorPage() {
           title: variation.title,
           description: variation.description,
           templateId: selectedTemplateId || null,
+          platform,
         }),
       });
 
@@ -246,6 +250,21 @@ export default function GeneratorPage() {
                         {p.sku} — {p.title}
                       </SelectItem>
                     ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-dm-text-muted text-xs uppercase tracking-wide">Plataforma</Label>
+                <Select value={platform} onValueChange={(v) => setPlatform(v as typeof platform)}>
+                  <SelectTrigger className="border-dm-border">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="facebook">Facebook Marketplace</SelectItem>
+                    <SelectItem value="mercadolibre">MercadoLibre</SelectItem>
+                    <SelectItem value="web">Tienda Web</SelectItem>
+                    <SelectItem value="general">General</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

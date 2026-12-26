@@ -7,10 +7,16 @@ const listingSchema = z.object({
   productId: z.string(),
   draftId: z.string().optional().nullable(),
   fbUrl: z.string().url().optional().nullable(),
+  externalUrl: z.string().url().optional().nullable(),
+  platform: z.enum(["facebook", "mercadolibre", "web", "other"]).optional().default("facebook"),
   status: z.enum(["PENDING", "PUBLISHED", "PAUSED", "SOLD", "NEEDS_UPDATE"]).optional().default("PENDING"),
 }).refine(
-  (data) => data.status !== "PUBLISHED" || (data.fbUrl && data.fbUrl.length > 0),
-  { message: "fbUrl es requerida para publicaciones con estado PUBLISHED", path: ["fbUrl"] }
+  (data) => {
+    if (data.status !== "PUBLISHED") return true;
+    // Para FB se requiere fbUrl; para otros se requiere externalUrl o fbUrl
+    return (data.fbUrl && data.fbUrl.length > 0) || (data.externalUrl && data.externalUrl.length > 0);
+  },
+  { message: "Se requiere una URL de publicación para estado PUBLISHED", path: ["fbUrl"] }
 );
 
 function escapeCsvCell(value: string | number | null | undefined): string {
@@ -25,7 +31,7 @@ function escapeCsvCell(value: string | number | null | undefined): string {
 function buildCsvResponse(listings: any[]) {
   const headers = [
     "ID", "Producto", "SKU", "Categoría", "Temporada", "Condición",
-    "Descripción", "Título del borrador", "Precio", "Stock", "Estado",
+    "Descripción", "Título del borrador", "Precio", "Costo", "Stock", "Estado",
     "URL Facebook", "Fecha publicación", "Fecha confirmación",
   ];
 
@@ -39,6 +45,7 @@ function buildCsvResponse(listings: any[]) {
     escapeCsvCell(l.product.description),
     escapeCsvCell(l.draft?.title),
     escapeCsvCell(l.product.price),
+    escapeCsvCell(l.product.costPrice),
     escapeCsvCell(l.product.stock),
     escapeCsvCell(l.status),
     escapeCsvCell(l.fbUrl),
@@ -123,6 +130,29 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const data = listingSchema.parse(body);
+
+    // Detección de duplicados: verificar si ya existe un listing activo para el mismo producto+plataforma
+    const platform = data.platform || "facebook";
+    if (data.status === "PUBLISHED") {
+      const existing = await db.listing.findFirst({
+        where: {
+          productId: data.productId,
+          platform,
+          status: { in: ["PUBLISHED", "PENDING"] },
+        },
+        select: { id: true, status: true, createdAt: true },
+      });
+      if (existing) {
+        return NextResponse.json(
+          {
+            error: `Este producto ya tiene una publicación ${existing.status === "PUBLISHED" ? "activa" : "pendiente"} en ${platform}`,
+            existingListingId: existing.id,
+            duplicate: true,
+          },
+          { status: 409 }
+        );
+      }
+    }
 
     const listing = await db.listing.create({
       data,

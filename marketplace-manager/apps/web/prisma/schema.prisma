@@ -15,9 +15,13 @@ model Product {
   description         String          @default("")
   price               Float
   salePrice           Float?
+  /// Precio de adquisición/costo — null si no se conoce
+  costPrice           Float?
   category            String
   status              String          @default("ACTIVE")
   stock               Int             @default(0)
+  /// Umbral de stock bajo — genera alerta cuando stock <= este valor (0 = sin alerta)
+  lowStockThreshold   Int             @default(3)
   condition           String          @default("new")
   tags                String          @default("")
   season              String          @default("")
@@ -36,6 +40,10 @@ model Product {
   syncQueue           SyncQueue[]
   slides              Slide[]
   auditLogs           ProductAuditLog[]
+  priceHistory        PriceHistory[]
+  publishQueue        PublishQueue[]
+  inventoryMovements  InventoryMovement[]
+  channelPrices       ChannelPrice[]
 
   @@map("products")
 }
@@ -159,15 +167,54 @@ model ProductVariant {
   @@map("product_variants")
 }
 
+// ── Módulo Inventario — Movimientos de stock ─────────────────────────────────
+
+/// Registro de cada movimiento de inventario (entrada, salida, ajuste).
+/// Crea trazabilidad completa de cómo cambió el stock de cada producto.
+model InventoryMovement {
+  id          String   @id @default(cuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Variante específica (null = aplica al producto general)
+  variantId   String?
+  /// "in" (entrada) | "out" (salida) | "adjustment" (ajuste manual)
+  type        String
+  /// Cantidad del movimiento (positiva para entradas, negativa para salidas)
+  quantity    Int
+  /// Stock antes del movimiento
+  previousStock Int
+  /// Stock después del movimiento
+  newStock    Int
+  /// Razón del movimiento
+  /// "purchase" | "sale" | "return" | "adjustment" | "sync" | "damage" | "initial" | "transfer"
+  reason      String    @default("adjustment")
+  /// Notas adicionales del usuario
+  notes       String    @default("")
+  /// Referencia externa (ej: ID de orden, ID de compra)
+  reference   String    @default("")
+  /// Usuario que realizó el movimiento
+  createdById String?
+  createdBy   User?     @relation("InventoryMovementCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+
+  @@index([productId, createdAt])
+  @@index([type])
+  @@index([reason])
+  @@map("inventory_movements")
+}
+
 model Template {
   id        String         @id @default(cuid())
   name      String
   titleTpl  String
   descTpl   String
   category  String         @default("general")
+  /// "facebook" | "mercadolibre" | "web" | "general"
+  platform  String         @default("general")
   createdAt DateTime       @default(now())
   drafts    ListingDraft[]
 
+  @@index([platform])
   @@map("templates")
 }
 
@@ -177,11 +224,15 @@ model ListingDraft {
   title       String
   description String
   templateId  String?
+  /// "facebook" | "mercadolibre" | "web" | "general"
+  platform    String    @default("facebook")
   generatedAt DateTime  @default(now())
   product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
   template    Template? @relation(fields: [templateId], references: [id])
   listings    Listing[]
+  publishQueue PublishQueue[]
 
+  @@index([platform])
   @@map("listing_drafts")
 }
 
@@ -190,6 +241,10 @@ model Listing {
   productId   String
   draftId     String?
   fbUrl       String?
+  /// URL de publicación en cualquier plataforma (alias genérico de fbUrl)
+  externalUrl String?
+  /// "facebook" | "mercadolibre" | "web" | "other"
+  platform    String        @default("facebook")
   status      String        @default("PENDING")
   publishedAt DateTime?
   confirmedAt DateTime?
@@ -199,6 +254,7 @@ model Listing {
   draft       ListingDraft? @relation(fields: [draftId], references: [id])
   groups      ListingGroup[]
 
+  @@index([platform])
   @@map("listings")
 }
 
@@ -246,6 +302,11 @@ model User {
   orders             Order[]         @relation("OrderCreatedBy")
   campaigns          Campaign[]      @relation("CampaignCreatedBy")
   expenses           Expense[]       @relation("ExpenseCreatedBy")
+  priceChanges       PriceHistory[]  @relation("PriceHistoryChangedBy")
+  publishQueue       PublishQueue[]  @relation("PublishQueueCreatedBy")
+  inventoryMovements InventoryMovement[] @relation("InventoryMovementCreatedBy")
+  purchaseOrders     PurchaseOrder[]     @relation("PurchaseOrderCreatedBy")
+  returns            Return[]            @relation("ReturnCreatedBy")
 
   @@map("users")
 }
@@ -355,6 +416,113 @@ model ProductAuditLog {
   @@map("product_audit_logs")
 }
 
+// ── Módulo Publisher — Cola de publicaciones ─────────────────────────────────
+
+/// Cola de publicaciones pendientes/programadas.
+/// Permite preparar publicaciones y procesarlas en lote o programar para después.
+model PublishQueue {
+  id          String    @id @default(cuid())
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  draftId     String?
+  draft       ListingDraft? @relation(fields: [draftId], references: [id], onDelete: SetNull)
+  /// "facebook" | "mercadolibre" | "web"
+  platform    String
+  /// "queued" | "ready" | "published" | "failed" | "cancelled"
+  status      String    @default("queued")
+  /// Fecha programada para publicar (null = lo antes posible)
+  scheduledAt DateTime?
+  /// Notas del usuario
+  notes       String    @default("")
+  /// Error si falló
+  lastError   String?
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  /// URL resultante de la publicación
+  resultUrl   String?
+  /// ID del listing creado tras publicar exitosamente
+  listingId   String?
+  createdById String?
+  createdBy   User?     @relation("PublishQueueCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status])
+  @@index([platform])
+  @@index([scheduledAt])
+  @@map("publish_queue")
+}
+
+// ── Módulo Multicanal — Precios y comisiones por plataforma ──────────────────
+
+/// Precio específico de un producto en una plataforma.
+/// Permite vender a precios diferentes en FB Marketplace, MercadoLibre, tienda web, etc.
+model ChannelPrice {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// "facebook" | "mercadolibre" | "web" | "wholesale"
+  platform  String
+  price     Float
+  salePrice Float?
+  active    Boolean @default(true)
+  notes     String  @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, platform])
+  @@index([platform])
+  @@map("channel_prices")
+}
+
+/// Comisiones globales por plataforma (configuración del negocio).
+/// Se usa para calcular rentabilidad real por canal.
+model ChannelCommission {
+  id              String  @id @default(cuid())
+  /// "facebook" | "mercadolibre" | "web"
+  platform        String  @unique
+  /// Nombre para mostrar
+  displayName     String
+  /// Comisión porcentual sobre el precio de venta (ej: 13 = 13%)
+  commissionPct   Float   @default(0)
+  /// Costo fijo por transacción en pesos
+  fixedFee        Float   @default(0)
+  /// Costo de envío promedio estimado
+  avgShippingCost Float   @default(0)
+  /// Notas sobre la plataforma
+  notes           String  @default("")
+  active          Boolean @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("channel_commissions")
+}
+
+// ── Módulo Rentabilidad — Historial de precios ──────────────────────────────
+
+/// Registro histórico de cambios de precio, costo y oferta para cada producto.
+/// Se crea automáticamente al modificar price, salePrice o costPrice.
+model PriceHistory {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  /// Precio de venta vigente al momento del cambio
+  price     Float
+  /// Precio de oferta vigente (null si no había)
+  salePrice Float?
+  /// Costo de adquisición vigente (null si desconocido)
+  costPrice Float?
+  /// "manual" | "sync" | "import" | "api"
+  source    String   @default("manual")
+  /// ID del usuario que hizo el cambio (null si fue automático/sync)
+  changedById String?
+  changedBy   User?  @relation("PriceHistoryChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([productId, createdAt])
+  @@map("price_history")
+}
+
 // ── Módulo QR — Enlaces cortos y códigos QR ──────────────────────────────────
 
 model ShortLink {
@@ -444,6 +612,64 @@ model PromotionProduct {
   @@map("promotion_products")
 }
 
+// ── Módulo Proveedores y Compras ─────────────────────────────────────────────
+
+model Supplier {
+  id        String   @id @default(cuid())
+  name      String
+  contact   String   @default("")
+  phone     String   @default("")
+  email     String   @default("")
+  notes     String   @default("")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  purchaseOrders PurchaseOrder[]
+
+  @@map("suppliers")
+}
+
+model PurchaseOrder {
+  id          String   @id @default(cuid())
+  /// Número legible (ej: PO-0001)
+  orderNumber String   @unique
+  supplierId  String
+  supplier    Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  /// "draft" | "ordered" | "partial" | "received" | "cancelled"
+  status      String   @default("draft")
+  subtotal    Float    @default(0)
+  shipping    Float    @default(0)
+  total       Float    @default(0)
+  notes       String   @default("")
+  orderedAt   DateTime?
+  receivedAt  DateTime?
+  createdById String?
+  createdBy   User?    @relation("PurchaseOrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  items       PurchaseOrderItem[]
+
+  @@index([status])
+  @@index([supplierId])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id              String        @id @default(cuid())
+  purchaseOrderId String
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  productId       String?
+  /// Descripción del item (si no hay producto vinculado)
+  description     String        @default("")
+  quantity        Int           @default(1)
+  unitCost        Float         @default(0)
+  subtotal        Float         @default(0)
+  /// Cantidad recibida
+  receivedQty     Int           @default(0)
+
+  @@map("purchase_order_items")
+}
+
 // ── Módulo Pedidos ───────────────────────────────────────────────────────────
 
 model Customer {
@@ -481,6 +707,7 @@ model Order {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   items         OrderItem[]
+  returns       Return[]
 
   @@index([status])
   @@index([paymentStatus])
@@ -571,6 +798,37 @@ model Expense {
   @@index([category])
   @@index([date])
   @@map("expenses")
+}
+
+// ── Módulo Devoluciones ──────────────────────────────────────────────────────
+
+model Return {
+  id          String   @id @default(cuid())
+  orderId     String?
+  order       Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  productId   String?
+  customerId  String?
+  /// "refund" | "exchange" | "credit" | "rejected"
+  type        String   @default("refund")
+  /// "pending" | "approved" | "completed" | "rejected"
+  status      String   @default("pending")
+  /// "defective" | "wrong_size" | "not_as_described" | "changed_mind" | "damaged" | "other"
+  reason      String   @default("other")
+  description String   @default("")
+  amount      Float    @default(0)
+  /// Fotos de evidencia (URLs separadas por coma)
+  evidence    String   @default("")
+  notes       String   @default("")
+  /// Si se devolvió el stock
+  stockReturned Boolean @default(false)
+  createdById String?
+  createdBy   User?    @relation("ReturnCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
+  @@index([orderId])
+  @@map("returns")
 }
 
 // ── Módulo Sync — Log de sincronización bidireccional ───────────────────────

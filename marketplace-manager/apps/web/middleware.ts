@@ -210,6 +210,41 @@ const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/api\/groups\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
   // Variantes de producto
   { pattern: /^\/api\/products\/[^/]+\/variants$/, methods: ["GET", "POST", "DELETE"] },
+  // Historial de precios
+  { pattern: /^\/api\/products\/[^/]+\/price-history$/, methods: ["GET"] },
+  // Movimientos de inventario
+  { pattern: /^\/api\/products\/[^/]+\/inventory$/, methods: ["GET", "POST"] },
+  // Alertas de inventario
+  { pattern: /^\/api\/inventory\/alerts$/, methods: ["GET"] },
+  // Precios y comisiones por canal
+  { pattern: /^\/api\/channel-prices$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/channel-commissions$/, methods: ["GET"] },
+  // Escáner de productos
+  { pattern: /^\/scan$/, methods: [] },
+  // Asistente IA
+  { pattern: /^\/assistant$/, methods: [] },
+  { pattern: /^\/api\/chat$/, methods: ["POST"] },
+  // Acciones rápidas móviles
+  { pattern: /^\/quick-actions$/, methods: [] },
+  // Devoluciones
+  { pattern: /^\/returns$/, methods: [] },
+  { pattern: /^\/api\/returns$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/returns\/[^/]+$/, methods: ["GET", "PUT"] },
+  // Edición rápida de producto (stock/precio desde móvil)
+  { pattern: /^\/api\/products\/[^/]+\/quick-edit$/, methods: ["PATCH"] },
+  // Proveedores
+  { pattern: /^\/suppliers$/, methods: [] },
+  { pattern: /^\/api\/suppliers$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/suppliers\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
+  // Órdenes de compra
+  { pattern: /^\/purchase-orders$/, methods: [] },
+  { pattern: /^\/api\/purchase-orders$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/purchase-orders\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
+  { pattern: /^\/api\/purchase-orders\/[^/]+\/receive$/, methods: ["POST"] },
+  // Cola de publicaciones
+  { pattern: /^\/publish-queue$/, methods: [] },
+  { pattern: /^\/api\/publish-queue$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/publish-queue\/[^/]+$/, methods: ["PATCH", "DELETE"] },
   // Flujo quick-add
   { pattern: /^\/api\/quick-add$/, methods: ["GET", "POST"] },
   // Importación de CSV/Excel

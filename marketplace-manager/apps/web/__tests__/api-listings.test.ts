@@ -10,6 +10,7 @@ vi.mock("@/lib/api-auth", () => mockApiAuth);
 const mockDb = {
   listing: {
     findMany: vi.fn(),
+    findFirst: vi.fn(),
     count: vi.fn(),
     create: vi.fn(),
     findUnique: vi.fn(),
@@ -28,7 +29,11 @@ const { GET, POST } = await import("../app/api/listings/route");
 const { PUT, DELETE } = await import("../app/api/listings/[id]/route");
 
 describe("POST /api/listings", () => {
-  beforeEach(() => { vi.clearAllMocks(); mockAuthenticatedSession(); });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAuthenticatedSession();
+    mockDb.listing.findFirst.mockResolvedValue(null);
+  });
 
   it("sin sesión → 401", async () => {
     mockUnauthenticated();
@@ -119,6 +124,80 @@ describe("POST /api/listings", () => {
     expect(res.status).toBe(400);
     const data = await res.json();
     expect(JSON.stringify(data)).toContain("fbUrl");
+  });
+
+  it("crea listing con platform=mercadolibre y externalUrl", async () => {
+    mockDb.listing.create.mockResolvedValue({
+      id: "lst-ml",
+      productId: "p1",
+      platform: "mercadolibre",
+      externalUrl: "https://articulo.mercadolibre.com.mx/MLM-123",
+      status: "PUBLISHED",
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/listings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productId: "p1",
+        platform: "mercadolibre",
+        externalUrl: "https://articulo.mercadolibre.com.mx/MLM-123",
+        status: "PUBLISHED",
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(201);
+    const data = await res.json();
+    expect(data.platform).toBe("mercadolibre");
+  });
+
+  it("duplicado: mismo producto+plataforma PUBLISHED → 409", async () => {
+    mockDb.listing.findFirst.mockResolvedValue({
+      id: "lst-existing",
+      status: "PUBLISHED",
+      createdAt: new Date(),
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/listings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productId: "p1",
+        fbUrl: "https://www.facebook.com/marketplace/item/999",
+        status: "PUBLISHED",
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(409);
+    const data = await res.json();
+    expect(data.duplicate).toBe(true);
+    expect(data.existingListingId).toBe("lst-existing");
+  });
+
+  it("status=PUBLISHED con externalUrl (sin fbUrl) → 201", async () => {
+    mockDb.listing.create.mockResolvedValue({
+      id: "lst-web",
+      productId: "p1",
+      platform: "web",
+      externalUrl: "https://www.disfracesmary.com/product/123",
+      status: "PUBLISHED",
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/listings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productId: "p1",
+        platform: "web",
+        externalUrl: "https://www.disfracesmary.com/product/123",
+        status: "PUBLISHED",
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(201);
   });
 });
 

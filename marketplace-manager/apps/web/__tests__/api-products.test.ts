@@ -21,6 +21,15 @@ const mockDb = {
   productAuditLog: {
     create: vi.fn(),
   },
+  priceHistory: {
+    create: vi.fn(),
+  },
+  inventoryMovement: {
+    create: vi.fn(),
+  },
+  orderItem: {
+    aggregate: vi.fn().mockResolvedValue({ _sum: { quantity: 0 } }),
+  },
   $transaction: vi.fn(),
 };
 vi.mock("@/lib/db", () => ({ db: mockDb }));
@@ -289,12 +298,14 @@ describe("POST /api/products", () => {
 describe("PUT /api/products/[id]", () => {
   const currentProduct = {
     price: 300,
+    salePrice: null,
+    costPrice: null,
     stock: 5,
     deletedAt: null,
     disfracesMaryCopyId: null,
     status: "ACTIVE",
   };
-  const updatedProduct = { id: "p1", price: 300, stock: 5, images: [], variants: [] };
+  const updatedProduct = { id: "p1", price: 300, salePrice: null, costPrice: null, stock: 5, images: [], variants: [] };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -359,6 +370,111 @@ describe("PUT /api/products/[id]", () => {
 
     const res = await PUT(req, { params: Promise.resolve({ id: "p1" }) });
     expect(res.status).toBe(400);
+  });
+
+  it("costPrice se guarda correctamente → 200", async () => {
+    const req = new NextRequest("http://localhost:3000/api/products/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ costPrice: 150 }),
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+    expect(mockDb.product.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ costPrice: 150 }),
+      })
+    );
+  });
+
+  it("cambio de precio registra historial", async () => {
+    mockDb.priceHistory.create.mockResolvedValue({ id: "ph1" });
+
+    const req = new NextRequest("http://localhost:3000/api/products/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ price: 500 }),
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+    expect(mockDb.priceHistory.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        productId: "p1",
+        source: "manual",
+      }),
+    });
+  });
+
+  it("sin cambio de precio no registra historial", async () => {
+    const req = new NextRequest("http://localhost:3000/api/products/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Nuevo título" }),
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+    expect(mockDb.priceHistory.create).not.toHaveBeenCalled();
+  });
+
+  it("cambio de stock registra inventoryMovement", async () => {
+    mockDb.inventoryMovement.create.mockResolvedValue({ id: "im1" });
+
+    const req = new NextRequest("http://localhost:3000/api/products/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stock: 10 }),
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+    expect(mockDb.inventoryMovement.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        productId: "p1",
+        type: "in",
+        quantity: 5,
+        previousStock: 5,
+        newStock: 10,
+      }),
+    });
+  });
+
+  it("sin cambio de stock no registra inventoryMovement", async () => {
+    const req = new NextRequest("http://localhost:3000/api/products/p1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Solo título" }),
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(200);
+    expect(mockDb.inventoryMovement.create).not.toHaveBeenCalled();
+  });
+
+  it("POST acepta costPrice", async () => {
+    mockDb.product.create.mockResolvedValue({ id: "new", sku: "X", title: "T", price: 100, costPrice: 50 });
+
+    const req = new NextRequest("http://localhost:3000/api/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sku: "TEST-COST",
+        title: "Test Cost",
+        price: 100,
+        costPrice: 50,
+        category: "General",
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(201);
+    expect(mockDb.product.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ costPrice: 50 }),
+      })
+    );
   });
 
   it("CATALOG_MANAGER no puede cambiar el SKU → 403", async () => {

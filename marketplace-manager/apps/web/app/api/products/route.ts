@@ -10,9 +10,11 @@ const productSchema = z.object({
   description: z.string().optional().default(""),
   price: z.number().positive(),
   salePrice: z.number().positive().optional().nullable(),
+  costPrice: z.number().min(0).optional().nullable(),
   category: z.string().min(1),
   status: z.enum(["ACTIVE", "PAUSED", "SOLD", "OUT_OF_STOCK"]).optional().default("ACTIVE"),
   stock: z.number().int().min(0).optional().default(0),
+  lowStockThreshold: z.number().int().min(0).optional().default(3),
   condition: z.enum(["new", "used"]).optional().default("new"),
   season: z.string().optional().default(""),
 }).superRefine((data, ctx) => {
