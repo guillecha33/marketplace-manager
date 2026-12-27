@@ -8,69 +8,68 @@
 
 - **Fecha:** 2026-12-27
 - **Branch:** `main`
-- **Último commit:** pendiente (iteración 46 sin commit aún)
+- **Último commit:** `9f7e3b4` (test: cobertura completa de todas las rutas API)
 - **Tests:** 1022 pasan, 32 skipped (integración), 0 fallos
 - **TypeScript:** Limpio (0 errores)
 - **Build:** Funcional
 - **Producción:** `manager.disfracesmary.com` operativo (PM2 online, HTTP 200)
 
-## Fases completadas
+## Fases completadas (Manager base)
 
 | Fase | Estado |
 |------|--------|
-| F1 — Estabilidad | 100% |
-| F2 — Rentabilidad | 100% |
-| F3 — Inventario | 100% |
-| F3 — Publisher multicanal | 100% |
-| F5 — Automatizaciones | 100% |
-| F6 — IA | 100% |
-| F7 — Dashboard | 100% |
-| F8 — Experiencia Móvil | 100% |
-| F9 — Complementarias | 100% |
+| F1-F9 (Estabilidad → Complementarias) | 100% |
+| Cobertura tests: todas las rutas API | 100% |
 
-## Trabajo recién completado (iteración 46)
+## Nuevo módulo: ML Labels
 
-**Cobertura completa de las últimas 8 rutas API sin tests (+47 tests):**
-- `api-sync-operations.test.ts` (16 tests): sync/logs (GET), sync/pull (POST), sync/push (POST)
-- `api-entity-products.test.ts` (16 tests): campaigns/[id]/products (POST/DELETE), promotions/[id]/products (POST/DELETE)
-- `api-public-routes.test.ts` (15 tests): img proxy (GET), tienda (GET), tienda/[id] (GET)
+### Estado actual: F0 completada (Auditoría e investigación)
 
-**Todas las rutas API del proyecto ahora tienen cobertura de tests.**
+**Documentación creada:**
+- `docs/mercado-libre-labels.md` — Visión general, arquitectura, flujos
+- `docs/mercado-libre-oauth.md` — OAuth 2.0 multicuenta, seguridad de tokens
+- `docs/label-print-agent.md` — Agente local Windows, protocolo, instalación
+- `docs/label-pdf-processing.md` — Procesamiento PDF, layout 2-up, escala
+- `docs/label-data-model.md` — 10 modelos Prisma detallados
+- `docs/label-implementation-plan.md` — Plan por fases F0-F10
+
+### Siguiente fase: F1 (Diseño de arquitectura y Prisma)
+1. Agregar 10 modelos al `schema.prisma`
+2. Crear utilidad de cifrado AES-256-GCM
+3. Crear cliente HTTP para ML API
+4. Crear migración `add_ml_labels_module`
+5. Tests de cifrado y cliente API
+
+### Fases ML Labels restantes
+F2: OAuth multicuenta → F3: Consulta ventas → F4: Descarga etiquetas → F5: PDF → F6: Agente Windows → F7: Cola impresión → F8: UI → F9: Pruebas reales → F10: Deploy
 
 ## Commits pendientes de deploy
 
 | Commit | Contenido |
 |--------|-----------|
+| `9f7e3b4` | Tests: cobertura completa de todas las rutas API (+47 tests) |
 | `11bac2a` | Documentación modular + CLAUDE.md + HANDOFF.md |
-| (pendiente) | Tests de las últimas 8 rutas API (+47 tests, 1022 total) |
-
-Los anteriores (`26e1adf`, `1fb76f5`, `5d579bd`) ya están en origin/main.
+| (sin commit) | Documentación ML Labels (6 archivos en docs/) |
 
 ## Migraciones pendientes en producción
 
 - `20261226020000_add_presentation_scheduling` — Campos de horario en Presentation
 
-## Cambios locales sin commit
+## Variables de entorno nuevas requeridas (ML Labels)
 
-- 3 archivos de test nuevos (api-sync-operations, api-entity-products, api-public-routes)
-- `tsconfig.tsbuildinfo` (auto-generado)
-
-## Pendientes prioritarios
-
-1. **Commit + push** de los tests nuevos
-2. **Deploy** — Commits pendientes. Requiere Docker Desktop funcionando.
-3. **Migración** — `add_presentation_scheduling` pendiente en producción
-4. **Mejoras futuras** — Todo F1-F9 está al 100%. Posibles mejoras: PWA offline, push notifications, reportes avanzados
-
-## Bugs conocidos
-
-Ninguno. 1022 tests cubren todos los flujos y todas las rutas API.
+| Variable | Descripción | Necesaria en |
+|----------|-------------|-------------|
+| `ML_APP_ID` | Client ID app ML | F2 (OAuth) |
+| `ML_APP_SECRET` | Client Secret | F2 |
+| `ML_REDIRECT_URI` | Callback URL | F2 |
+| `ML_TOKEN_ENCRYPTION_KEY` | AES-256 key (64 hex) | F2 |
 
 ## Riesgos y advertencias
 
-- Docker Desktop ha estado inestable — puede bloquear el deploy
-- El Droplet tiene solo 1 GB RAM — no compilar Next.js ahí
-- La sync con WooCommerce depende del JWT admin que puede expirar
+- Docker Desktop inestable — puede bloquear deploy
+- Droplet 1 GB RAM — no compilar Next.js ahí
+- App de ML necesita crearse en DevCenter (https://developers.mercadolibre.com.mx/)
+- Refresh token de ML rota en cada renovación — implementar lock atómico
 
 ## Para retomar
 
@@ -79,4 +78,5 @@ cd marketplace-manager/apps/web
 git status                          # Verificar estado
 pnpm test                           # Confirmar 1022+ tests
 npx tsc --noEmit --pretty false     # Confirmar typecheck limpio
+# Leer docs/label-implementation-plan.md para próxima fase
 ```
