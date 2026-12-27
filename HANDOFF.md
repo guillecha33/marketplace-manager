@@ -1,82 +1,67 @@
 # HANDOFF.md — Estado actual para continuidad
 
 > **Instrucciones:** Al iniciar una nueva sesión, lee este archivo y `CLAUDE.md`.
-> Verifica `git status` antes de modificar cualquier archivo.
-> Consulta docs/ solo para el módulo que vayas a tocar.
 
 ## Estado general
 
 - **Fecha:** 2026-12-27
 - **Branch:** `main`
-- **Último commit:** `9f7e3b4` (test: cobertura completa de todas las rutas API)
-- **Tests:** 1022 pasan, 32 skipped (integración), 0 fallos
+- **Último commit:** `940187a` (feat: agente local Windows)
+- **Tests:** 1058 pasan, 32 skipped (integración), 0 fallos
 - **TypeScript:** Limpio (0 errores)
-- **Build:** Funcional
-- **Producción:** `manager.disfracesmary.com` operativo (PM2 online, HTTP 200)
+- **Producción:** `manager.disfracesmary.com` operativo
 
-## Fases completadas (Manager base)
+## Módulo ML Labels — Estado por fase
 
-| Fase | Estado |
-|------|--------|
-| F1-F9 (Estabilidad → Complementarias) | 100% |
-| Cobertura tests: todas las rutas API | 100% |
+| Fase | Estado | Commit |
+|------|--------|--------|
+| F0 — Auditoría e investigación | ✅ | `71f17b4` |
+| F1 — Modelos Prisma + crypto + API client | ✅ | `e5a30c1` |
+| F2 — OAuth multicuenta | ✅ | `d830dc3` |
+| F3 — Worker de consulta de ventas | ✅ | `791ea1a` |
+| F4 — Descarga de etiquetas | ✅ | `791ea1a` |
+| F5 — Procesamiento PDF (estructura) | ✅ | `791ea1a` |
+| F6 — Agente local Windows | ✅ | `940187a` |
+| F7 — Cola de impresión | ✅ | `791ea1a` |
+| F8 — UI completa | ✅ | `791ea1a` |
+| F9 — Pruebas reales | Pendiente — requiere app ML en DevCenter + cuenta real |
+| F10 — Deploy y documentación | Pendiente — requiere F9 + Docker |
 
-## Nuevo módulo: ML Labels
+## Archivos creados (ML Labels)
 
-### Estado actual: F0 completada (Auditoría e investigación)
+### Documentación (docs/)
+mercado-libre-labels.md, mercado-libre-oauth.md, label-print-agent.md, label-pdf-processing.md, label-data-model.md, label-implementation-plan.md
 
-**Documentación creada:**
-- `docs/mercado-libre-labels.md` — Visión general, arquitectura, flujos
-- `docs/mercado-libre-oauth.md` — OAuth 2.0 multicuenta, seguridad de tokens
-- `docs/label-print-agent.md` — Agente local Windows, protocolo, instalación
-- `docs/label-pdf-processing.md` — Procesamiento PDF, layout 2-up, escala
-- `docs/label-data-model.md` — 10 modelos Prisma detallados
-- `docs/label-implementation-plan.md` — Plan por fases F0-F10
+### Schema Prisma (10 modelos nuevos)
+MercadoLibreAccount, MlOrder, MlLabel, MlPrintJob, MlPrintEvent, MlPrintAgent, MlPrinterConfig, MlSyncRun, MlOAuthState
+Migración: `20261227085402_add_ml_labels_module`
 
-### Siguiente fase: F1 (Diseño de arquitectura y Prisma)
-1. Agregar 10 modelos al `schema.prisma`
-2. Crear utilidad de cifrado AES-256-GCM
-3. Crear cliente HTTP para ML API
-4. Crear migración `add_ml_labels_module`
-5. Tests de cifrado y cliente API
+### API Routes (15)
+auth/[slot], callback, accounts, accounts/[slot]/disconnect, accounts/[slot]/reconnect, orders, labels, labels/[id], print-jobs (CRUD), print-jobs/pending, print-jobs/[id]/document, print-jobs/[id]/reprint, agents, agents/heartbeat, stats
 
-### Fases ML Labels restantes
-F2: OAuth multicuenta → F3: Consulta ventas → F4: Descarga etiquetas → F5: PDF → F6: Agente Windows → F7: Cola impresión → F8: UI → F9: Pruebas reales → F10: Deploy
+### Lib (4 módulos)
+lib/ml-labels/crypto.ts, ml-api-client.ts, token-manager.ts, sync-worker.ts
 
-## Commits pendientes de deploy
+### Páginas (6)
+/ml-labels (dashboard), accounts, orders, labels, print, settings
 
-| Commit | Contenido |
-|--------|-----------|
-| `9f7e3b4` | Tests: cobertura completa de todas las rutas API (+47 tests) |
-| `11bac2a` | Documentación modular + CLAUDE.md + HANDOFF.md |
-| (sin commit) | Documentación ML Labels (6 archivos en docs/) |
+### Tests (3 archivos, 36 tests)
+ml-labels-crypto.test.ts (9), ml-labels-api-client.test.ts (13), ml-labels-oauth.test.ts (14)
 
-## Migraciones pendientes en producción
+### Agente Windows
+ml-labels-agent/ — Node.js, TypeScript, SumatraPDF, polling, heartbeat
 
-- `20261226020000_add_presentation_scheduling` — Campos de horario en Presentation
+## Para F9 (pruebas reales)
 
-## Variables de entorno nuevas requeridas (ML Labels)
+1. Crear app en https://developers.mercadolibre.com.mx/
+2. Configurar variables: ML_APP_ID, ML_APP_SECRET, ML_REDIRECT_URI, ML_TOKEN_ENCRYPTION_KEY
+3. Conectar primera cuenta de prueba
+4. Verificar flujo completo: OAuth → consulta → descarga → impresión
+5. Ajustar perfil de impresión Brother según resultado físico
 
-| Variable | Descripción | Necesaria en |
-|----------|-------------|-------------|
-| `ML_APP_ID` | Client ID app ML | F2 (OAuth) |
-| `ML_APP_SECRET` | Client Secret | F2 |
-| `ML_REDIRECT_URI` | Callback URL | F2 |
-| `ML_TOKEN_ENCRYPTION_KEY` | AES-256 key (64 hex) | F2 |
+## Para F10 (deploy)
 
-## Riesgos y advertencias
-
-- Docker Desktop inestable — puede bloquear deploy
-- Droplet 1 GB RAM — no compilar Next.js ahí
-- App de ML necesita crearse en DevCenter (https://developers.mercadolibre.com.mx/)
-- Refresh token de ML rota en cada renovación — implementar lock atómico
-
-## Para retomar
-
-```bash
-cd marketplace-manager/apps/web
-git status                          # Verificar estado
-pnpm test                           # Confirmar 1022+ tests
-npx tsc --noEmit --pretty false     # Confirmar typecheck limpio
-# Leer docs/label-implementation-plan.md para próxima fase
-```
+1. Build Docker + SCP + PM2
+2. Aplicar migración `add_ml_labels_module` en producción
+3. Configurar variables de entorno en producción
+4. Instalar agente Windows en la computadora con la Brother

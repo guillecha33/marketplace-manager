@@ -1531,3 +1531,53 @@ Migraciones: notifications, presentation_scheduling
 - `/api/img` ✅
 - `/api/tienda` ✅
 - `/api/tienda/[id]` ✅
+
+---
+
+## Iteración 47 — 2026-12-27 (Módulo ML Labels completo F0-F8 + F6 agente)
+
+### F0: Auditoría e investigación
+**Estado:** ✅ Completado (`71f17b4`)
+- Investigación API ML: OAuth, Orders, Shipments, Labels, Rate Limits
+- 6 documentos técnicos en docs/
+
+### F1: Modelos Prisma + cifrado + cliente API
+**Estado:** ✅ Completado (`e5a30c1`)
+- 10 modelos Prisma nuevos (MercadoLibreAccount, MlOrder, MlLabel, MlPrintJob, etc.)
+- Migración `20261227085402_add_ml_labels_module` (270 líneas SQL)
+- AES-256-GCM cifrado de tokens (`lib/ml-labels/crypto.ts`)
+- Cliente HTTP ML API (`lib/ml-labels/ml-api-client.ts`)
+- 22 tests (9 crypto + 13 API client)
+
+### F2: OAuth multicuenta
+**Estado:** ✅ Completado (`d830dc3`)
+- 5 endpoints: auth/[slot], callback, accounts, disconnect, reconnect
+- Token manager con renovación atómica (lock en BD)
+- 14 tests OAuth
+
+### F3-F5, F7-F8: Worker + descarga + cola + UI
+**Estado:** ✅ Completado (`791ea1a`)
+- Worker `ml-labels-sync` registrado en /api/jobs
+- Descarga automática de etiquetas con validación PDF
+- Cola de impresión con estados, reintentos, reimpresiones
+- 15 API routes + 6 páginas UI
+- Sidebar: "ML Labels" (ADMIN only)
+- Middleware: bypass para agente local + callback OAuth
+
+### F6: Agente local Windows
+**Estado:** ✅ Completado (`940187a`)
+- Proyecto `ml-labels-agent/` (Node.js, TypeScript)
+- Polling loop: heartbeat → fetch → claim → download → print → report
+- Detección impresora Brother DCP-T730DW
+- Impresión via SumatraPDF
+- Instalación como servicio Windows
+
+### Métricas
+| Punto | Tests pasando |
+|-------|---------------|
+| Inicio iteración 47 | 1022 |
+| Tras iteración 47 | **1058** (+36 tests nuevos) |
+
+### Pendientes
+- F9: Pruebas reales con cuentas ML (requiere app en DevCenter)
+- F10: Deploy a producción (requiere Docker + variables de entorno)
