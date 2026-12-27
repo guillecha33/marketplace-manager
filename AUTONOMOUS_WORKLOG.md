@@ -1320,6 +1320,31 @@ Migraciones pendientes: notifications, presentation_scheduling
 
 ---
 
+## Iteración 43 — 2026-12-26 (Tests middleware + fix lint)
+
+### Tests: middleware CATALOG_MANAGER para rutas nuevas (+28 tests)
+- Inventario: price-history, inventory, quick-edit, export, alerts
+- Canales: channel-prices, channel-commissions
+- Publisher: publish-queue
+- Proveedores: suppliers, purchase-orders, receive
+- Devoluciones: returns
+- Notificaciones, búsqueda, chat, escáner, labels, quick-actions
+
+### Fix: const scheduleData en showcase/publish (lint error que rompía el build Docker)
+
+### Push 2394c61
+Deploy BLOQUEADO — Docker Desktop
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 43 | **834** |
+
+### Commits pendientes de deploy (6 total)
+a702578, 5de8bfd, a62fede, 4ded9f4, 48f0f9e, 2394c61
+Migraciones: notifications, presentation_scheduling
+
+---
+
 ## Iteración 30 — 2026-12-25 (P4+P6: Alertas de Inventario Bajo)
 
 ### Feat: Sistema de alertas de stock bajo
@@ -1347,3 +1372,88 @@ Migraciones pendientes: notifications, presentation_scheduling
 | Tras iteración 30 | **764** |
 
 **Siguiente tarea:** Proveedores (modelo Supplier) o stock disponible vs reservado.
+
+---
+
+## Iteración 44 — 2026-12-27 (Cobertura masiva de tests: 35 rutas sin tests → 8 restantes)
+
+### Tests: Orders CRUD completo (+24 tests)
+**Estado:** ✅ Completado
+**Archivo:** `__tests__/api-orders.test.ts`
+**Cobertura:** GET list (paginación, filtros status/paymentStatus/search), POST (validación, creación con items, auto-create customer, cálculo descuento/paymentStatus), GET/PUT/DELETE [id] (404, status inválido, recalcula total/paymentStatus, DELETE solo pending/cancelled).
+
+### Tests: Customers CRUD + CRM metrics (+13 tests)
+**Estado:** ✅ Completado
+**Archivo:** `__tests__/api-customers.test.ts`
+**Cobertura:** GET list (búsqueda, métricas orderCount/totalSpent), POST (validación nombre), GET [id] (CRM: totalOrders, deliveredOrders, totalSpent, returnsCount, daysSinceLastOrder), PUT [id] (parcial).
+
+### Tests: Expenses CRUD + Summary (+20 tests)
+**Estado:** ✅ Completado
+**Archivo:** `__tests__/api-expenses.test.ts`
+**Cobertura:** GET list (filtros categoría/fechas, resumen), POST (validación desc/amount/category), GET/PUT/DELETE [id], GET summary (comparativa período anterior).
+
+### Tests: Reports + Export CSV (+6 tests)
+**Estado:** ✅ Completado
+**Archivo:** `__tests__/api-reports.test.ts`
+**Cobertura:** GET reports (métricas ventas+rentabilidad+comparativa, custom sin params→500), GET export (CSV headers/datos, vacío).
+
+### Tests: Links/QR completo + Redirect (+23 tests)
+**Estado:** ✅ Completado
+**Archivo:** `__tests__/api-links.test.ts`
+**Cobertura:** GET/POST links (paginación, slug duplicado 409, URL inválida), GET/PUT/DELETE [id], GET [id]/stats (devices), GET /stats (dashboard), GET /r/[slug] (not-found, inactive, expired, redirect 302).
+
+### Tests: Campaigns CRUD (+8 tests)
+**Estado:** ✅ Completado
+**Archivo (combinado):** `__tests__/api-campaigns-promotions.test.ts`
+**Cobertura:** GET/POST campaigns (paginación, nombre vacío), GET/PUT/DELETE [id] (404, productos detallados).
+
+### Tests: Promotions CRUD (+12 tests)
+**Estado:** ✅ Completado
+**Archivo (combinado):** `__tests__/api-campaigns-promotions.test.ts`
+**Cobertura:** GET list (status computado), POST (% > 100→400, código duplicado→409), GET/PUT/DELETE [id] (status computed, 404).
+
+### Tests: Jobs endpoint (+5 tests)
+**Estado:** ✅ Completado
+**Cobertura:** POST (401 sin auth, ADMIN ejecuta worker), GET (401, lista workers, CATALOG_MANAGER→403).
+
+### Tests: Price History (+3 tests)
+**Estado:** ✅ Completado
+**Cobertura:** 401, 404, retorna historial.
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Inicio iteración 44 | 834 |
+| Tras batch 1 (orders, customers, expenses, reports) | 896 (+62) |
+| Tras batch 2 (links, campaigns, promotions, jobs, price-history) | 949 (+53) |
+| Tras batch 3 (purchase-orders, returns, suppliers, publish-queue) | **974** (+25) |
+| **Total iteración 44** | **974** (+140 tests) |
+
+### Rutas API ahora cubiertas (antes sin tests)
+- `/api/orders` + `/api/orders/[id]` ✅
+- `/api/customers` + `/api/customers/[id]` ✅
+- `/api/expenses` + `/api/expenses/[id]` + `/api/expenses/summary` ✅
+- `/api/reports` + `/api/reports/export` ✅
+- `/api/links` + `/api/links/[id]` + `/api/links/[id]/stats` + `/api/links/stats` ✅
+- `/api/campaigns` + `/api/campaigns/[id]` ✅
+- `/api/promotions` + `/api/promotions/[id]` ✅
+- `/api/jobs` ✅
+- `/api/products/[id]/price-history` ✅
+- `/r/[slug]` (redirect público) ✅
+
+### Tests batch 3: purchase-orders, returns, suppliers, publish-queue (+25 tests)
+**Estado:** ✅ Completado
+**Archivo:** `__tests__/api-remaining-gaps.test.ts`
+**Cobertura:**
+- Purchase Orders: GET list (401, lista), POST (items vacío→400, crea), GET/PUT/DELETE [id], POST [id]/receive (401, 404, recibe+stock)
+- Returns [id]: GET (401, 404, detalle), PUT (404, aprueba con restock)
+- Suppliers [id]: GET (404, detalle con órdenes), PUT (actualiza), DELETE
+- Publish Queue [id]: PATCH (401, 404, actualiza), DELETE (404, elimina)
+
+### Rutas API aún sin tests (bajo impacto)
+- `/api/campaigns/[id]/products` — gestión productos-campaña (ya cubierto via PUT con productIds)
+- `/api/promotions/[id]/products` — gestión productos-promoción (ya cubierto via PUT con productIds)
+- `/api/img` — proxy de imágenes (ruta auxiliar)
+- `/api/sync/logs`, `/api/sync/pull`, `/api/sync/push` — sincronización DM (requiere mocks complejos de tienda)
+- `/api/tienda` + `[id]` — proxy tienda DM (integración externa)
+
+**Siguiente tarea:** Deploy pendiente (6+ commits) o implementación de mejoras funcionales
