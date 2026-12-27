@@ -407,7 +407,7 @@ describe("GET /api/jobs", () => {
     const res = await jobsGET();
     expect(res.status).toBe(200);
     const data = await res.json();
-    expect(data.workers).toHaveLength(4);
+    expect(data.workers).toHaveLength(5);
   });
 
   it("CATALOG_MANAGER → 403", async () => {

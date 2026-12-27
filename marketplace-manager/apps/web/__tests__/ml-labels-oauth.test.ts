@@ -33,11 +33,11 @@ vi.mock("@/lib/ml-labels/crypto", () => ({
 
 const mockExchangeCodeForTokens = vi.fn();
 const mockGetAuthenticatedUser = vi.fn();
-const mockBuildAuthUrl = vi.fn(() => "https://auth.mercadolibre.com.mx/authorization?test");
+const mockBuildAuthUrl = vi.fn((_state: string) => "https://auth.mercadolibre.com.mx/authorization?test");
 vi.mock("@/lib/ml-labels/ml-api-client", () => ({
-  exchangeCodeForTokens: (...args: unknown[]) => mockExchangeCodeForTokens(...args),
-  getAuthenticatedUser: (...args: unknown[]) => mockGetAuthenticatedUser(...args),
-  buildAuthUrl: (...args: unknown[]) => mockBuildAuthUrl(...args),
+  exchangeCodeForTokens: (code: string) => mockExchangeCodeForTokens(code),
+  getAuthenticatedUser: (token: string) => mockGetAuthenticatedUser(token),
+  buildAuthUrl: (state: string) => mockBuildAuthUrl(state),
 }));
 
 // Import after mocks

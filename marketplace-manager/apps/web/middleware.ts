@@ -116,6 +116,21 @@ export function isPublicStoreRoute(pathname: string): boolean {
   return false;
 }
 
+/**
+ * Rutas del módulo ML Labels que usan autenticación propia (Bearer token del agente
+ * o callback OAuth sin sesión NextAuth).
+ */
+export function isMlLabelsAgentRoute(pathname: string): boolean {
+  // Callback OAuth — el usuario vuelve de ML sin sesión activa
+  if (pathname === "/api/ml-labels/callback") return true;
+  // Endpoints del agente local — Bearer token, NO NextAuth
+  if (pathname === "/api/ml-labels/print-jobs/pending") return true;
+  if (pathname === "/api/ml-labels/agents/heartbeat") return true;
+  // /api/ml-labels/print-jobs/[id] y /api/ml-labels/print-jobs/[id]/document
+  if (/^\/api\/ml-labels\/print-jobs\/[^/]+(\/document)?$/.test(pathname)) return true;
+  return false;
+}
+
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
 type Role = "ADMIN" | "SELLER" | "VIEWER" | "INVENTORY" | "CATALOG_MANAGER";
@@ -362,6 +377,13 @@ export default auth((req) => {
 
   // ── Proxy de imágenes — público (las imágenes ya son públicas en la tienda)
   if (pathname === "/api/img") {
+    return NextResponse.next();
+  }
+
+  // ── ML Labels: agente local — autenticación propia por Bearer token ─────
+  // El callback OAuth es público (el usuario vuelve de ML sin sesión activa).
+  // Los endpoints del agente verifican el token internamente.
+  if (isMlLabelsAgentRoute(pathname)) {
     return NextResponse.next();
   }
 

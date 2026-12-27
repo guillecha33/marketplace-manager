@@ -29,6 +29,7 @@ import {
   MessageSquare,
   RotateCcw,
   Tags,
+  Printer,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { cn } from "@/lib/utils";
@@ -60,6 +61,8 @@ const LABELS_NAV_ITEM = { href: "/labels", label: "Etiquetas", icon: Tags };
 const SUPPLIERS_NAV_ITEM = { href: "/suppliers", label: "Proveedores", icon: Building2 };
 const PURCHASE_ORDERS_NAV_ITEM = { href: "/purchase-orders", label: "Compras", icon: ClipboardList };
 
+const ML_LABELS_NAV_ITEM = { href: "/ml-labels", label: "ML Labels", icon: Printer };
+
 const ADMIN_ONLY_NAV_ITEMS = [
   { href: "/sync",         label: "Sincronización",       icon: RefreshCw },
   { href: "/admin/mobile", label: "Dispositivos móviles", icon: Smartphone },
@@ -90,6 +93,7 @@ export function Sidebar({ role, userName, userEmail }: SidebarProps) {
     ...(canShowcase ? [RETURNS_NAV_ITEM] : []),
     ...(canShowcase ? [LABELS_NAV_ITEM] : []),
     ...(canShowcase ? [REPORTS_NAV_ITEM] : []),
+    ...(isAdmin ? [ML_LABELS_NAV_ITEM] : []),
     ...(isAdmin ? ADMIN_ONLY_NAV_ITEMS : []),
   ];
 

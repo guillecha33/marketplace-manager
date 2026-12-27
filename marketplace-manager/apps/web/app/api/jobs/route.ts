@@ -12,6 +12,7 @@ import { processPublishQueue } from "@/lib/jobs/publish-queue-worker";
 import { processAutoGenerate } from "@/lib/jobs/auto-generate-worker";
 import { generateDailyReport } from "@/lib/jobs/daily-report-worker";
 import { processSyncQueue } from "@/lib/disfraces-mary-sync";
+import { syncAllAccounts } from "@/lib/ml-labels/sync-worker";
 import type { Session } from "next-auth";
 
 const JOB_KEY = process.env.JOB_SECRET_KEY;
@@ -50,6 +51,10 @@ export async function POST(request: NextRequest) {
       results.sync = await processSyncQueue();
     }
 
+    if (worker === "ml-labels-sync" || worker === "all") {
+      results.mlLabelsSync = await syncAllAccounts();
+    }
+
     return NextResponse.json({ ok: true, results });
   } catch (error) {
     console.error("Error running jobs:", error instanceof Error ? error.message : String(error));
@@ -70,6 +75,7 @@ export async function GET() {
       { name: "auto-generate", description: "Genera borradores IA para productos sin contenido" },
       { name: "daily-report", description: "Genera reporte diario de actividad" },
       { name: "sync", description: "Sincronización con tienda DM" },
+      { name: "ml-labels-sync", description: "Consulta ventas ML y descarga etiquetas" },
     ],
     note: "POST /api/jobs con { worker: 'publish-queue' | 'sync' | 'all' } para ejecutar",
   });
