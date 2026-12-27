@@ -24,17 +24,15 @@ export default function MlLabelsOrdersPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [filterAccount, _setFilterAccount] = useState("");
   const [filterShipment, setFilterShipment] = useState("");
 
   useEffect(() => {
     loadOrders();
-  }, [page, filterAccount, filterShipment]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [page, filterShipment]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function loadOrders() {
     setLoading(true);
     const params = new URLSearchParams({ page: page.toString(), limit: "30" });
-    if (filterAccount) params.set("accountId", filterAccount);
     if (filterShipment) params.set("shipmentStatus", filterShipment);
 
     try {
