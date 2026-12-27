@@ -1456,4 +1456,31 @@ Migraciones: notifications, presentation_scheduling
 - `/api/sync/logs`, `/api/sync/pull`, `/api/sync/push` — sincronización DM (requiere mocks complejos de tienda)
 - `/api/tienda` + `[id]` — proxy tienda DM (integración externa)
 
-**Siguiente tarea:** Deploy pendiente (6+ commits) o implementación de mejoras funcionales
+---
+
+## Iteración 45 — 2026-12-27 (P3: Publisher — 3 gaps críticos)
+
+### Fix: externalUrl y platform en PUT /api/listings/[id]
+**Estado:** ✅ Completado (commit `1fb76f5`)
+**Causa:** El schema `updateSchema` de PUT solo aceptaba `fbUrl` y `status`. Los campos `externalUrl` y `platform` (agregados en iteración 26) no eran actualizables. Si un usuario quería cambiar la URL de MercadoLibre de un listing existente, el PUT la ignoraba.
+**Fix:** Agregar `externalUrl` (z.string().url().optional().nullable()) y `platform` (z.enum) al `updateSchema`.
+**Test:** +1 test verificando que externalUrl y platform se propagan al `update`.
+
+### Feat: paginación server-side en GET /api/publish-queue
+**Estado:** ✅ Completado (commit `1fb76f5`)
+**Causa:** La cola devolvía TODOS los items sin límite. Con un catálogo grande, el endpoint podría saturar la respuesta.
+**Fix:** Agregar params `page` y `limit` (default 50, max 100). Usar `Promise.all([findMany, count])` y retornar `{ items, total, page, limit, totalPages, counts }`.
+**Test:** Test existente actualizado para verificar nuevos campos de respuesta.
+
+### Feat: botón "Publicar" en la cola de publicaciones
+**Estado:** ✅ Completado (commit `1fb76f5`)
+**Causa:** Los items `queued`/`ready` en la cola solo podían cancelarse. No había forma de ir al Preparador para completar la publicación.
+**Fix:**
+- Cola: botón "Publicar" (Link) con `href=/publisher?productId=X&platform=Y` para items queued/ready
+- Publisher: `useEffect` que lee `productId` y `platform` de la URL al montar y preselecciona el borrador correspondiente
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 45 | **975** |
+
+**Siguiente tarea:** Deploy pendiente (8 commits) o siguientes mejoras funcionales
