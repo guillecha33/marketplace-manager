@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { RefreshCw, Printer, RotateCcw, XCircle } from "lucide-react";
+import { RefreshCw, RotateCcw, XCircle } from "lucide-react";
 
 interface PrintJobView {
   id: string;

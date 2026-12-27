@@ -163,7 +163,6 @@ async function processOrder(
   });
 
   let orderId: string;
-  let shipmentStatus: string | null = null;
 
   if (!existing) {
     const created = await db.mlOrder.create({
@@ -195,7 +194,6 @@ async function processOrder(
       },
     });
     orderId = existing.id;
-    shipmentStatus = existing.shipmentStatus;
     result.ordersUpdated++;
   }
 
@@ -205,8 +203,6 @@ async function processOrder(
 
   try {
     const shipment = await getShipment(accessToken, shipmentId);
-    shipmentStatus = shipment.status;
-
     const labelAvailable = shipment.status !== "pending" && shipment.status !== "cancelled";
 
     await db.mlOrder.update({
@@ -270,7 +266,6 @@ async function downloadAndStoreLabel(
 
     // Almacenar en storage
     const driver = getStorageDriver();
-    const key = `ml-labels/shipment-${mlShipmentId}/original.pdf`;
     const uploaded = await driver.upload({
       buffer: pdfBuffer,
       productId: `ml-label-${mlShipmentId}`,
