@@ -1,0 +1,18 @@
+# Copiar a .env y completar los valores
+# URL del Manager (DigitalOcean)
+MANAGER_URL=https://manager.disfracesmary.com
+
+# Token del agente (generado en Manager > ML Labels > Configuración)
+AGENT_TOKEN=
+
+# Nombre de la impresora en Windows (Get-Printer para listar)
+PRINTER_NAME=Brother DCP-T730DW
+
+# Intervalo de polling en milisegundos (default 30000 = 30s)
+POLLING_INTERVAL_MS=30000
+
+# Ruta de SumatraPDF (si no está en PATH)
+SUMATRA_PATH=C:\Program Files\SumatraPDF\SumatraPDF.exe
+
+# Directorio temporal para PDFs descargados
+TEMP_DIR=./temp
