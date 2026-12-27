@@ -4,7 +4,7 @@
  * - GET /api/tienda (catálogo público)
  * - GET /api/tienda/[id] (detalle público)
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import { NextRequest } from "next/server";
 
 // ─── Mocks para /api/img ───────────────────────────────────────────────────

@@ -876,3 +876,308 @@ model SyncLog {
   @@index([createdAt])
   @@map("sync_logs")
 }
+
+// ── Módulo ML Labels — Etiquetas de envío Mercado Libre ─────────────────────
+
+/// Cuenta de vendedor de Mercado Libre. Máximo 4 slots.
+model MercadoLibreAccount {
+  id                String    @id @default(cuid())
+  /// Slot fijo 1-4
+  slot              Int       @unique
+  /// Nombre personalizado (ej: "ML 1 (Opera)")
+  name              String    @default("")
+  /// Referencia visual: Opera, Firefox, Brave, Chrome
+  browserRef        String    @default("")
+
+  // OAuth
+  /// user_id de Mercado Libre (BigInt porque puede superar 2^53)
+  mlUserId          BigInt?   @unique
+  /// Nickname del vendedor en ML
+  mlNickname        String?
+  /// Sitio ML: MLM (México)
+  mlSiteId          String    @default("MLM")
+  /// Access token cifrado (AES-256-GCM)
+  accessTokenEnc    String?
+  /// Refresh token cifrado (AES-256-GCM)
+  refreshTokenEnc   String?
+  /// Fecha de expiración del access token
+  tokenExpiresAt    DateTime?
+  /// Scopes autorizados
+  tokenScope        String?
+  /// Lock para renovación atómica (null = libre, timestamp = en renovación)
+  refreshLock       DateTime?
+
+  // Estado
+  /// disconnected, connected, expired, error, refreshing
+  status            String    @default("disconnected")
+  lastError         String?
+  lastErrorAt       DateTime?
+  /// Última consulta exitosa de órdenes
+  lastSyncAt        DateTime?
+
+  // Config
+  autoDownload      Boolean   @default(true)
+  autoPrint         Boolean   @default(false)
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  disconnectedAt    DateTime?
+
+  orders            MlOrder[]
+  labels            MlLabel[]
+  syncRuns          MlSyncRun[]
+  printJobs         MlPrintJob[]
+
+  @@map("mercadolibre_accounts")
+}
+
+/// Orden/venta de Mercado Libre
+model MlOrder {
+  id                String    @id @default(cuid())
+  accountId         String
+  account           MercadoLibreAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  /// ID de orden en ML
+  mlOrderId         BigInt
+  /// ID de pack (carrito múltiple)
+  mlPackId          BigInt?
+  /// confirmed, payment_required, cancelled, etc.
+  status            String
+  buyerNickname     String    @default("")
+  totalAmount       Float     @default(0)
+  currencyId        String    @default("MXN")
+
+  // Envío
+  mlShipmentId      BigInt?
+  /// pending, handling, ready_to_ship, shipped, delivered, cancelled, etc.
+  shipmentStatus    String?
+  shippingMode      String?
+  trackingNumber    String?
+  logisticType      String?
+
+  // Fechas ML
+  mlDateCreated     DateTime
+  mlDateClosed      DateTime?
+  mlLastUpdated     DateTime?
+  /// Fecha límite de despacho
+  dispatchDeadline  DateTime?
+
+  /// JSON: [{title, quantity, unitPrice}]
+  itemsSummary      String    @default("[]")
+
+  /// Etiqueta disponible para descarga
+  labelAvailable    Boolean   @default(false)
+  /// Etiqueta ya descargada
+  labelDownloaded   Boolean   @default(false)
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  labels            MlLabel[]
+
+  @@unique([accountId, mlOrderId])
+  @@index([accountId, mlDateCreated])
+  @@index([shipmentStatus])
+  @@index([labelAvailable])
+  @@map("ml_orders")
+}
+
+/// Etiqueta de envío descargada de ML
+model MlLabel {
+  id                String    @id @default(cuid())
+  accountId         String
+  account           MercadoLibreAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  orderId           String
+  order             MlOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  mlShipmentId      BigInt
+  /// pdf2 o zpl2
+  format            String    @default("pdf2")
+
+  // Archivo original (nunca se modifica)
+  originalKey       String?
+  originalProvider  String?
+  originalSizeBytes Int?
+  originalValid     Boolean   @default(true)
+
+  // Archivo preparado para impresión
+  printKey          String?
+  printProvider     String?
+  printProfileId    String?
+
+  /// downloaded, prepared, queued, printed, error
+  status            String    @default("downloaded")
+  downloadedAt      DateTime  @default(now())
+  preparedAt        DateTime?
+  errorMessage      String?
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  printJobs         MlPrintJob[]
+
+  @@unique([accountId, mlShipmentId])
+  @@index([status])
+  @@map("ml_labels")
+}
+
+/// Trabajo de impresión en la cola
+model MlPrintJob {
+  id                String    @id @default(cuid())
+  accountId         String
+  account           MercadoLibreAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  labelId           String
+  label             MlLabel   @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  priority          Int       @default(0)
+  /// pending, claimed, downloading, processing, spooled, printed, error, cancelled
+  status            String    @default("pending")
+
+  agentId           String?
+  agent             MlPrintAgent? @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  claimedAt         DateTime?
+
+  printerName       String?
+  printProfileId    String?
+  spoolerJobId      String?
+
+  printedAt         DateTime?
+  errorMessage      String?
+  /// PRINTER_OFFLINE, PDF_CORRUPT, SPOOLER_ERROR, etc.
+  errorCode         String?
+
+  attempts          Int       @default(0)
+  maxAttempts       Int       @default(3)
+  nextRetryAt       DateTime?
+
+  isReprint         Boolean   @default(false)
+  reprintRequestedBy String?
+  originalJobId     String?
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  events            MlPrintEvent[]
+
+  @@index([status])
+  @@index([agentId])
+  @@index([priority, createdAt])
+  @@map("ml_print_jobs")
+}
+
+/// Evento en el historial de un trabajo de impresión
+model MlPrintEvent {
+  id                String    @id @default(cuid())
+  jobId             String
+  job               MlPrintJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  /// created, claimed, downloaded, processing, spooled, printed, error, cancelled, retried, reprinted
+  event             String
+  details           String    @default("")
+  agentId           String?
+  userId            String?
+
+  createdAt         DateTime  @default(now())
+
+  @@index([jobId, createdAt])
+  @@map("ml_print_events")
+}
+
+/// Agente de impresión local (Windows)
+model MlPrintAgent {
+  id                String    @id @default(cuid())
+  name              String    @default("Agente Local")
+  /// SHA-256 del token
+  tokenHash         String    @unique
+
+  /// online, offline, error
+  status            String    @default("offline")
+  lastHeartbeatAt   DateTime?
+  lastErrorAt       DateTime?
+  lastError         String?
+  version           String?
+
+  printerName       String?
+  /// ready, offline, paper_jam, etc.
+  printerStatus     String?
+  pollingIntervalMs Int       @default(30000)
+
+  revokedAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  printJobs         MlPrintJob[]
+
+  @@map("ml_print_agents")
+}
+
+/// Perfil de configuración de impresión
+model MlPrinterConfig {
+  id                String    @id @default(cuid())
+  name              String    @default("Default")
+  isDefault         Boolean   @default(false)
+
+  /// letter, a4, legal
+  paperSize         String    @default("letter")
+  /// portrait, landscape
+  orientation       String    @default("portrait")
+
+  labelsPerSheet    Int       @default(2)
+  /// 1.3 = 130%
+  scale             Float     @default(1.3)
+  /// pt entre etiquetas
+  separation        Float     @default(10)
+  /// 0, 90, 180, 270
+  rotation          Int       @default(0)
+
+  marginTop         Float     @default(20)
+  marginRight       Float     @default(20)
+  marginBottom      Float     @default(20)
+  marginLeft        Float     @default(20)
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@map("ml_printer_configs")
+}
+
+/// Registro de cada ejecución del worker de consulta ML
+model MlSyncRun {
+  id                String    @id @default(cuid())
+  accountId         String
+  account           MercadoLibreAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  startedAt         DateTime  @default(now())
+  completedAt       DateTime?
+
+  ordersFound       Int       @default(0)
+  ordersNew         Int       @default(0)
+  ordersUpdated     Int       @default(0)
+  labelsDownloaded  Int       @default(0)
+  labelsQueued      Int       @default(0)
+  errors            Int       @default(0)
+  /// JSON array de errores
+  errorDetails      String    @default("")
+
+  /// running, completed, failed
+  status            String    @default("running")
+
+  @@index([accountId, startedAt])
+  @@map("ml_sync_runs")
+}
+
+/// Estado CSRF para OAuth de ML
+model MlOAuthState {
+  id                String    @id @default(cuid())
+  /// Token random 32 bytes hex
+  state             String    @unique
+  /// Slot de cuenta (1-4)
+  accountSlot       Int
+  expiresAt         DateTime
+  usedAt            DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([state])
+  @@index([expiresAt])
+  @@map("ml_oauth_states")
+}
