@@ -22,6 +22,8 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get("status") || "";
     const platform = searchParams.get("platform") || "";
+    const page = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
+    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") ?? "50", 10)));
 
     const where: Record<string, unknown> = {};
     if (status) where.status = status;
@@ -29,26 +31,31 @@ export async function GET(request: NextRequest) {
       where.platform = platform;
     }
 
-    const items = await db.publishQueue.findMany({
-      where,
-      include: {
-        product: {
-          select: {
-            id: true,
-            title: true,
-            sku: true,
-            price: true,
-            images: { where: { isCover: true }, take: 1 },
+    const [items, total] = await Promise.all([
+      db.publishQueue.findMany({
+        where,
+        include: {
+          product: {
+            select: {
+              id: true,
+              title: true,
+              sku: true,
+              price: true,
+              images: { where: { isCover: true }, take: 1 },
+            },
           },
+          draft: { select: { id: true, title: true } },
+          createdBy: { select: { name: true } },
         },
-        draft: { select: { id: true, title: true } },
-        createdBy: { select: { name: true } },
-      },
-      orderBy: [
-        { scheduledAt: "asc" },
-        { createdAt: "desc" },
-      ],
-    });
+        orderBy: [
+          { scheduledAt: "asc" },
+          { createdAt: "desc" },
+        ],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      db.publishQueue.count({ where }),
+    ]);
 
     // Conteos por status
     const counts = await db.publishQueue.groupBy({
@@ -60,7 +67,7 @@ export async function GET(request: NextRequest) {
       statusCounts[c.status] = c._count;
     }
 
-    return NextResponse.json({ items, counts: statusCounts });
+    return NextResponse.json({ items, total, page, limit, totalPages: Math.ceil(total / limit), counts: statusCounts });
   } catch (error) {
     console.error("Error fetching publish queue:", error instanceof Error ? error.message : String(error));
     return NextResponse.json({ error: "Error al obtener la cola" }, { status: 500 });

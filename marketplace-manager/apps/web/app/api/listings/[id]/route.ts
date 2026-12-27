@@ -5,6 +5,8 @@ import { z } from "zod";
 
 const updateSchema = z.object({
   fbUrl: z.string().url().optional().nullable(),
+  externalUrl: z.string().url().optional().nullable(),
+  platform: z.enum(["facebook", "mercadolibre", "web", "other"]).optional(),
   status: z.enum(["PENDING", "PUBLISHED", "PAUSED", "SOLD", "NEEDS_UPDATE"]).optional(),
   publishedAt: z.string().datetime().optional().nullable(),
   confirmedAt: z.string().datetime().optional().nullable(),

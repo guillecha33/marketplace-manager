@@ -310,6 +310,33 @@ describe("PUT /api/listings/[id]", () => {
     const res = await PUT(req, { params: Promise.resolve({ id: "not-found" }) });
     expect(res.status).toBe(404);
   });
+
+  it("actualiza externalUrl y platform", async () => {
+    mockDb.listing.findUnique.mockResolvedValue({ status: "PUBLISHED", productId: "prod-1" });
+    mockDb.listing.update.mockResolvedValue({
+      id: "lst-1",
+      status: "PUBLISHED",
+      externalUrl: "https://articulo.mercadolibre.com.mx/MLM-123",
+      platform: "mercadolibre",
+      product: { id: "prod-1", images: [] },
+      draft: null,
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/listings/lst-1", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        externalUrl: "https://articulo.mercadolibre.com.mx/MLM-123",
+        platform: "mercadolibre",
+      }),
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: "lst-1" }) });
+    expect(res.status).toBe(200);
+    const updateCall = mockDb.listing.update.mock.calls[0][0].data;
+    expect(updateCall.externalUrl).toBe("https://articulo.mercadolibre.com.mx/MLM-123");
+    expect(updateCall.platform).toBe("mercadolibre");
+  });
 });
 
 describe("DELETE /api/listings/[id]", () => {

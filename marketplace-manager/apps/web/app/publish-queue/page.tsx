@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Image from "next/image";
-import { Clock, CheckCircle2, AlertTriangle, XCircle, Package, Trash2, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { Clock, CheckCircle2, AlertTriangle, XCircle, Package, Trash2, RefreshCw, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -234,6 +235,16 @@ export default function PublishQueuePage() {
                       )}
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
+                      {(item.status === "queued" || item.status === "ready") && (
+                        <Link
+                          href={`/publisher?productId=${item.product.id}&platform=${item.platform}`}
+                          className="inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded bg-dm-accent text-white hover:opacity-90"
+                          title="Ir a publicar"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          Publicar
+                        </Link>
+                      )}
                       {item.status === "failed" && (
                         <Button size="sm" variant="ghost" onClick={() => handleRetry(item.id)} title="Reintentar">
                           <RefreshCw className="h-3.5 w-3.5" />

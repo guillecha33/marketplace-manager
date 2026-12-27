@@ -57,6 +57,7 @@ const mockDb = {
   publishQueue: {
     findMany: vi.fn(),
     findFirst: vi.fn(),
+    count: vi.fn(),
     create: vi.fn(),
     groupBy: vi.fn(),
     update: vi.fn(),
@@ -257,6 +258,7 @@ describe("GET /api/publish-queue", () => {
 
   it("retorna items y conteos", async () => {
     mockDb.publishQueue.findMany.mockResolvedValue([]);
+    mockDb.publishQueue.count.mockResolvedValue(0);
     mockDb.publishQueue.groupBy.mockResolvedValue([]);
     const req = new NextRequest("http://localhost/api/publish-queue");
     const res = await publishQueueGET(req);
@@ -264,6 +266,8 @@ describe("GET /api/publish-queue", () => {
     const data = await res.json();
     expect(data).toHaveProperty("items");
     expect(data).toHaveProperty("counts");
+    expect(data).toHaveProperty("total");
+    expect(data).toHaveProperty("page");
   });
 });
 

@@ -110,6 +110,20 @@ export default function PublisherPage() {
       .catch(() => {});
   }, [fetchDrafts]);
 
+  // Preseleccionar borrador al llegar desde la cola (productId + platform en URL)
+  useEffect(() => {
+    if (drafts.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const productId = params.get("productId");
+    const platform = params.get("platform");
+    if (!productId) return;
+    // Buscar borrador que coincida con producto y plataforma
+    const match = drafts.find(
+      (d) => d.product.id === productId && (!platform || d.platform === platform)
+    ) || drafts.find((d) => d.product.id === productId);
+    if (match && !selectedDraft) handleSelectDraft(match);
+  }, [drafts]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleSelectDraft = (draft: Draft) => {
     setSelectedDraft(draft);
     setPublishUrl("");
