@@ -53,11 +53,15 @@ ml-labels-agent/ — Node.js, TypeScript, SumatraPDF, polling, heartbeat
 
 ## Para F9 (pruebas reales)
 
-1. Crear app en https://developers.mercadolibre.com.mx/
-2. Configurar variables: ML_APP_ID, ML_APP_SECRET, ML_REDIRECT_URI, ML_TOKEN_ENCRYPTION_KEY
-3. Conectar primera cuenta de prueba
-4. Verificar flujo completo: OAuth → consulta → descarga → impresión
-5. Ajustar perfil de impresión Brother según resultado físico
+1. ~~Crear app en https://developers.mercadolibre.com.mx/~~ ✅ Creada (En Revisión)
+   - **Client ID:** `6268394731838752`
+   - **Redirect URI:** `https://manager.disfracesmary.com/api/ml-labels/callback`
+   - **Permisos:** Venta y envíos (Lectura y escritura), Refresh Token
+2. Esperar aprobación de ML → obtener Client Secret
+3. Configurar variables: ML_APP_ID, ML_APP_SECRET, ML_REDIRECT_URI, ML_TOKEN_ENCRYPTION_KEY
+4. Conectar primera cuenta de prueba
+5. Verificar flujo completo: OAuth → consulta → descarga → impresión
+6. Ajustar perfil de impresión Brother según resultado físico
 
 ## Para F10 (deploy)
 
