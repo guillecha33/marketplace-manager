@@ -1484,3 +1484,50 @@ Migraciones: notifications, presentation_scheduling
 | Tras iteración 45 | **975** |
 
 **Siguiente tarea:** Deploy pendiente (8 commits) o siguientes mejoras funcionales
+
+---
+
+## Iteración 46 — 2026-12-27 (Cobertura completa de TODAS las rutas API)
+
+### Tests: sync/logs, sync/pull, sync/push (+16 tests)
+**Estado:** ✅ Completado
+**Archivo:** `__tests__/api-sync-operations.test.ts`
+**Cobertura:**
+- GET /api/sync/logs: 401 sin sesión, 403 CATALOG_MANAGER, paginación, filtros direction/operation, page/pageSize
+- POST /api/sync/pull: 401, 403, pull exitoso, error 502
+- POST /api/sync/push: 401, 403, push con productId, push con all:true, sin params→400, body inválido→400, error 502
+
+### Tests: campaigns/[id]/products, promotions/[id]/products (+16 tests)
+**Estado:** ✅ Completado
+**Archivo:** `__tests__/api-entity-products.test.ts`
+**Cobertura:**
+- POST campaigns/[id]/products: 401, campaña 404, agrega con deduplicación, productIds vacío→400
+- DELETE campaigns/[id]/products: 401, sin productId→400, campaña 404, no asociado→404, elimina OK
+- POST promotions/[id]/products: 401, promoción 404, agrega con deduplicación
+- DELETE promotions/[id]/products: 401, sin productId→400, promoción 404, elimina OK
+
+### Tests: img proxy, tienda pública, tienda/[id] (+15 tests)
+**Estado:** ✅ Completado
+**Archivo:** `__tests__/api-public-routes.test.ts`
+**Cobertura:**
+- GET /api/img: sin url→400, URL inválida→400, protocolo no HTTP→400, host bloqueado→403 (anti-SSRF), host permitido→200 (proxy con headers cache), manager host OK, upstream 404, fetch error→502
+- GET /api/tienda: catálogo público con productos/categorías/seasons, filtros, paginación, sin cover→null
+- GET /api/tienda/[id]: detalle activo, 404 no encontrado, verifica where ACTIVE+no-deleted
+
+### Resultado
+**Todas las rutas API del proyecto ahora tienen cobertura de tests.**
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Inicio iteración 46 | 975 |
+| Tras iteración 46 | **1022** (+47 tests) |
+
+### Rutas API cubiertas en esta iteración (antes sin tests)
+- `/api/sync/logs` ✅
+- `/api/sync/pull` ✅
+- `/api/sync/push` ✅
+- `/api/campaigns/[id]/products` ✅
+- `/api/promotions/[id]/products` ✅
+- `/api/img` ✅
+- `/api/tienda` ✅
+- `/api/tienda/[id]` ✅
