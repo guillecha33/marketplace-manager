@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
+import { ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 
 interface MlOrderView {
   id: string;
@@ -19,12 +20,17 @@ interface MlOrderView {
   labels: { id: string; status: string }[];
 }
 
+type SortKey = "account" | "mlOrderId" | "buyerNickname" | "totalAmount" | "shipmentStatus" | "label" | "mlDateCreated";
+type SortDir = "asc" | "desc";
+
 export default function MlLabelsOrdersPage() {
   const [orders, setOrders] = useState<MlOrderView[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [filterShipment, setFilterShipment] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey>("mlDateCreated");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
 
   useEffect(() => {
     loadOrders();
@@ -32,7 +38,7 @@ export default function MlLabelsOrdersPage() {
 
   async function loadOrders() {
     setLoading(true);
-    const params = new URLSearchParams({ page: page.toString(), limit: "30" });
+    const params = new URLSearchParams({ page: page.toString(), limit: "100" });
     if (filterShipment) params.set("shipmentStatus", filterShipment);
 
     try {
@@ -47,6 +53,53 @@ export default function MlLabelsOrdersPage() {
     }
   }
 
+  function handleSort(key: SortKey) {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+  }
+
+  function getLabelSortValue(order: MlOrderView): number {
+    if (order.labelDownloaded) return 2;
+    if (order.labelAvailable) return 1;
+    return 0;
+  }
+
+  const sortedOrders = useMemo(() => {
+    const sorted = [...orders];
+    sorted.sort((a, b) => {
+      let cmp = 0;
+      switch (sortKey) {
+        case "account":
+          cmp = a.account.name.localeCompare(b.account.name);
+          break;
+        case "mlOrderId":
+          cmp = a.mlOrderId.localeCompare(b.mlOrderId);
+          break;
+        case "buyerNickname":
+          cmp = a.buyerNickname.localeCompare(b.buyerNickname);
+          break;
+        case "totalAmount":
+          cmp = a.totalAmount - b.totalAmount;
+          break;
+        case "shipmentStatus":
+          cmp = (a.shipmentStatus || "").localeCompare(b.shipmentStatus || "");
+          break;
+        case "label":
+          cmp = getLabelSortValue(a) - getLabelSortValue(b);
+          break;
+        case "mlDateCreated":
+          cmp = new Date(a.mlDateCreated).getTime() - new Date(b.mlDateCreated).getTime();
+          break;
+      }
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+    return sorted;
+  }, [orders, sortKey, sortDir]);
+
   const shipmentStatusLabels: Record<string, { label: string; color: string }> = {
     pending: { label: "Pendiente", color: "bg-gray-100 text-gray-700" },
     handling: { label: "Preparando", color: "bg-blue-100 text-blue-700" },
@@ -56,11 +109,14 @@ export default function MlLabelsOrdersPage() {
     cancelled: { label: "Cancelado", color: "bg-red-100 text-red-700" },
   };
 
-  const totalPages = Math.ceil(total / 30);
+  const totalPages = Math.ceil(total / 100);
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
-      <h1 className="text-2xl font-bold mb-6">Ventas Mercado Libre</h1>
+      <div className="flex items-center justify-between mb-6">
+        <h1 className="text-2xl font-bold">Ventas Mercado Libre</h1>
+        <span className="text-sm text-dm-muted">{total} ventas</span>
+      </div>
 
       {/* Filtros */}
       <div className="flex gap-3 mb-4">
@@ -87,34 +143,34 @@ export default function MlLabelsOrdersPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-collapse">
               <thead>
-                <tr className="border-b border-dm-border text-left text-dm-muted">
-                  <th className="py-2 px-3">Cuenta</th>
-                  <th className="py-2 px-3">Orden</th>
-                  <th className="py-2 px-3">Comprador</th>
-                  <th className="py-2 px-3">Total</th>
-                  <th className="py-2 px-3">Envío</th>
-                  <th className="py-2 px-3">Etiqueta</th>
-                  <th className="py-2 px-3">Fecha</th>
+                <tr className="border-b-2 border-dm-border text-left">
+                  <SortHeader label="Cuenta" sortKey="account" current={sortKey} dir={sortDir} onClick={handleSort} />
+                  <SortHeader label="Orden" sortKey="mlOrderId" current={sortKey} dir={sortDir} onClick={handleSort} />
+                  <SortHeader label="Comprador" sortKey="buyerNickname" current={sortKey} dir={sortDir} onClick={handleSort} />
+                  <SortHeader label="Total" sortKey="totalAmount" current={sortKey} dir={sortDir} onClick={handleSort} />
+                  <SortHeader label="Envío" sortKey="shipmentStatus" current={sortKey} dir={sortDir} onClick={handleSort} />
+                  <SortHeader label="Etiqueta" sortKey="label" current={sortKey} dir={sortDir} onClick={handleSort} />
+                  <SortHeader label="Fecha" sortKey="mlDateCreated" current={sortKey} dir={sortDir} onClick={handleSort} />
                 </tr>
               </thead>
               <tbody>
-                {orders.map((order) => {
+                {sortedOrders.map((order) => {
                   const ss = shipmentStatusLabels[order.shipmentStatus || ""] || {
                     label: order.shipmentStatus || "-",
                     color: "bg-gray-100 text-gray-600",
                   };
                   return (
                     <tr key={order.id} className="border-b border-dm-border hover:bg-dm-surface/50">
-                      <td className="py-2 px-3 font-medium">{order.account.name}</td>
-                      <td className="py-2 px-3 font-mono text-xs">{order.mlOrderId}</td>
-                      <td className="py-2 px-3">{order.buyerNickname}</td>
-                      <td className="py-2 px-3">${order.totalAmount.toFixed(2)} {order.currencyId}</td>
-                      <td className="py-2 px-3">
+                      <td className="py-2.5 px-3 font-medium">{order.account.name}</td>
+                      <td className="py-2.5 px-3 font-mono text-xs">{order.mlOrderId}</td>
+                      <td className="py-2.5 px-3">{order.buyerNickname}</td>
+                      <td className="py-2.5 px-3 font-medium">${order.totalAmount.toFixed(2)}</td>
+                      <td className="py-2.5 px-3">
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${ss.color}`}>
                           {ss.label}
                         </span>
                       </td>
-                      <td className="py-2 px-3">
+                      <td className="py-2.5 px-3">
                         {order.labelDownloaded ? (
                           <span className="text-green-600 text-xs font-medium">Descargada</span>
                         ) : order.labelAvailable ? (
@@ -123,7 +179,7 @@ export default function MlLabelsOrdersPage() {
                           <span className="text-gray-400 text-xs">No disponible</span>
                         )}
                       </td>
-                      <td className="py-2 px-3 text-xs text-dm-muted">
+                      <td className="py-2.5 px-3 text-xs text-dm-muted">
                         {new Date(order.mlDateCreated).toLocaleDateString("es-MX")}
                       </td>
                     </tr>
@@ -135,7 +191,7 @@ export default function MlLabelsOrdersPage() {
 
           {totalPages > 1 && (
             <div className="flex items-center justify-between mt-4">
-              <span className="text-sm text-dm-muted">{total} ventas</span>
+              <span className="text-sm text-dm-muted">Página {page} de {totalPages}</span>
               <div className="flex gap-2">
                 <button
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
@@ -144,7 +200,6 @@ export default function MlLabelsOrdersPage() {
                 >
                   ← Anterior
                 </button>
-                <span className="px-3 py-1 text-sm">{page} / {totalPages}</span>
                 <button
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={page >= totalPages}
@@ -158,5 +213,40 @@ export default function MlLabelsOrdersPage() {
         </>
       )}
     </div>
+  );
+}
+
+function SortHeader({
+  label,
+  sortKey,
+  current,
+  dir,
+  onClick,
+}: {
+  label: string;
+  sortKey: SortKey;
+  current: SortKey;
+  dir: SortDir;
+  onClick: (key: SortKey) => void;
+}) {
+  const isActive = current === sortKey;
+  return (
+    <th
+      className="py-2.5 px-3 cursor-pointer select-none hover:text-dm-accent transition-colors text-dm-muted font-semibold"
+      onClick={() => onClick(sortKey)}
+    >
+      <div className="flex items-center gap-1">
+        {label}
+        {isActive ? (
+          dir === "asc" ? (
+            <ChevronUp className="h-3.5 w-3.5 text-dm-accent" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5 text-dm-accent" />
+          )
+        ) : (
+          <ChevronsUpDown className="h-3.5 w-3.5 opacity-30" />
+        )}
+      </div>
+    </th>
   );
 }
