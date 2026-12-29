@@ -6,10 +6,10 @@
 
 - **Fecha:** 2026-12-29
 - **Branch:** `main`
-- **Último commit:** `b23358a` (fix: prevenir print jobs duplicados)
+- **Último commit:** `a8891fa` (docs: auditoría final de estabilidad)
 - **Tests:** 1058 pasan, 32 skipped (integración), 0 fallos
 - **TypeScript:** Limpio (0 errores)
-- **Producción:** `manager.disfracesmary.com` — release `20261229-checkbox-0c00388`
+- **Producción:** `manager.disfracesmary.com` — release `20261229-idempotency-a8891fa`
 
 ## Auditoría final de estabilidad (2026-12-29)
 
@@ -34,7 +34,7 @@
 - Error recurrente en logs: shipment 48937889771 (MARIA) `NOT_PRINTABLE_STATUS` cada 10 min — no afecta operación pero genera ruido
 - Memoria del servidor ajustada (314 MB available de 961 MB total)
 - Imágenes de 4 productos con URLs huérfanas a `www.disfracesmary.com` (proxeadas por next/image, archivos originales perdidos)
-- Commit `b23358a` (fix idempotencia) pendiente de deploy a producción
+- Fix idempotencia (`b23358a`) desplegado en `20261229-idempotency-a8891fa` ✅
 
 ## Adaptación responsive — COMPLETADA
 
