@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
+import { ChevronUp, ChevronDown, ChevronsUpDown, Printer } from "lucide-react";
 
 interface MlOrderView {
   id: string;
@@ -111,11 +111,37 @@ export default function MlLabelsOrdersPage() {
 
   const totalPages = Math.ceil(total / 100);
 
+  const downloadedCount = orders.filter((o) => o.labelDownloaded).length;
+
+  function handlePrintLabels() {
+    // Collect label IDs from orders that have downloaded labels
+    const labelIds = orders
+      .filter((o) => o.labelDownloaded && o.labels.length > 0)
+      .flatMap((o) => o.labels.map((l) => l.id));
+
+    if (labelIds.length === 0) return;
+
+    // Open combined PDF in new tab — user prints from there
+    const url = `/api/ml-labels/print?ids=${labelIds.join(",")}`;
+    window.open(url, "_blank");
+  }
+
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Ventas Mercado Libre</h1>
-        <span className="text-sm text-dm-muted">{total} ventas</span>
+    <div className="p-4 sm:p-6 max-w-6xl mx-auto">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h1 className="text-xl sm:text-2xl font-bold">Ventas Mercado Libre</h1>
+        <div className="flex items-center gap-3">
+          {downloadedCount > 0 && (
+            <button
+              onClick={handlePrintLabels}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-dm-gold hover:bg-dm-gold-dark text-white shadow-dm-sm transition-colors"
+            >
+              <Printer className="h-4 w-4" />
+              Imprimir etiquetas ({downloadedCount})
+            </button>
+          )}
+          <span className="text-sm text-dm-muted">{total} ventas</span>
+        </div>
       </div>
 
       {/* Filtros */}
