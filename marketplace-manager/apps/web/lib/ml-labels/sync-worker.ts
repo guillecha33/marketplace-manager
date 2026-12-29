@@ -280,7 +280,7 @@ async function downloadAndStoreLabel(
         accountId,
         orderId,
         mlShipmentId: BigInt(mlShipmentId),
-        format: "pdf2",
+        format: "pdf",
         originalKey: uploaded.key,
         originalProvider: uploaded.provider,
         originalSizeBytes: pdfBuffer.length,

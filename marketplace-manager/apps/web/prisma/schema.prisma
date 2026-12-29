@@ -991,8 +991,8 @@ model MlLabel {
   order             MlOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   mlShipmentId      BigInt
-  /// pdf2 o zpl2
-  format            String    @default("pdf2")
+  /// pdf o zpl2
+  format            String    @default("pdf")
 
   // Archivo original (nunca se modifica)
   originalKey       String?

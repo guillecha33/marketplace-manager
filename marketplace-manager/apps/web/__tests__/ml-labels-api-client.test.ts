@@ -204,7 +204,7 @@ describe("ml-labels/ml-api-client", () => {
         .calls[0][0] as string;
       expect(url).toContain("shipment_labels");
       expect(url).toContain("shipment_ids=40123456");
-      expect(url).toContain("response_type=pdf2");
+      expect(url).toContain("response_type=pdf");
     });
 
     it("lanza error si descarga falla", async () => {
@@ -212,6 +212,7 @@ describe("ml-labels/ml-api-client", () => {
         ok: false,
         status: 404,
         headers: new Headers(),
+        text: () => Promise.resolve('{"message":"not found"}'),
       });
 
       const { downloadLabel } = await import(

@@ -291,7 +291,7 @@ export async function getShipment(
 export async function downloadLabel(
   accessToken: string,
   shipmentIds: number[],
-  format: "pdf2" | "zpl2" = "pdf2"
+  format: "pdf" | "zpl2" = "pdf"
 ): Promise<Buffer> {
   const params = new URLSearchParams({
     shipment_ids: shipmentIds.join(","),
@@ -304,8 +304,12 @@ export async function downloadLabel(
   );
 
   if (!response.ok) {
+    const errorBody = await response.text().catch(() => "");
+    console.error(
+      `[ML Labels] Download failed: ${response.status} shipments=[${shipmentIds}] body=${errorBody.substring(0, 500)}`
+    );
     throw new Error(
-      `Failed to download label for shipments [${shipmentIds}]: ${response.status}`
+      `Failed to download label for shipments [${shipmentIds}]: ${response.status} ${errorBody.substring(0, 200)}`
     );
   }
 
