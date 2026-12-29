@@ -12,6 +12,14 @@ import {
   getAuthenticatedUser,
 } from "@/lib/ml-labels/ml-api-client";
 
+function getBaseUrl(req: NextRequest): string {
+  // Usar NEXTAUTH_URL como base canónica (evita 0.0.0.0 en producción)
+  if (process.env.NEXTAUTH_URL) return process.env.NEXTAUTH_URL;
+  const proto = req.headers.get("x-forwarded-proto") || "https";
+  const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "localhost:3001";
+  return `${proto}://${host}`;
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   const code = searchParams.get("code");
@@ -21,13 +29,13 @@ export async function GET(req: NextRequest) {
   // ML redirige con ?error= si el usuario rechaza
   if (error) {
     return NextResponse.redirect(
-      new URL("/ml-labels/accounts?error=oauth_denied", req.url)
+      new URL("/ml-labels/accounts?error=oauth_denied", getBaseUrl(req))
     );
   }
 
   if (!code || !state) {
     return NextResponse.redirect(
-      new URL("/ml-labels/accounts?error=missing_params", req.url)
+      new URL("/ml-labels/accounts?error=missing_params", getBaseUrl(req))
     );
   }
 
@@ -35,14 +43,14 @@ export async function GET(req: NextRequest) {
   const oauthState = await db.mlOAuthState.findUnique({ where: { state } });
   if (!oauthState) {
     return NextResponse.redirect(
-      new URL("/ml-labels/accounts?error=invalid_state", req.url)
+      new URL("/ml-labels/accounts?error=invalid_state", getBaseUrl(req))
     );
   }
 
   // Verificar expiración y uso
   if (oauthState.usedAt || new Date() > oauthState.expiresAt) {
     return NextResponse.redirect(
-      new URL("/ml-labels/accounts?error=state_expired", req.url)
+      new URL("/ml-labels/accounts?error=state_expired", getBaseUrl(req))
     );
   }
 
@@ -85,7 +93,7 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.redirect(
-      new URL(`/ml-labels/accounts?connected=${slot}`, req.url)
+      new URL(`/ml-labels/accounts?connected=${slot}`, getBaseUrl(req))
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -102,7 +110,7 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.redirect(
-      new URL(`/ml-labels/accounts?error=token_exchange&slot=${slot}`, req.url)
+      new URL(`/ml-labels/accounts?error=token_exchange&slot=${slot}`, getBaseUrl(req))
     );
   }
 }
