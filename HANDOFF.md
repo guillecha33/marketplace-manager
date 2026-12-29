@@ -6,10 +6,39 @@
 
 - **Fecha:** 2026-12-28
 - **Branch:** `main`
-- **Último commit:** `a8e8162` (fix: response_type=pdf para etiquetas ML)
+- **Último commit:** `d22c62a` (feat: adaptación responsive mobile-first)
 - **Tests:** 1058 pasan, 32 skipped (integración), 0 fallos
 - **TypeScript:** Limpio (0 errores)
 - **Producción:** `manager.disfracesmary.com` operativo con ML Labels activo
+
+## Adaptación responsive — COMPLETADA
+
+### Cambios realizados (16 archivos, commit `d22c62a`)
+
+**Infraestructura:**
+- `globals.css` — Utility `.safe-bottom` con `env(safe-area-inset-bottom)`
+- `layout.tsx` — `viewportFit: "cover"` para soporte de notch iOS
+- `ui/dialog.tsx` — Base: `w-[calc(100%-2rem)]`, `p-4 sm:p-6`, `max-h-[85vh]`, `rounded-lg`
+
+**Componentes core:**
+- `mobile-nav.tsx` — Rediseño completo: 4 items primarios (Inicio, Catálogo, Pedidos, Inventario) + botón "Más" con menú grid desplegable (antes: 13 items inutilizables en barra inferior)
+- `page-header.tsx` — `flex-wrap` para que title + actions se apilen en móvil
+
+**Tablas responsive:**
+- `orders/page.tsx` — "Estado pago" oculto en `< sm`
+- `expenses/page.tsx` — "Categoría" oculta en `< sm`
+- Otras tablas (customers, campaigns, promotions, qr) ya tenían responsive previo
+
+**Grids responsive (6 archivos):**
+- `catalog/new`, `catalog/[id]`, `catalog/quick-add` — `grid-cols-2 sm:grid-cols-3/4`
+- `purchase-orders` — `grid-cols-2 sm:grid-cols-3 md:grid-cols-6`
+- `scan`, `orders` — `grid-cols-2 sm:grid-cols-3`
+
+**Search inputs (5 archivos):**
+- `catalog`, `labels`, `expenses`, `inventory`, `orders` — `min-w-[200px]` → `min-w-0`
+
+**Dashboard:**
+- Barra de sync: `flex-col sm:flex-row` para apilar en móvil
 
 ## Módulo ML Labels — OPERATIVO EN PRODUCCIÓN
 
@@ -38,37 +67,17 @@
 | ML 3 | Brave - Patricio | PATRICIOCHAVEZRODRIGUEZ | 124129115 |
 | ML 4 | Chrome - MARIA | ORTIZMARÍA20220714221852 | 1042522496 |
 
-### Resultados del primer sync real
-- 7 ventas detectadas en las 4 cuentas
-- 5 etiquetas PDF descargadas exitosamente (~50 KB cada una)
-- 1 etiqueta no disponible (envío ya despachado → NOT_PRINTABLE_STATUS)
-- 1 venta con envío pendiente (sin etiqueta disponible aún)
-
-### Bug corregido en producción
-- `response_type=pdf2` → ML retornaba 400 "Invalid response type"
-- Corregido a `response_type=pdf` — confirmado con prueba directa en API de ML
-
-### App ML DevCenter
-- **Client ID:** `6268394731838752`
-- **Estado:** Producción (aprobada)
-- **Variables configuradas** en Droplet: ML_APP_ID, ML_APP_SECRET, ML_REDIRECT_URI, ML_TOKEN_ENCRYPTION_KEY
-
-### Mejoras implementadas post-launch
-- Botón "Conectar" visible (azul, antes invisible por bg-dm-accent)
-- Acceso CATALOG_MANAGER a todo el módulo ML Labels
-- Edición de nombre de cuentas (PUT /api/ml-labels/accounts/[slot])
-- Tabla de ventas sortable por columna con indicador visual
-- Redirect callback usa NEXTAUTH_URL (antes usaba 0.0.0.0)
-
 ### Pendientes ML Labels
 - Agente local Windows: pendiente instalación en PC con Brother DCP-T730DW
 - Procesamiento PDF 2-up: pendiente implementar layout para impresión
 - Cron automático: pendiente configurar sync cada 10 min
 - Webhooks ML: opcional, puede complementar polling
 
-## Siguiente tarea: Adaptación responsive completa
+## Pendientes generales
 
-Tarea pendiente de ejecutar: auditoría y adaptación responsive de toda la aplicación para móviles, tablets y escritorio.
+- Deploy de cambios responsive a producción
+- Verificar responsive en dispositivos reales (iPhone, Android)
+- Considerar lazy loading de imágenes en catálogo para mobile
 
 ## Para retomar
 
