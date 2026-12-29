@@ -6,60 +6,44 @@
 
 - **Fecha:** 2026-12-28
 - **Branch:** `main`
-- **Último commit:** `d22c62a` (feat: adaptación responsive mobile-first)
+- **Último commit:** `e12e0f4` (feat: responsive segunda pasada)
 - **Tests:** 1058 pasan, 32 skipped (integración), 0 fallos
 - **TypeScript:** Limpio (0 errores)
-- **Producción:** `manager.disfracesmary.com` operativo con ML Labels activo
+- **Producción:** `manager.disfracesmary.com` operativo
 
-## Adaptación responsive — COMPLETADA
+## Adaptación responsive — COMPLETADA (2 commits)
 
-### Cambios realizados (16 archivos, commit `d22c62a`)
+### Commit 1: `d22c62a` — Primera pasada (16 archivos)
+- Mobile-nav rediseñado: 4 items + menú "Más" desplegable
+- Dialog base: márgenes móviles, max-height, rounded
+- Grids responsive en 6 páginas (catalog/*, purchase-orders, scan, orders)
+- Tablas: columnas secundarias ocultas en mobile (orders, expenses)
+- Search inputs: `min-w-0` en 5 páginas
+- Layout: `viewportFit: "cover"` para notch iOS
+- CSS: utility `.safe-bottom`
 
-**Infraestructura:**
-- `globals.css` — Utility `.safe-bottom` con `env(safe-area-inset-bottom)`
-- `layout.tsx` — `viewportFit: "cover"` para soporte de notch iOS
-- `ui/dialog.tsx` — Base: `w-[calc(100%-2rem)]`, `p-4 sm:p-6`, `max-h-[85vh]`, `rounded-lg`
+### Commit 2: `e12e0f4` — Segunda pasada (10 archivos)
+- Card: padding responsive `p-4 sm:p-6`
+- Table: cell padding responsive `p-2 sm:p-4`
+- Notification-bell: dropdown responsive `w-[calc(100vw-2rem)] sm:w-80`
+- Slide-canvas: padding responsive
+- Publish-queue: selects full-width en mobile
+- Suppliers, returns, editor-home: grids `grid-cols-1 sm:grid-cols-2`
+- Mobile-nav more menu: `grid-cols-3 sm:grid-cols-4`
+- Page-header: quitar flex-shrink-0 que bloqueaba wrap
 
-**Componentes core:**
-- `mobile-nav.tsx` — Rediseño completo: 4 items primarios (Inicio, Catálogo, Pedidos, Inventario) + botón "Más" con menú grid desplegable (antes: 13 items inutilizables en barra inferior)
-- `page-header.tsx` — `flex-wrap` para que title + actions se apilen en móvil
+### Páginas verificadas sin cambios necesarios
+generator, groups, customers, promotions, qr, campaigns, reports, ml-labels, login, tienda, quick-actions, display/*, admin/mobile, sync, assistant
 
-**Tablas responsive:**
-- `orders/page.tsx` — "Estado pago" oculto en `< sm`
-- `expenses/page.tsx` — "Categoría" oculta en `< sm`
-- Otras tablas (customers, campaigns, promotions, qr) ya tenían responsive previo
-
-**Grids responsive (6 archivos):**
-- `catalog/new`, `catalog/[id]`, `catalog/quick-add` — `grid-cols-2 sm:grid-cols-3/4`
-- `purchase-orders` — `grid-cols-2 sm:grid-cols-3 md:grid-cols-6`
-- `scan`, `orders` — `grid-cols-2 sm:grid-cols-3`
-
-**Search inputs (5 archivos):**
-- `catalog`, `labels`, `expenses`, `inventory`, `orders` — `min-w-[200px]` → `min-w-0`
-
-**Dashboard:**
-- Barra de sync: `flex-col sm:flex-row` para apilar en móvil
+### Total: 26 archivos modificados en la auditoría responsive
 
 ## Módulo ML Labels — OPERATIVO EN PRODUCCIÓN
 
-### Estado por fase
-
 | Fase | Estado |
 |------|--------|
-| F0 — Auditoría e investigación | ✅ |
-| F1 — Modelos Prisma + crypto + API client | ✅ |
-| F2 — OAuth multicuenta | ✅ |
-| F3 — Worker de consulta de ventas | ✅ |
-| F4 — Descarga de etiquetas | ✅ |
-| F5 — Procesamiento PDF (estructura) | ✅ |
-| F6 — Agente local Windows | ✅ |
-| F7 — Cola de impresión | ✅ |
-| F8 — UI completa | ✅ |
-| F9 — Pruebas reales con cuentas ML | ✅ |
-| F10 — Deploy a producción | ✅ |
+| F0–F10 | ✅ Todas completadas |
 
 ### Cuentas ML conectadas (4/4)
-
 | Slot | Nombre | Vendedor ML | ID |
 |------|--------|-------------|-----|
 | ML 1 | Chrome - Luis | DISFRACESYMAS | 652073567 |
@@ -71,13 +55,12 @@
 - Agente local Windows: pendiente instalación en PC con Brother DCP-T730DW
 - Procesamiento PDF 2-up: pendiente implementar layout para impresión
 - Cron automático: pendiente configurar sync cada 10 min
-- Webhooks ML: opcional, puede complementar polling
 
 ## Pendientes generales
 
-- Deploy de cambios responsive a producción
+- Deploy de cambios responsive a producción (2 commits: `d22c62a`, `e12e0f4`)
 - Verificar responsive en dispositivos reales (iPhone, Android)
-- Considerar lazy loading de imágenes en catálogo para mobile
+- Pruebas Playwright responsive (opcional, mencionado en tarea)
 
 ## Para retomar
 

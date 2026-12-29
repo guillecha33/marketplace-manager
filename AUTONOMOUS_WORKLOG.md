@@ -1646,3 +1646,57 @@ Migraciones: notifications, presentation_scheduling
 | Punto | Tests pasando |
 |-------|---------------|
 | Tras iteración 48 | **1058** (sin cambio en tests, solo fixes de producción) |
+
+---
+
+## CICLO 49 — Adaptación responsive completa (2026-12-28)
+**Estado:** ✅ Completado
+**Commits:** `d22c62a`, `e12e0f4`
+
+### Problema
+La aplicación no era usable en dispositivos móviles: 13 items en nav inferior superpuestos, grids fijos sin breakpoints, tablas desbordando, diálogos sin márgenes, search inputs con min-width rígido.
+
+### Auditoría realizada
+- 47+ archivos .tsx analizados en app/ y components/
+- Componentes compartidos (card, table, dialog, page-header, notification-bell, mobile-nav)
+- Todas las páginas verificadas individualmente
+
+### Cambios — Primera pasada (commit `d22c62a`, 16 archivos)
+
+**Infraestructura:**
+- `globals.css` — Utility `.safe-bottom` con `env(safe-area-inset-bottom)`
+- `layout.tsx` — `viewportFit: "cover"` para soporte de notch iOS
+- `ui/dialog.tsx` — `w-[calc(100%-2rem)]`, `p-4 sm:p-6`, `max-h-[85vh]`, `rounded-lg`
+
+**Componentes:**
+- `mobile-nav.tsx` — Rediseño: 4 items primarios + botón "Más" con menú grid desplegable
+- `page-header.tsx` — `flex-wrap` + quitar `flex-shrink-0`
+
+**Tablas:** orders (Estado pago `hidden sm:table-cell`), expenses (Categoría `hidden sm:table-cell`)
+
+**Grids (6 archivos):** catalog/new, catalog/[id], catalog/quick-add, purchase-orders, scan, orders — prefijos responsive
+
+**Search inputs (5 archivos):** `min-w-[200px]` → `min-w-0` en catalog, labels, expenses, inventory, orders
+
+### Cambios — Segunda pasada (commit `e12e0f4`, 10 archivos)
+
+**Componentes compartidos:**
+- `ui/card.tsx` — `p-4 sm:p-6` en header/content/footer
+- `ui/table.tsx` — `px-2 sm:px-4` en header, `p-2 sm:p-4` en cells
+- `notification-bell.tsx` — Dropdown `w-[calc(100vw-2rem)] sm:w-80`, `max-h-[70vh]`
+- `slide-canvas.tsx` — `px-4 sm:px-8`
+- `mobile-nav.tsx` — More menu `grid-cols-3 sm:grid-cols-4`
+
+**Páginas:**
+- `publish-queue` — Selects `w-full sm:w-40` + `flex-wrap`
+- `suppliers` — `grid-cols-1 sm:grid-cols-2`
+- `returns` — `grid-cols-1 sm:grid-cols-2`
+- `editor-home` — `grid-cols-1 sm:grid-cols-2`
+
+### Páginas ya responsive (sin cambios necesarios)
+generator, groups, customers, promotions, qr, campaigns, reports, ml-labels, login, tienda, quick-actions, display/*, admin/mobile, sync, assistant
+
+### Verificación
+- TypeScript: 0 errores
+- Tests: 1058 pasan, 32 skipped, 0 fallos
+- Total archivos modificados: 26
