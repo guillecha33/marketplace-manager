@@ -186,7 +186,7 @@ export default function MlLabelsAccountsPage() {
                   <button
                     onClick={() => handleConnect(account.slot)}
                     disabled={actionLoading === account.slot}
-                    className="px-3 py-1.5 text-sm font-medium bg-dm-accent text-white rounded hover:opacity-90 disabled:opacity-50"
+                    className="px-4 py-2 text-sm font-semibold bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 shadow-sm"
                   >
                     Conectar
                   </button>

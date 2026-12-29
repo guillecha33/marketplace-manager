@@ -4,7 +4,7 @@
  * Crea un nuevo job con isReprint=true referenciando al original.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { requireSession, requireRole } from "@/lib/api-auth";
+import { requireSession, requireAnyRole } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import type { Session } from "next-auth";
 
@@ -13,7 +13,7 @@ type RouteContext = { params: Promise<{ id: string }> };
 export async function POST(req: NextRequest, context: RouteContext) {
   const session = await requireSession();
   if (session instanceof Response) return session;
-  const authError = requireRole(session as Session, "ADMIN");
+  const authError = requireAnyRole(session as Session, ["ADMIN", "CATALOG_MANAGER"]);
   if (authError) return authError;
 
   const { id } = await context.params;

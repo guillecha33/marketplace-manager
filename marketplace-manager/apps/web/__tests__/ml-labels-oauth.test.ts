@@ -62,10 +62,11 @@ describe("GET /api/ml-labels/accounts", () => {
     expect(res.status).toBe(401);
   });
 
-  it("CATALOG_MANAGER → 403", async () => {
+  it("CATALOG_MANAGER tiene acceso", async () => {
     mockAuthenticatedSession("CATALOG_MANAGER");
+    mockDb.mercadoLibreAccount.findMany.mockResolvedValue([]);
     const res = await accountsGET();
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
   });
 
   it("retorna 4 slots con defaults si no hay cuentas", async () => {

@@ -4,7 +4,7 @@
  * Limpia tokens pero conserva historial (órdenes, etiquetas, impresiones).
  */
 import { NextRequest, NextResponse } from "next/server";
-import { requireSession, requireRole } from "@/lib/api-auth";
+import { requireSession, requireAnyRole } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import type { Session } from "next-auth";
 
@@ -13,7 +13,7 @@ type RouteContext = { params: Promise<{ slot: string }> };
 export async function POST(_req: NextRequest, context: RouteContext) {
   const session = await requireSession();
   if (session instanceof Response) return session;
-  const authError = requireRole(session as Session, "ADMIN");
+  const authError = requireAnyRole(session as Session, ["ADMIN", "CATALOG_MANAGER"]);
   if (authError) return authError;
 
   const { slot: slotStr } = await context.params;

@@ -5,7 +5,7 @@
  * Usado por ADMIN para: cancelled.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { requireSession, requireRole } from "@/lib/api-auth";
+import { requireSession, requireAnyRole } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -44,7 +44,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
   } else {
     const session = await requireSession();
     if (session instanceof Response) return session;
-    const authError = requireRole(session as Session, "ADMIN");
+    const authError = requireAnyRole(session as Session, ["ADMIN", "CATALOG_MANAGER"]);
     if (authError) return authError;
     userId = (session as Session).user?.id || null;
   }

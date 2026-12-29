@@ -3,7 +3,7 @@
  * POST /api/ml-labels/print-jobs — Crear trabajo de impresión manual.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { requireSession, requireRole } from "@/lib/api-auth";
+import { requireSession, requireAnyRole } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { z } from "zod";
 import type { Session } from "next-auth";
@@ -11,7 +11,7 @@ import type { Session } from "next-auth";
 export async function GET(req: NextRequest) {
   const session = await requireSession();
   if (session instanceof Response) return session;
-  const authError = requireRole(session as Session, "ADMIN");
+  const authError = requireAnyRole(session as Session, ["ADMIN", "CATALOG_MANAGER"]);
   if (authError) return authError;
 
   const { searchParams } = req.nextUrl;
@@ -70,7 +70,7 @@ const createJobSchema = z.object({
 export async function POST(req: NextRequest) {
   const session = await requireSession();
   if (session instanceof Response) return session;
-  const authError = requireRole(session as Session, "ADMIN");
+  const authError = requireAnyRole(session as Session, ["ADMIN", "CATALOG_MANAGER"]);
   if (authError) return authError;
 
   const body = await req.json().catch(() => null);

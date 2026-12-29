@@ -305,6 +305,20 @@ const CATALOG_MANAGER_ROUTES: { pattern: RegExp; methods: string[] }[] = [
   { pattern: /^\/api\/campaigns$/, methods: ["GET", "POST"] },
   { pattern: /^\/api\/campaigns\/[^/]+$/, methods: ["GET", "PUT", "DELETE"] },
   { pattern: /^\/api\/campaigns\/[^/]+\/products$/, methods: ["POST", "DELETE"] },
+  // ML Labels — páginas y APIs
+  { pattern: /^\/ml-labels(\/.*)?$/, methods: [] },
+  { pattern: /^\/api\/ml-labels\/accounts$/, methods: ["GET"] },
+  { pattern: /^\/api\/ml-labels\/accounts\/[^/]+$/, methods: ["PUT"] },
+  { pattern: /^\/api\/ml-labels\/accounts\/[^/]+\/disconnect$/, methods: ["POST"] },
+  { pattern: /^\/api\/ml-labels\/accounts\/[^/]+\/reconnect$/, methods: ["POST"] },
+  { pattern: /^\/api\/ml-labels\/orders$/, methods: ["GET"] },
+  { pattern: /^\/api\/ml-labels\/labels$/, methods: ["GET"] },
+  { pattern: /^\/api\/ml-labels\/labels\/[^/]+$/, methods: ["GET"] },
+  { pattern: /^\/api\/ml-labels\/print-jobs$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/ml-labels\/print-jobs\/[^/]+$/, methods: ["PATCH"] },
+  { pattern: /^\/api\/ml-labels\/print-jobs\/[^/]+\/reprint$/, methods: ["POST"] },
+  { pattern: /^\/api\/ml-labels\/agents$/, methods: ["GET", "POST"] },
+  { pattern: /^\/api\/ml-labels\/stats$/, methods: ["GET"] },
 ];
 
 // ─── Helper: verificar si un rol tiene acceso a una ruta+método ───────────────

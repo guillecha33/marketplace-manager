@@ -4,7 +4,7 @@
  * GET /api/ml-labels/labels/[id]?download=print — Descargar PDF de impresión.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { requireSession, requireRole } from "@/lib/api-auth";
+import { requireSession, requireAnyRole } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { getDriverForProvider } from "@/lib/storage";
 import type { Session } from "next-auth";
@@ -14,7 +14,7 @@ type RouteContext = { params: Promise<{ id: string }> };
 export async function GET(req: NextRequest, context: RouteContext) {
   const session = await requireSession();
   if (session instanceof Response) return session;
-  const authError = requireRole(session as Session, "ADMIN");
+  const authError = requireAnyRole(session as Session, ["ADMIN", "CATALOG_MANAGER"]);
   if (authError) return authError;
 
   const { id } = await context.params;

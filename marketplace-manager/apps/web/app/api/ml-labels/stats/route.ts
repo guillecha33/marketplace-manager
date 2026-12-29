@@ -2,14 +2,14 @@
  * GET /api/ml-labels/stats — Resumen del módulo ML Labels.
  */
 import { NextResponse } from "next/server";
-import { requireSession, requireRole } from "@/lib/api-auth";
+import { requireSession, requireAnyRole } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import type { Session } from "next-auth";
 
 export async function GET() {
   const session = await requireSession();
   if (session instanceof Response) return session;
-  const authError = requireRole(session as Session, "ADMIN");
+  const authError = requireAnyRole(session as Session, ["ADMIN", "CATALOG_MANAGER"]);
   if (authError) return authError;
 
   const [
