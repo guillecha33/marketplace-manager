@@ -31,6 +31,7 @@ export default function MlLabelsOrdersPage() {
   const [filterShipment, setFilterShipment] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("mlDateCreated");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     loadOrders();
@@ -47,6 +48,7 @@ export default function MlLabelsOrdersPage() {
         const data = await res.json();
         setOrders(data.orders);
         setTotal(data.total);
+        setSelected(new Set());
       }
     } finally {
       setLoading(false);
@@ -111,33 +113,64 @@ export default function MlLabelsOrdersPage() {
 
   const totalPages = Math.ceil(total / 100);
 
-  const downloadedCount = orders.filter((o) => o.labelDownloaded).length;
+  // Orders with downloaded labels that can be printed
+  const printableOrders = orders.filter((o) => o.labelDownloaded && o.labels.length > 0);
+
+  // Selected orders that have labels
+  const selectedPrintable = printableOrders.filter((o) => selected.has(o.id));
+
+  function toggleSelect(orderId: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(orderId)) {
+        next.delete(orderId);
+      } else {
+        next.add(orderId);
+      }
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    if (selectedPrintable.length === printableOrders.length) {
+      // Deselect all printable
+      setSelected((prev) => {
+        const next = new Set(prev);
+        for (const o of printableOrders) next.delete(o.id);
+        return next;
+      });
+    } else {
+      // Select all printable
+      setSelected((prev) => {
+        const next = new Set(prev);
+        for (const o of printableOrders) next.add(o.id);
+        return next;
+      });
+    }
+  }
 
   function handlePrintLabels() {
-    // Collect label IDs from orders that have downloaded labels
-    const labelIds = orders
-      .filter((o) => o.labelDownloaded && o.labels.length > 0)
-      .flatMap((o) => o.labels.map((l) => l.id));
-
+    const labelIds = selectedPrintable.flatMap((o) => o.labels.map((l) => l.id));
     if (labelIds.length === 0) return;
-
-    // Open combined PDF in new tab — user prints from there
     const url = `/api/ml-labels/print?ids=${labelIds.join(",")}`;
     window.open(url, "_blank");
   }
+
+  const allPrintableSelected = printableOrders.length > 0 && selectedPrintable.length === printableOrders.length;
+  const somePrintableSelected = selectedPrintable.length > 0 && selectedPrintable.length < printableOrders.length;
 
   return (
     <div className="p-4 sm:p-6 max-w-6xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h1 className="text-xl sm:text-2xl font-bold">Ventas Mercado Libre</h1>
         <div className="flex items-center gap-3">
-          {downloadedCount > 0 && (
+          {selectedPrintable.length > 0 && (
             <button
               onClick={handlePrintLabels}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-dm-gold hover:bg-dm-gold-dark text-white shadow-dm-sm transition-colors"
             >
               <Printer className="h-4 w-4" />
-              Imprimir etiquetas ({downloadedCount})
+              Imprimir etiquetas ({selectedPrintable.length})
             </button>
           )}
           <span className="text-sm text-dm-muted">{total} ventas</span>
@@ -170,6 +203,18 @@ export default function MlLabelsOrdersPage() {
             <table className="w-full text-sm border-collapse">
               <thead>
                 <tr className="border-b-2 border-dm-border text-left">
+                  <th className="py-2.5 px-3 w-10">
+                    {printableOrders.length > 0 && (
+                      <input
+                        type="checkbox"
+                        checked={allPrintableSelected}
+                        ref={(el) => { if (el) el.indeterminate = somePrintableSelected; }}
+                        onChange={toggleSelectAll}
+                        className="h-4 w-4 rounded border-dm-border text-dm-gold focus:ring-dm-gold cursor-pointer"
+                        title="Seleccionar todas las etiquetas"
+                      />
+                    )}
+                  </th>
                   <SortHeader label="Cuenta" sortKey="account" current={sortKey} dir={sortDir} onClick={handleSort} />
                   <SortHeader label="Orden" sortKey="mlOrderId" current={sortKey} dir={sortDir} onClick={handleSort} />
                   <SortHeader label="Comprador" sortKey="buyerNickname" current={sortKey} dir={sortDir} onClick={handleSort} />
@@ -185,8 +230,25 @@ export default function MlLabelsOrdersPage() {
                     label: order.shipmentStatus || "-",
                     color: "bg-gray-100 text-gray-600",
                   };
+                  const canSelect = order.labelDownloaded && order.labels.length > 0;
+                  const isSelected = selected.has(order.id);
                   return (
-                    <tr key={order.id} className="border-b border-dm-border hover:bg-dm-surface/50">
+                    <tr
+                      key={order.id}
+                      className={`border-b border-dm-border hover:bg-dm-surface/50 ${isSelected ? "bg-dm-gold/5" : ""}`}
+                    >
+                      <td className="py-2.5 px-3">
+                        {canSelect ? (
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelect(order.id)}
+                            className="h-4 w-4 rounded border-dm-border text-dm-gold focus:ring-dm-gold cursor-pointer"
+                          />
+                        ) : (
+                          <span className="block w-4" />
+                        )}
+                      </td>
                       <td className="py-2.5 px-3 font-medium">{order.account.name}</td>
                       <td className="py-2.5 px-3 font-mono text-xs">{order.mlOrderId}</td>
                       <td className="py-2.5 px-3">{order.buyerNickname}</td>
