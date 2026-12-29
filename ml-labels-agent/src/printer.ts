@@ -41,7 +41,7 @@ export function getPrinterStatus(): PrinterStatus {
  */
 export function printPdf(filePath: string): Promise<string | null> {
   return new Promise((resolve, reject) => {
-    const cmd = `"${CONFIG.sumatraPath}" -print-to "${CONFIG.printerName}" -silent "${filePath}"`;
+    const cmd = `"${CONFIG.sumatraPath}" -print-to "${CONFIG.printerName}" -print-settings "noscale,monochrome" -silent "${filePath}"`;
 
     exec(cmd, { timeout: 30000 }, (error, _stdout, stderr) => {
       if (error) {

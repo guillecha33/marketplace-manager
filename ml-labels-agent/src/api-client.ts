@@ -33,7 +33,7 @@ export async function fetchPendingJobs(): Promise<PendingJob[]> {
   if (res.status === 401) throw new Error("UNAUTHORIZED");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-  const data = await res.json();
+  const data = await res.json() as { jobs?: PendingJob[] };
   return data.jobs || [];
 }
 
@@ -94,6 +94,6 @@ export async function sendHeartbeat(agentStatus: string, printerName: string, pr
   if (res.status === 401) throw new Error("UNAUTHORIZED");
   if (!res.ok) throw new Error(`Heartbeat failed: ${res.status}`);
 
-  const data = await res.json();
+  const data = await res.json() as { pollingIntervalMs?: number };
   return data.pollingIntervalMs || CONFIG.pollingIntervalMs;
 }
