@@ -1,6 +1,7 @@
 /**
  * Instala el agente como servicio de Windows usando node-windows.
  */
+// @ts-ignore — node-windows no tiene tipos
 import { Service } from "node-windows";
 import { resolve } from "path";
 
