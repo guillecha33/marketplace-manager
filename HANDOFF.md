@@ -6,75 +6,67 @@
 
 - **Fecha:** 2026-12-29
 - **Branch:** `main`
-- **Último commit:** `555fb47` (fix: dashboard thumbnails con next/image)
+- **Último commit:** `b23358a` (fix: prevenir print jobs duplicados)
 - **Tests:** 1058 pasan, 32 skipped (integración), 0 fallos
 - **TypeScript:** Limpio (0 errores)
-- **Producción:** `manager.disfracesmary.com` — release `20261229-imgfix-555fb475`
+- **Producción:** `manager.disfracesmary.com` — release `20261229-checkbox-0c00388`
 
-## Adaptación responsive — COMPLETADA Y DESPLEGADA
+## Auditoría final de estabilidad (2026-12-29)
 
-### Deploys realizados (2026-12-29)
-1. `20261229-responsive-9d71242d` — Responsive completo (26 archivos)
-2. `20261229-imgfix-555fb475` — Fix thumbnails dashboard
+### Verificado
+- Producción ejecuta release `20261229-checkbox-0c00388`, PM2 online, HTTP 200
+- Disco 60% (14GB/24GB) — saludable tras limpieza de 38 releases
+- 4 cuentas ML conectadas, `autoDownload=true`, `autoPrint=true`, último sync 21:50
+- Cron ML sync activo cada 10 min (`/etc/cron.d/publicador-ml-sync`)
+- 9 etiquetas descargadas (9/9 con PDF), 17 print jobs completados
+- Agente local `Brother DCP-T730DW (Local)` online, impresora ready
+- Servicio Windows `ML Labels Print Agent` — Running, StartType: Automatic
+- Responsive sin regresiones en desktop (dialog, card, table, page-header verificados)
+- Responsive verificado en mobile 375x812: 0px overflow en todas las páginas
+- TypeScript 0 errores, 1058 tests pasan
 
-### Commit 1: `d22c62a` — Primera pasada responsive (16 archivos)
-- Mobile-nav rediseñado: 4 items primarios (Inicio, Catálogo, Pedidos, Inventario) + menú "Más" desplegable con grid 3x6
-- Dialog base: `w-[calc(100%-2rem)]`, `p-4 sm:p-6`, `max-h-[85vh]`, `rounded-lg`
-- Grids responsive en 6 páginas (catalog/*, purchase-orders, scan, orders)
-- Tablas: columnas secundarias ocultas en mobile (orders, expenses)
-- Search inputs: `min-w-0` en 5 páginas
-- Layout: `viewportFit: "cover"` para notch iOS
-- CSS: utility `.safe-bottom` con `env(safe-area-inset-bottom)`
+### Corregido en auditoría
+- `b23358a`: Print job duplicados prevenidos con `findFirst` antes de `create`
+- `b23358a`: Claim atómico con `updateMany+condición` (elimina race condition entre agentes)
+- `b23358a`: Guard contra doble marcado de "printed" (409 si ya impreso)
 
-### Commit 2: `e12e0f4` — Segunda pasada (10 archivos)
-- Card: padding responsive `p-4 sm:p-6`
-- Table: cell padding responsive `p-2 sm:p-4`
-- Notification-bell: dropdown `w-[calc(100vw-2rem)] sm:w-80`, `max-h-[70vh]`
-- Slide-canvas, publish-queue, suppliers, returns, editor-home adaptados
-- Page-header: quitar `flex-shrink-0` que bloqueaba wrap
+### Pendiente (no bloqueante)
+- Error recurrente en logs: shipment 48937889771 (MARIA) `NOT_PRINTABLE_STATUS` cada 10 min — no afecta operación pero genera ruido
+- Memoria del servidor ajustada (314 MB available de 961 MB total)
+- Imágenes de 4 productos con URLs huérfanas a `www.disfracesmary.com` (proxeadas por next/image, archivos originales perdidos)
+- Commit `b23358a` (fix idempotencia) pendiente de deploy a producción
 
-### Commit 3: `555fb47` — Fix thumbnails dashboard
-- Dashboard usaba `<img>` nativo → imágenes de `www.disfracesmary.com` no cargaban
-- Cambiado a `<Image>` de next/image que proxea via `/_next/image`
-- Mismo patrón que usa el catálogo (que sí funcionaba)
+## Adaptación responsive — COMPLETADA
 
-### Verificación visual en producción (375x812 DevTools)
-- Dashboard: ✅ stats 2x2, accesos rápidos, thumbnails con fotos
-- Catálogo: ✅ grid 2 cols, filtros wrapping, tarjetas proporcionales
-- Pedidos: ✅ tabla adaptada, columnas ocultas en mobile
-- Gastos: ✅ filtros con flex-wrap
-- Inventario: ✅ stats 2x2
-- Reportes: ✅ stats responsive
-- Nav inferior: ✅ 5 items claros + menú "Más" funcional
-- Overflow horizontal: ✅ 0px en todas las páginas verificadas
+### Commits: `d22c62a`, `e12e0f4`
+- Mobile-nav: 4 items + menú "Más" desplegable
+- Dialog/Card/Table: padding responsive
+- Grids responsive en 6+ páginas
+- Tablas: columnas ocultas en mobile
+- Search inputs flexibles, page-header con flex-wrap
+- viewportFit cover, safe-bottom CSS utility
 
-### Páginas verificadas sin cambios necesarios
-generator, groups, customers, promotions, qr, campaigns, reports, ml-labels, login, tienda, quick-actions, display/*, admin/mobile, sync, assistant
+## ML Labels — OPERATIVO
 
-## Módulo ML Labels — OPERATIVO EN PRODUCCIÓN
+### Infraestructura
+- Cron sync cada 10 min con `JOB_SECRET_KEY`
+- Middleware: `/api/jobs` bypasea NextAuth cuando trae `X-Job-Key`
+- Endpoint `GET /api/ml-labels/print` combina PDFs con `pdf-lib`
+- UI: checkboxes de selección + botón "Imprimir etiquetas"
 
-| Fase | Estado |
-|------|--------|
-| F0–F10 | ✅ Todas completadas |
+### Agente local Windows
+- Polling 30s, layout PDF 2-por-hoja Carta (escala 1.17x, offset -100pts)
+- SumatraPDF con noscale,monochrome → Brother DCP-T730DW (Wi-Fi)
+- Servicio NT automático: `ML Labels Print Agent`
+- Idempotencia: claim atómico, guard de duplicados, retry exponencial (3 intentos max)
 
-### Cuentas ML conectadas (4/4)
-| Slot | Nombre | Vendedor ML | ID |
-|------|--------|-------------|-----|
-| ML 1 | Chrome - Luis | DISFRACESYMAS | 652073567 |
-| ML 2 | Firefox - Lidia | SEALISHOP | 1161045811 |
-| ML 3 | Brave - Patricio | PATRICIOCHAVEZRODRIGUEZ | 124129115 |
-| ML 4 | Chrome - MARIA | ORTIZMARÍA20220714221852 | 1042522496 |
-
-### Pendientes ML Labels
-- Agente local Windows: pendiente instalación en PC con Brother DCP-T730DW
-- Procesamiento PDF 2-up: pendiente implementar layout para impresión
-- Cron automático: pendiente configurar sync cada 10 min
-
-## Pendientes generales
-
-- Verificar responsive en dispositivos reales (iPhone, Android físicos)
-- Pruebas Playwright responsive (opcional)
-- Imágenes de 4 productos apuntan a `www.disfracesmary.com/uploads/` (no existen en disco — next/image las proxea correctamente, pero los archivos originales están perdidos)
+### Cuentas ML (4/4)
+| Slot | Nombre | autoDownload | autoPrint |
+|------|--------|-------------|-----------|
+| 1 | ML 1 (Chrome) Luis | ✅ | ✅ |
+| 2 | ML 2 (Firefox) Lidia | ✅ | ✅ |
+| 3 | ML 3 (Brave) Patricio | ✅ | ✅ |
+| 4 | ML 4 (Chrome) MARIA | ✅ | ✅ |
 
 ## Para retomar
 
@@ -84,3 +76,7 @@ git status
 pnpm test                           # 1058+ tests
 npx tsc --noEmit --pretty false     # 0 errores
 ```
+
+## Recomendación estratégica
+
+Establecer esta versión como **referencia estable** del Manager antes de iniciar nuevos desarrollos (ERP Casa). No agregar funcionalidades temporalmente.

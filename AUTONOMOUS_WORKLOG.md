@@ -1700,3 +1700,48 @@ generator, groups, customers, promotions, qr, campaigns, reports, ml-labels, log
 - TypeScript: 0 errores
 - Tests: 1058 pasan, 32 skipped, 0 fallos
 - Total archivos modificados: 26
+
+---
+
+## CICLO 50 — Sesión completa 28-29 Dic 2026
+**Estado:** ✅ Completado
+**Commits:** `555fb47`, `a1f0d7e`, `88d6488`, `0c00388`, `fd629a1`, `5b97179`, `a53a8d7`, `b23358a`
+
+### Fix dashboard thumbnails (`555fb47`)
+- `<img>` → `<Image>` de next/image para proxear imágenes de www.disfracesmary.com
+
+### Sync automático ML Labels (`a1f0d7e`)
+- Fix middleware DENY-BY-DEFAULT: bypass `/api/jobs` con `X-Job-Key`
+- `JOB_SECRET_KEY` configurada en producción
+- Cron instalado: `/etc/cron.d/publicador-ml-sync` cada 10 min
+- `autoPrint=true` habilitado en 4 cuentas ML
+- Limpieza de disco: 38 releases eliminados (100% → 60%)
+
+### Botón imprimir etiquetas (`88d6488`, `0c00388`)
+- Endpoint `GET /api/ml-labels/print` combina PDFs con `pdf-lib`
+- Checkboxes de selección individual + select-all con indeterminado
+- Botón "Imprimir etiquetas (N)" abre PDF combinado
+
+### Agente local de impresión (`fd629a1`, `5b97179`, `a53a8d7`)
+- Módulo `pdf-layout.ts`: 2 por hoja Carta, escala 1.17x, offset -100pts
+- SumatraPDF con `noscale,monochrome` → Brother DCP-T730DW (Wi-Fi)
+- Calibración iterativa: 8 pruebas físicas hasta layout correcto
+- Servicio Windows NT instalado: `ML Labels Print Agent` (Automatic)
+- Fix ts-ignore para node-windows, fix tipos api-client.ts
+
+### Auditoría final de estabilidad (`b23358a`)
+- Fix idempotencia: `findFirst` antes de `create` en sync-worker
+- Claim atómico: `updateMany+condición` elimina race condition entre agentes
+- Guard doble "printed": 409 si job ya impreso
+- Desktop responsive verificado: sin regresiones (dialog, card, table, header)
+- Producción verificada: PM2 online, HTTP 200, 9 labels, 17 jobs printed, agente online
+
+### Deploys a producción (4)
+1. `20261229-responsive-9d71242d` — Responsive
+2. `20261229-imgfix-555fb475` — Dashboard thumbnails
+3. `20261229-jobs-a1f0d7e` — Middleware + botón imprimir
+4. `20261229-checkbox-0c00388` — Checkboxes selección
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras ciclo 50 | **1058** (sin cambio en tests) |
