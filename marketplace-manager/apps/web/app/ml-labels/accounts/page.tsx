@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Wifi, WifiOff, AlertTriangle, RefreshCw, Unplug } from "lucide-react";
+import { Wifi, WifiOff, AlertTriangle, RefreshCw, Unplug, Pencil, Check, X } from "lucide-react";
 
 interface Account {
   id: string;
@@ -20,6 +20,8 @@ export default function MlLabelsAccountsPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
+  const [editingSlot, setEditingSlot] = useState<number | null>(null);
+  const [editName, setEditName] = useState("");
 
   useEffect(() => {
     loadAccounts();
@@ -35,7 +37,6 @@ export default function MlLabelsAccountsPage() {
   }
 
   async function handleConnect(slot: number) {
-    // Redirigir al flujo OAuth
     window.location.href = `/api/ml-labels/auth/${slot}`;
   }
 
@@ -60,6 +61,32 @@ export default function MlLabelsAccountsPage() {
       }
     } finally {
       setActionLoading(null);
+    }
+  }
+
+  function startEditing(account: Account) {
+    setEditingSlot(account.slot);
+    setEditName(account.name);
+  }
+
+  function cancelEditing() {
+    setEditingSlot(null);
+    setEditName("");
+  }
+
+  async function saveAccountName(slot: number) {
+    if (!editName.trim()) return;
+    try {
+      await fetch(`/api/ml-labels/accounts/${slot}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: editName.trim() }),
+      });
+      setEditingSlot(null);
+      setEditName("");
+      await loadAccounts();
+    } catch {
+      // silently fail
     }
   }
 
@@ -100,7 +127,46 @@ export default function MlLabelsAccountsPage() {
           >
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-3">
-                <div className="text-lg font-semibold">{account.name}</div>
+                {editingSlot === account.slot ? (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saveAccountName(account.slot);
+                        if (e.key === "Escape") cancelEditing();
+                      }}
+                      className="px-2 py-1 text-lg font-semibold border border-dm-border rounded bg-white w-48"
+                      autoFocus
+                    />
+                    <button
+                      onClick={() => saveAccountName(account.slot)}
+                      className="p-1 text-green-600 hover:bg-green-50 rounded"
+                      title="Guardar"
+                    >
+                      <Check className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={cancelEditing}
+                      className="p-1 text-gray-400 hover:bg-gray-100 rounded"
+                      title="Cancelar"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="text-lg font-semibold">{account.name}</div>
+                    <button
+                      onClick={() => startEditing(account)}
+                      className="p-1 text-dm-muted hover:text-dm-accent rounded"
+                      title="Editar nombre"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                )}
                 <span
                   className={`flex items-center gap-1 text-sm ${statusColors[account.status] || "text-gray-400"}`}
                 >
