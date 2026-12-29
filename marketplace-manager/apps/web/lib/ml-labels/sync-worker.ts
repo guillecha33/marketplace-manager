@@ -297,15 +297,20 @@ async function downloadAndStoreLabel(
 
     result.labelsDownloaded++;
 
-    // Crear print job si autoPrint
+    // Crear print job si autoPrint (solo si no existe uno ya para esta etiqueta)
     if (autoPrint) {
-      await db.mlPrintJob.create({
-        data: {
-          accountId,
-          labelId: label.id,
-          status: "pending",
-        },
+      const existingJob = await db.mlPrintJob.findFirst({
+        where: { labelId: label.id },
       });
+      if (!existingJob) {
+        await db.mlPrintJob.create({
+          data: {
+            accountId,
+            labelId: label.id,
+            status: "pending",
+          },
+        });
+      }
     }
   } catch (err) {
     result.errors.push(`Label download ${mlShipmentId}: ${err instanceof Error ? err.message : String(err)}`);

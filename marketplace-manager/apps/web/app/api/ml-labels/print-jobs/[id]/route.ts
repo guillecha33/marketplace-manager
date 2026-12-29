@@ -63,19 +63,30 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: "Job no encontrado" }, { status: 404 });
   }
 
-  // Validar claim — solo si está pending
-  if (parsed.data.status === "claimed" && job.status !== "pending") {
-    return NextResponse.json({ error: "Job ya reclamado o procesado" }, { status: 409 });
+  // Claim atómico — usa updateMany con condición para prevenir race conditions
+  if (parsed.data.status === "claimed") {
+    const claimed = await db.mlPrintJob.updateMany({
+      where: { id, status: "pending" },
+      data: { status: "claimed", agentId, claimedAt: new Date() },
+    });
+    if (claimed.count === 0) {
+      return NextResponse.json({ error: "Job ya reclamado o procesado" }, { status: 409 });
+    }
+    await db.mlPrintEvent.create({
+      data: { jobId: id, event: "claimed", details: "", agentId, userId },
+    });
+    const updated = await db.mlPrintJob.findUnique({ where: { id } });
+    return NextResponse.json(updated);
+  }
+
+  // Guard: no permitir marcar como printed si ya está printed
+  if (parsed.data.status === "printed" && job.status === "printed") {
+    return NextResponse.json({ error: "Job ya impreso" }, { status: 409 });
   }
 
   const updateData: Record<string, unknown> = {
     status: parsed.data.status,
   };
-
-  if (parsed.data.status === "claimed") {
-    updateData.agentId = agentId;
-    updateData.claimedAt = new Date();
-  }
   if (parsed.data.status === "printed") {
     updateData.printedAt = new Date();
   }
