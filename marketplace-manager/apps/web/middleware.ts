@@ -401,6 +401,13 @@ export default auth((req) => {
     return NextResponse.next();
   }
 
+  // ── Jobs API — autenticación propia por X-Job-Key o sesión ADMIN ─────────
+  // POST /api/jobs puede ser llamado por cron externo con X-Job-Key header.
+  // El handler verifica la clave o sesión internamente.
+  if (pathname === "/api/jobs" && request.headers.get("x-job-key")) {
+    return NextResponse.next();
+  }
+
   // ── Endpoints de sincronización máquina-a-máquina (X-Sync-Key, no NextAuth) ─
   // IMPORTANTE: solo estos paths usan X-Sync-Key. El resto de /api/* requiere sesión.
   // /api/products/[id]/sync-stock → llamado por Disfraces Mary (DM→Publicador)
