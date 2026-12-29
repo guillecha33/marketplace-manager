@@ -141,7 +141,7 @@ export default function DashboardPage() {
 
       {/* Sync status — solo ADMIN */}
       {isAdmin && syncStatus && (syncStatus.pending > 0 || syncStatus.failed > 0) && (
-        <div className={`flex items-center justify-between px-4 py-3 rounded-lg border ${syncStatus.failed > 0 ? "bg-red-50 border-red-200" : "bg-amber-50 border-amber-200"}`}>
+        <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-4 py-3 rounded-lg border ${syncStatus.failed > 0 ? "bg-red-50 border-red-200" : "bg-amber-50 border-amber-200"}`}>
           <div className="flex items-center gap-2">
             {syncStatus.failed > 0
               ? <AlertTriangle className="h-4 w-4 text-red-600" />

@@ -78,7 +78,7 @@ export default function LabelsPage() {
         <PageHeader title="Etiquetas" subtitle="Genera e imprime etiquetas de productos" />
 
         <div className="flex gap-3 mb-4 flex-wrap items-center">
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative flex-1 min-w-0">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-400" />
             <Input
               placeholder="Buscar producto..."

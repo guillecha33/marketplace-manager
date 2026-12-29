@@ -839,7 +839,7 @@ export default function EditProductPage({
 
               <div className="border-t pt-4">
                 <h3 className="text-sm font-medium mb-3">Agregar variante</h3>
-                <div className="grid grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
                     <Label className="text-xs">Talla</Label>
                     <Input

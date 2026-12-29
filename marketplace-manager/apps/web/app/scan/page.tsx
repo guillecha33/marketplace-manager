@@ -180,7 +180,7 @@ export default function ScanPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 mt-4 text-center">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4 text-center">
               <div className="p-2 bg-gray-50 rounded-lg">
                 <p className="text-xs text-gray-500">Stock</p>
                 <p className="text-lg font-bold">{product.stock}</p>

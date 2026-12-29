@@ -152,7 +152,7 @@ export default function PurchaseOrdersPage() {
             <div className="space-y-2">
               <label className="text-xs font-medium">Items</label>
               {newItems.map((item, i) => (
-                <div key={i} className="grid grid-cols-6 gap-2">
+                <div key={i} className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
                   <input className="col-span-3 h-8 px-2 text-sm border rounded" placeholder="Descripción" value={item.description} onChange={(e) => { const copy = [...newItems]; copy[i].description = e.target.value; setNewItems(copy); }} />
                   <input className="h-8 px-2 text-sm border rounded" type="number" min="1" placeholder="Cant" value={item.quantity} onChange={(e) => { const copy = [...newItems]; copy[i].quantity = e.target.value; setNewItems(copy); }} />
                   <input className="col-span-2 h-8 px-2 text-sm border rounded" type="number" min="0" step="0.01" placeholder="Costo unit." value={item.unitCost} onChange={(e) => { const copy = [...newItems]; copy[i].unitCost = e.target.value; setNewItems(copy); }} />

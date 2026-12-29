@@ -276,7 +276,7 @@ export default function OrdersPage() {
       {/* Toolbar */}
       <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between mb-4">
         <div className="flex gap-2 flex-1 w-full sm:w-auto flex-wrap">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
+          <div className="relative flex-1 min-w-0 max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-dm-text-muted" />
             <Input
               placeholder="Buscar pedido o cliente..."
@@ -320,7 +320,7 @@ export default function OrdersPage() {
               <TableHead className="hidden md:table-cell">Productos</TableHead>
               <TableHead className="text-right">Total</TableHead>
               <TableHead className="text-right hidden md:table-cell">Pagado</TableHead>
-              <TableHead>Estado pago</TableHead>
+              <TableHead className="hidden sm:table-cell">Estado pago</TableHead>
               <TableHead>Estado</TableHead>
               <TableHead className="hidden lg:table-cell">Fecha</TableHead>
               <TableHead className="text-right">Acciones</TableHead>
@@ -368,7 +368,7 @@ export default function OrdersPage() {
                     <TableCell className="text-right hidden md:table-cell">
                       <span className="text-sm">{formatMoney(order.amountPaid)}</span>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden sm:table-cell">
                       <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", paymentCfg.className)}>
                         {paymentCfg.label}
                       </span>
@@ -935,7 +935,7 @@ function OrderFormDialog({
                       </Button>
                     )}
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     <div>
                       <Label className="text-xs">Precio</Label>
                       <Input

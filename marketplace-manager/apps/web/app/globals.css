@@ -65,4 +65,7 @@
            focus:border-dm-gold focus:ring-2 focus:ring-dm-gold/15 focus:outline-none
            transition-colors;
   }
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
 }

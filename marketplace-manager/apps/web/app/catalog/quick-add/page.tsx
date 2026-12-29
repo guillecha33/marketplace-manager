@@ -675,7 +675,7 @@ export default function QuickAddPage() {
               {/* Grid de fotos */}
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                 <SortableContext items={photos.map((p) => p.id)} strategy={rectSortingStrategy}>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {photos.map((photo, i) => (
                       <SortablePhoto
                         key={photo.id}
@@ -809,7 +809,7 @@ export default function QuickAddPage() {
               <div className="card-base p-4 border border-dm-border rounded-xl space-y-4">
                 <div className="space-y-1.5">
                   <Label className="text-label">Público</Label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {(["baby", "child", "adult"] as Audience[]).map((a) => (
                       <button
                         key={a} type="button"
@@ -939,7 +939,7 @@ export default function QuickAddPage() {
 
               {/* Precio, oferta y stock */}
               <div className="card-base p-4 border border-dm-border rounded-xl space-y-4">
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <div className="space-y-1.5">
                     <Label htmlFor="price" className="text-label">Precio</Label>
                     <Input

@@ -342,7 +342,7 @@ export default function ExpensesPage() {
       {/* Toolbar */}
       <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between mb-4">
         <div className="flex gap-2 flex-1 w-full sm:w-auto flex-wrap">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
+          <div className="relative flex-1 min-w-0 max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-dm-text-muted" />
             <Input
               placeholder="Buscar gasto..."
@@ -386,7 +386,7 @@ export default function ExpensesPage() {
             <TableRow>
               <TableHead>Fecha</TableHead>
               <TableHead>Descripción</TableHead>
-              <TableHead>Categoría</TableHead>
+              <TableHead className="hidden sm:table-cell">Categoría</TableHead>
               <TableHead className="text-right">Monto</TableHead>
               <TableHead className="hidden md:table-cell">Método pago</TableHead>
               <TableHead className="hidden lg:table-cell">Referencia</TableHead>
@@ -429,7 +429,7 @@ export default function ExpensesPage() {
                         </span>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden sm:table-cell">
                       <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", catCfg.className)}>
                         {catCfg.label}
                       </span>

@@ -12,7 +12,7 @@ export function PageHeader({ title, subtitle, actions, className }: PageHeaderPr
   return (
     <div
       className={cn(
-        "flex items-start justify-between gap-4",
+        "flex flex-wrap items-start justify-between gap-3 sm:gap-4",
         "py-5 md:py-6",
         className
       )}
