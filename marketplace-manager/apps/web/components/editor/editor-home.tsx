@@ -59,7 +59,7 @@ export function EditorHome({ userId }: EditorHomeProps) {
       {/* Acciones principales */}
       <section>
         <h2 className="text-base font-semibold text-gray-700 mb-3">Agregar producto</h2>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {/* Tomar foto */}
           <button
             onClick={() => cameraInputRef.current?.click()}

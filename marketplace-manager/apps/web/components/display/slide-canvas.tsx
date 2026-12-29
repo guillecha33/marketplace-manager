@@ -89,7 +89,7 @@ export function SlideCanvas({
 
       {/* ── OVERLAY de texto (caption / precio) ──────────────────────────────── */}
       {(caption || price) && (
-        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/85 to-transparent px-8 py-6 pb-14">
+        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/85 to-transparent px-4 sm:px-8 py-6 pb-14">
           {caption && (
             <p className="text-white text-2xl font-semibold leading-tight mb-1 drop-shadow">
               {caption}

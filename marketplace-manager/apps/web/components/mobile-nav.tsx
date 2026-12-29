@@ -91,7 +91,7 @@ export function MobileNav({ role }: MobileNavProps) {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="grid grid-cols-4 gap-1 p-3 max-h-[60vh] overflow-y-auto">
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-1 p-3 max-h-[60vh] overflow-y-auto">
               {secondaryItems.map((item) => {
                 const Icon = item.icon;
                 const active = pathname === item.href || pathname.startsWith(item.href + "/");

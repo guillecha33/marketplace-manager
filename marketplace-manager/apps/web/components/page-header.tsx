@@ -26,7 +26,7 @@ export function PageHeader({ title, subtitle, actions, className }: PageHeaderPr
         )}
       </div>
       {actions && (
-        <div className="flex items-center gap-2 flex-shrink-0 flex-wrap justify-end">
+        <div className="flex items-center gap-2 flex-wrap justify-end">
           <>{actions}</>
         </div>
       )}
