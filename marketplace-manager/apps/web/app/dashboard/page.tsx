@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Package, Send, Wand2, BarChart3, Plus, Smartphone, ArrowRight, PauseCircle, RefreshCw, AlertTriangle, MessageSquare, ScanBarcode } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { formatPrice } from "@/lib/utils";
@@ -267,11 +268,13 @@ export default function DashboardPage() {
           <div className="card-base divide-y divide-dm-border overflow-hidden">
             {recent.map((p) => (
               <Link key={p.id} href={`/catalog/${p.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-dm-bg transition-colors">
-                <div className="w-10 h-10 rounded-lg bg-dm-bg flex-shrink-0 overflow-hidden">
+                <div className="w-10 h-10 rounded-lg bg-dm-bg flex-shrink-0 overflow-hidden relative">
                   {p.images.find((i) => i.isCover) ? (
-                    <img
+                    <Image
                       src={p.images.find((i) => i.isCover)!.url}
                       alt={p.title}
+                      width={40}
+                      height={40}
                       className="w-full h-full object-cover"
                     />
                   ) : (
