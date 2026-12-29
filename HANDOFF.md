@@ -4,68 +4,77 @@
 
 ## Estado general
 
-- **Fecha:** 2026-12-27
+- **Fecha:** 2026-12-28
 - **Branch:** `main`
-- **Último commit:** `940187a` (feat: agente local Windows)
+- **Último commit:** `a8e8162` (fix: response_type=pdf para etiquetas ML)
 - **Tests:** 1058 pasan, 32 skipped (integración), 0 fallos
 - **TypeScript:** Limpio (0 errores)
-- **Producción:** `manager.disfracesmary.com` operativo
+- **Producción:** `manager.disfracesmary.com` operativo con ML Labels activo
 
-## Módulo ML Labels — Estado por fase
+## Módulo ML Labels — OPERATIVO EN PRODUCCIÓN
 
-| Fase | Estado | Commit |
-|------|--------|--------|
-| F0 — Auditoría e investigación | ✅ | `71f17b4` |
-| F1 — Modelos Prisma + crypto + API client | ✅ | `e5a30c1` |
-| F2 — OAuth multicuenta | ✅ | `d830dc3` |
-| F3 — Worker de consulta de ventas | ✅ | `791ea1a` |
-| F4 — Descarga de etiquetas | ✅ | `791ea1a` |
-| F5 — Procesamiento PDF (estructura) | ✅ | `791ea1a` |
-| F6 — Agente local Windows | ✅ | `940187a` |
-| F7 — Cola de impresión | ✅ | `791ea1a` |
-| F8 — UI completa | ✅ | `791ea1a` |
-| F9 — Pruebas reales | Pendiente — requiere app ML en DevCenter + cuenta real |
-| F10 — Deploy y documentación | Pendiente — requiere F9 + Docker |
+### Estado por fase
 
-## Archivos creados (ML Labels)
+| Fase | Estado |
+|------|--------|
+| F0 — Auditoría e investigación | ✅ |
+| F1 — Modelos Prisma + crypto + API client | ✅ |
+| F2 — OAuth multicuenta | ✅ |
+| F3 — Worker de consulta de ventas | ✅ |
+| F4 — Descarga de etiquetas | ✅ |
+| F5 — Procesamiento PDF (estructura) | ✅ |
+| F6 — Agente local Windows | ✅ |
+| F7 — Cola de impresión | ✅ |
+| F8 — UI completa | ✅ |
+| F9 — Pruebas reales con cuentas ML | ✅ |
+| F10 — Deploy a producción | ✅ |
 
-### Documentación (docs/)
-mercado-libre-labels.md, mercado-libre-oauth.md, label-print-agent.md, label-pdf-processing.md, label-data-model.md, label-implementation-plan.md
+### Cuentas ML conectadas (4/4)
 
-### Schema Prisma (10 modelos nuevos)
-MercadoLibreAccount, MlOrder, MlLabel, MlPrintJob, MlPrintEvent, MlPrintAgent, MlPrinterConfig, MlSyncRun, MlOAuthState
-Migración: `20261227085402_add_ml_labels_module`
+| Slot | Nombre | Vendedor ML | ID |
+|------|--------|-------------|-----|
+| ML 1 | Chrome - Luis | DISFRACESYMAS | 652073567 |
+| ML 2 | Firefox - Lidia | SEALISHOP | 1161045811 |
+| ML 3 | Brave - Patricio | PATRICIOCHAVEZRODRIGUEZ | 124129115 |
+| ML 4 | Chrome - MARIA | ORTIZMARÍA20220714221852 | 1042522496 |
 
-### API Routes (15)
-auth/[slot], callback, accounts, accounts/[slot]/disconnect, accounts/[slot]/reconnect, orders, labels, labels/[id], print-jobs (CRUD), print-jobs/pending, print-jobs/[id]/document, print-jobs/[id]/reprint, agents, agents/heartbeat, stats
+### Resultados del primer sync real
+- 7 ventas detectadas en las 4 cuentas
+- 5 etiquetas PDF descargadas exitosamente (~50 KB cada una)
+- 1 etiqueta no disponible (envío ya despachado → NOT_PRINTABLE_STATUS)
+- 1 venta con envío pendiente (sin etiqueta disponible aún)
 
-### Lib (4 módulos)
-lib/ml-labels/crypto.ts, ml-api-client.ts, token-manager.ts, sync-worker.ts
+### Bug corregido en producción
+- `response_type=pdf2` → ML retornaba 400 "Invalid response type"
+- Corregido a `response_type=pdf` — confirmado con prueba directa en API de ML
 
-### Páginas (6)
-/ml-labels (dashboard), accounts, orders, labels, print, settings
+### App ML DevCenter
+- **Client ID:** `6268394731838752`
+- **Estado:** Producción (aprobada)
+- **Variables configuradas** en Droplet: ML_APP_ID, ML_APP_SECRET, ML_REDIRECT_URI, ML_TOKEN_ENCRYPTION_KEY
 
-### Tests (3 archivos, 36 tests)
-ml-labels-crypto.test.ts (9), ml-labels-api-client.test.ts (13), ml-labels-oauth.test.ts (14)
+### Mejoras implementadas post-launch
+- Botón "Conectar" visible (azul, antes invisible por bg-dm-accent)
+- Acceso CATALOG_MANAGER a todo el módulo ML Labels
+- Edición de nombre de cuentas (PUT /api/ml-labels/accounts/[slot])
+- Tabla de ventas sortable por columna con indicador visual
+- Redirect callback usa NEXTAUTH_URL (antes usaba 0.0.0.0)
 
-### Agente Windows
-ml-labels-agent/ — Node.js, TypeScript, SumatraPDF, polling, heartbeat
+### Pendientes ML Labels
+- Agente local Windows: pendiente instalación en PC con Brother DCP-T730DW
+- Procesamiento PDF 2-up: pendiente implementar layout para impresión
+- Cron automático: pendiente configurar sync cada 10 min
+- Webhooks ML: opcional, puede complementar polling
 
-## Para F9 (pruebas reales)
+## Siguiente tarea: Adaptación responsive completa
 
-1. ~~Crear app en https://developers.mercadolibre.com.mx/~~ ✅ Creada (En Revisión)
-   - **Client ID:** `6268394731838752`
-   - **Redirect URI:** `https://manager.disfracesmary.com/api/ml-labels/callback`
-   - **Permisos:** Venta y envíos (Lectura y escritura), Refresh Token
-2. Esperar aprobación de ML → obtener Client Secret
-3. Configurar variables: ML_APP_ID, ML_APP_SECRET, ML_REDIRECT_URI, ML_TOKEN_ENCRYPTION_KEY
-4. Conectar primera cuenta de prueba
-5. Verificar flujo completo: OAuth → consulta → descarga → impresión
-6. Ajustar perfil de impresión Brother según resultado físico
+Tarea pendiente de ejecutar: auditoría y adaptación responsive de toda la aplicación para móviles, tablets y escritorio.
 
-## Para F10 (deploy)
+## Para retomar
 
-1. Build Docker + SCP + PM2
-2. Aplicar migración `add_ml_labels_module` en producción
-3. Configurar variables de entorno en producción
-4. Instalar agente Windows en la computadora con la Brother
+```bash
+cd marketplace-manager/apps/web
+git status
+pnpm test                           # 1058+ tests
+npx tsc --noEmit --pretty false     # 0 errores
+```

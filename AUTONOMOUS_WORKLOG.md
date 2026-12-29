@@ -1578,6 +1578,71 @@ Migraciones: notifications, presentation_scheduling
 | Inicio iteración 47 | 1022 |
 | Tras iteración 47 | **1058** (+36 tests nuevos) |
 
-### Pendientes
-- F9: Pruebas reales con cuentas ML (requiere app en DevCenter)
-- F10: Deploy a producción (requiere Docker + variables de entorno)
+### Pendientes (resueltos en iteración 48)
+- F9: Pruebas reales con cuentas ML ← completado
+- F10: Deploy a producción ← completado
+
+---
+
+## Iteración 48 — 2026-12-28 (ML Labels F9-F10: producción real + fixes)
+
+### F9: App ML DevCenter + OAuth real + sync real
+**Estado:** ✅ Completado
+- App "Disfraces Mary - ML Labels" creada en DevCenter ML (Client ID: 6268394731838752)
+- App aprobada por ML y movida a Producción
+- Client Secret obtenido y configurado en Droplet
+- Clave de cifrado AES-256 generada y configurada
+- 4 cuentas OAuth conectadas exitosamente:
+  - ML 1: DISFRACESYMAS (Luis) — ID 652073567
+  - ML 2: SEALISHOP (Lidia) — ID 1161045811
+  - ML 3: PATRICIOCHAVEZRODRIGUEZ (Patricio) — ID 124129115
+  - ML 4: ORTIZMARÍA20220714221852 (María) — ID 1042522496
+- Primer sync: 7 ventas detectadas, 5 etiquetas PDF descargadas (~50 KB c/u)
+- 1 etiqueta no disponible (envío shipped → NOT_PRINTABLE_STATUS)
+
+### F10: Deploy a producción
+**Estado:** ✅ Completado
+- Build Docker + SCP + PM2 restart
+- Migraciones aplicadas: `add_presentation_scheduling` + `add_ml_labels_module`
+- Variables de entorno configuradas: ML_APP_ID, ML_APP_SECRET, ML_REDIRECT_URI, ML_TOKEN_ENCRYPTION_KEY
+
+### Bug fix: response_type=pdf2 → pdf
+**Estado:** ✅ Completado (`a8e8162`)
+**Causa:** ML API retornaba 400 "Invalid response type" con `response_type=pdf2`
+**Diagnóstico:** Llamada directa desde servidor confirmó que `pdf` funciona, `pdf2` no
+**Fix:** Cambiar a `response_type=pdf` en ml-api-client.ts, sync-worker.ts, schema default
+
+### Fix: redirect callback usaba 0.0.0.0
+**Estado:** ✅ Completado (`e3f8567`)
+**Causa:** `new URL(..., req.url)` en producción usa host interno 0.0.0.0:3001
+**Fix:** Usar `NEXTAUTH_URL` como base canónica para redirects
+
+### Feat: acceso CATALOG_MANAGER + botón Conectar visible
+**Estado:** ✅ Completado (`37db3ca`)
+- 13 API endpoints cambiados de requireRole ADMIN a requireAnyRole [ADMIN, CATALOG_MANAGER]
+- ML Labels routes agregadas a CATALOG_MANAGER_ROUTES en middleware
+- Sidebar: ML Labels visible para CATALOG_MANAGER
+- Botón Conectar: bg-blue-600 (antes invisible por bg-dm-accent sobre fondo claro)
+
+### Feat: editar nombre de cuentas ML
+**Estado:** ✅ Completado (`559be27`)
+- PUT /api/ml-labels/accounts/[slot] — actualizar nombre, autoDownload, autoPrint
+- UI: icono lápiz + input inline con Enter/Escape
+
+### Feat: tabla de ventas sortable
+**Estado:** ✅ Completado (`0c87a06`)
+- Click en encabezado ordena asc/desc con indicador visual (ChevronUp/Down)
+- Sorting client-side con useMemo
+- 7 columnas sortables: Cuenta, Orden, Comprador, Total, Envío, Etiqueta, Fecha
+
+### Deploys realizados en esta iteración
+1. `20261227-ml-labels-305c320` — Módulo completo + migraciones
+2. `20261228-redirect-fix-e3f8567` — Fix callback redirect
+3. `20261228-rename-559be27` — Editar nombres + botón visible
+4. `20261228-access-37db3ca` — Acceso CATALOG_MANAGER
+5. `20261228-sort-0c87a06` — Tabla sortable
+6. `20261228-pdf-fix-a8e8162` — Fix response_type=pdf
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras iteración 48 | **1058** (sin cambio en tests, solo fixes de producción) |
