@@ -10,6 +10,7 @@
 import { CONFIG, validateConfig } from "./config";
 import { fetchPendingJobs, claimJob, downloadDocument, updateJobStatus, sendHeartbeat } from "./api-client";
 import { getPrinterStatus, printPdf } from "./printer";
+import { layoutForPrint } from "./pdf-layout";
 import { writeFileSync, mkdirSync, existsSync, unlinkSync } from "fs";
 import { join } from "path";
 
@@ -110,12 +111,16 @@ async function processJob(jobId: string) {
     const pdfBuffer = await downloadDocument(jobId);
     console.log(`  Job ${jobId}: PDF descargado (${pdfBuffer.length} bytes)`);
 
+    // Pre-process: 2 per page at 130% on Letter
+    await updateJobStatus(jobId, "processing");
+    const printReady = await layoutForPrint(pdfBuffer);
+    console.log(`  Job ${jobId}: PDF preparado (${printReady.length} bytes, 2-por-hoja 130%)`);
+
     // Save to temp
     const tempPath = join(CONFIG.tempDir, `job-${jobId}.pdf`);
-    writeFileSync(tempPath, pdfBuffer);
+    writeFileSync(tempPath, printReady);
 
     // Print
-    await updateJobStatus(jobId, "processing");
     const printerStatus = getPrinterStatus();
     if (printerStatus.status !== "ready") {
       throw new Error(`PRINTER_${printerStatus.status.toUpperCase()}`);
