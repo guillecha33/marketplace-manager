@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
-import { RefreshCw, CheckCircle, Clock, AlertTriangle, XCircle, RotateCcw } from "lucide-react";
+import { RefreshCw, CheckCircle, Clock, XCircle, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface SyncEventView {

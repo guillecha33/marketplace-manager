@@ -123,7 +123,7 @@ export async function processSyncEvents(): Promise<{
     byProduct.set(event.productId, list);
   }
 
-  for (const [productId, events] of byProduct) {
+  for (const [, events] of byProduct) {
     // Ordenar por versión descendente — la más alta es la actual
     events.sort((a, b) => b.productVersion - a.productVersion);
     const latest = events[0];
