@@ -6,10 +6,10 @@
 
 - **Fecha:** 2026-12-30
 - **Branch:** `main`
-- **Último commit:** `8e75de6` (feat: store-pull bidireccional)
+- **Último commit:** `4784a0d` (Transactional Outbox E1-E6)
 - **Tests:** 1067 pasan, 32 skipped (integración), 0 fallos
 - **TypeScript:** Limpio (0 errores)
-- **Producción:** `manager.disfracesmary.com` — release `20261230-bidirectional-8e75de6`
+- **Producción:** `manager.disfracesmary.com` — release `20261230-outbox-4784a0d`
 
 ## Auditoría final de estabilidad (2026-12-29)
 
@@ -38,7 +38,29 @@
 
 ## Sincronización bidireccional — OPERATIVA (2026-12-30)
 
-### Causa raíz resuelta
+### Transactional Outbox — desplegado y verificado (2026-12-30)
+Release `20261230-outbox-4784a0d`, migración `add_sync_events_outbox`.
+
+**Modelo SyncEvent:** productVersion, lockedAt/lockedBy, source, originEventId.
+Campo syncVersion en Product para versionado de cambios.
+
+**Pruebas reales en producción:**
+- Modificación de precio → SyncEvent pending → procesado → done ✅
+- 3 cambios rápidos → v2,v3 superseded, solo v4 procesada ✅
+- processSyncEvents() integrado en cron store-sync ✅
+- Panel /admin/sync-monitor operativo ✅
+
+**Hooks de sync instalados en:**
+- PUT /api/products/[id] → enqueueSync("push")
+- DELETE soft → SyncEvent("deactivate") atómico en $transaction
+- DELETE hard → SyncEvent("deactivate") + push inmediato + fallback
+- POST /api/products/[id]/images → enqueueSync("push")
+- DELETE /api/products/[id]/images → enqueueSync("push")
+- POST /api/products/[id]/variants → enqueueSync("push")
+- DELETE /api/products/[id]/variants → enqueueSync("push")
+- Creación (product-service) → push inmediato + enqueueSync como respaldo
+
+### Causa raíz original resuelta
 Quick-add usaba sistema legacy (`DISFRACES_MARY_API_URL`) no configurado en producción.
 Unificado a `store-sync.ts` que usa `STORE_URL` + `JWT` (ya configurados).
 
