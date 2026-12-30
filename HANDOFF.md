@@ -4,12 +4,12 @@
 
 ## Estado general
 
-- **Fecha:** 2026-12-29
+- **Fecha:** 2026-12-30
 - **Branch:** `main`
-- **Último commit:** `a8891fa` (docs: auditoría final de estabilidad)
-- **Tests:** 1058 pasan, 32 skipped (integración), 0 fallos
+- **Último commit:** `8e75de6` (feat: store-pull bidireccional)
+- **Tests:** 1067 pasan, 32 skipped (integración), 0 fallos
 - **TypeScript:** Limpio (0 errores)
-- **Producción:** `manager.disfracesmary.com` — release `20261229-idempotency-a8891fa`
+- **Producción:** `manager.disfracesmary.com` — release `20261230-bidirectional-8e75de6`
 
 ## Auditoría final de estabilidad (2026-12-29)
 
@@ -35,6 +35,39 @@
 - Memoria del servidor ajustada (314 MB available de 961 MB total)
 - Imágenes de 4 productos con URLs huérfanas a `www.disfracesmary.com` (proxeadas por next/image, archivos originales perdidos)
 - Fix idempotencia (`b23358a`) desplegado en `20261229-idempotency-a8891fa` ✅
+
+## Sincronización bidireccional — OPERATIVA (2026-12-30)
+
+### Causa raíz resuelta
+Quick-add usaba sistema legacy (`DISFRACES_MARY_API_URL`) no configurado en producción.
+Unificado a `store-sync.ts` que usa `STORE_URL` + `JWT` (ya configurados).
+
+### Flujo automático activo
+- **Crear producto** (Manager→Tienda): `pushToStore()` automático en quick-add
+- **Editar producto** (Manager→Tienda): `pushToStore()` fire-and-forget en PUT
+- **Eliminar producto** (Manager→Tienda): desactiva en tienda en DELETE
+- **Crear/Modificar** (Tienda→Manager): `pullFromStore()` cron cada 15 min
+- **Push sin vincular**: `pushAllUnsynced()` cron cada 15 min
+
+### Crons
+- `/etc/cron.d/publicador-store-sync` — Pull + Push cada 15 min
+
+### Verificación en producción
+- Pull: 1 creado, 3 actualizados, 3 skipped, 0 errores
+- Chamarra felpa negra: `disfracesMaryCopyId = 7`, status ACTIVE
+- Sin ciclos: push solo para `dmId=null`, pull vincula por storeId
+
+### Commits: `da13e33`, `8e75de6`
+
+## Módulo de usuarios — OPERATIVO (2026-12-30)
+- Commit `605ca0d`: Schema (User status/lastLoginAt/mustChangePassword), APIs CRUD, UI completa
+- Migración `add_user_admin_module` aplicada en producción
+- 9 tests nuevos, página `/admin/users` con tabla, filtros, stats, diálogos
+
+## Catálogo Quick Add — Categorías/Condiciones dinámicas (2026-12-30)
+- Commit `d665447`: Botones "+" para crear categorías y condiciones desde el formulario
+- Endpoint `/api/conditions` para descubrimiento dinámico
+- Sin migración (strings libres en Product)
 
 ## Adaptación responsive — COMPLETADA
 
