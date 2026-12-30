@@ -205,21 +205,14 @@ export async function PUT(
       });
     }
 
-    // ── Sincronización con Disfraces Mary ─────────────────────────────────────
+    // ── Sincronización con la tienda (best-effort) ─────────────────────────────
+    // Sincroniza TODOS los cambios, no solo status/stock
     if (product.disfracesMaryCopyId) {
-      const needsSync = data.status !== undefined || data.stock !== undefined;
-      if (needsSync) {
-        const { syncUpdateProduct } = await import("@/lib/disfraces-mary-sync");
-
-        const stockIsZero = data.stock !== undefined ? data.stock === 0 : product.stock === 0;
-        const intentionallyPaused = product.status === "PAUSED" || product.status === "SOLD";
-        const isActive = !stockIsZero && !intentionallyPaused && product.status === "ACTIVE";
-
-        await syncUpdateProduct(product.id, product.disfracesMaryCopyId, {
-          active: isActive,
-          ...(data.stock !== undefined && { stock: data.stock }),
-        });
-      }
+      import("@/lib/store-sync").then(({ pushToStore }) =>
+        pushToStore(product.id).catch((err) =>
+          console.error(`[products] Sync error ${product.id}:`, err instanceof Error ? err.message : err)
+        )
+      );
     }
 
     return NextResponse.json(product);
@@ -246,7 +239,7 @@ export async function DELETE(
     const { id } = await params;
     const product = await db.product.findUnique({
       where: { id },
-      select: { title: true, deletedAt: true },
+      select: { title: true, deletedAt: true, disfracesMaryCopyId: true },
     });
     if (!product) {
       return NextResponse.json({ error: "Producto no encontrado" }, { status: 404 });
@@ -270,10 +263,23 @@ export async function DELETE(
           },
         }),
       ]);
+      // Propagar desactivación a la tienda (best-effort)
+      if (product.disfracesMaryCopyId) {
+        import("@/lib/store-sync").then(({ pushToStore }) =>
+          pushToStore(id).catch(() => {})
+        );
+      }
       return NextResponse.json({ success: true, softDeleted: true });
     }
 
     // ADMIN: borrado permanente
+    // Desactivar en la tienda antes de eliminar (best-effort)
+    if (product.disfracesMaryCopyId) {
+      try {
+        const { pushToStore } = await import("@/lib/store-sync");
+        await pushToStore(id);
+      } catch { /* best-effort */ }
+    }
     await db.product.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (error) {

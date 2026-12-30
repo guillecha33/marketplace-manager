@@ -110,21 +110,15 @@ export async function createQuickProduct(input: QuickProductInput): Promise<Crea
     },
   });
 
-  // Sincronizar con Disfraces Mary (best-effort, no falla el flujo si no está configurado)
-  const { syncCreateProduct } = await import("@/lib/disfraces-mary-sync");
-  const dmId = await syncCreateProduct(product.id, {
-    name: data.title,
-    description: data.description,
-    price: data.price,
-    category: data.category,
-    tags: data.tags ? data.tags.split(",").map((t: string) => t.trim()).filter(Boolean) : [],
-    stock: data.stock,
-  });
-  if (dmId) {
-    await db.product.update({
-      where: { id: product.id },
-      data: { disfracesMaryCopyId: dmId },
-    });
+  // Sincronizar con la tienda (best-effort, no falla el flujo si no está configurado)
+  try {
+    const { pushToStore } = await import("@/lib/store-sync");
+    const result = await pushToStore(product.id);
+    if (!result.success) {
+      console.error(`[product-service] Sync failed for ${product.id}: ${result.error}`);
+    }
+  } catch (err) {
+    console.error(`[product-service] Sync error:`, err instanceof Error ? err.message : err);
   }
 
   // Crear variantes: una por talla × audiencia
