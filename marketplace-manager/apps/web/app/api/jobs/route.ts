@@ -51,9 +51,14 @@ export async function POST(request: NextRequest) {
       results.sync = await processSyncQueue();
     }
 
-    if (worker === "store-sync" || worker === "all") {
-      const { pushAllUnsynced } = await import("@/lib/store-sync");
-      results.storeSync = await pushAllUnsynced();
+    if (worker === "store-sync" || worker === "store-pull" || worker === "all") {
+      const { pullFromStore, pushAllUnsynced } = await import("@/lib/store-sync");
+      if (worker === "store-pull" || worker === "all") {
+        results.storePull = await pullFromStore();
+      }
+      if (worker === "store-sync" || worker === "all") {
+        results.storeSync = await pushAllUnsynced();
+      }
     }
 
     if (worker === "ml-labels-sync" || worker === "all") {
