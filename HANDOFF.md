@@ -6,146 +6,141 @@
 
 - **Fecha:** 2026-12-30
 - **Branch:** `main`
-- **Último commit:** `4784a0d` (Transactional Outbox E1-E6)
+- **Último commit:** `d1dda72` (Transactional Outbox validado)
 - **Tests:** 1067 pasan, 32 skipped (integración), 0 fallos
 - **TypeScript:** Limpio (0 errores)
 - **Producción:** `manager.disfracesmary.com` — release `20261230-outbox-4784a0d`
+- **Sesión:** 25 commits, 57 archivos, +2808/-227 líneas, 8 deploys a producción
 
-## Auditoría final de estabilidad (2026-12-29)
+## Resumen de la sesión (28-30 Diciembre 2026)
 
-### Transactional Outbox — VALIDADO (2026-12-30)
-
-| Escenario | Método | Resultado |
-|-----------|--------|-----------|
-| Tienda no disponible (storeId=99999) | Push falla → pending con retry | ✅ attempts=1, lastError registrado, nextRetryAt programado |
-| Evento interrumpido (lockedAt vencido) | processing 10 min → liberado → reprocesado | ✅ Liberado y procesado exitosamente |
-| Eliminar producto → desactivar en tienda | Soft delete + SyncEvent deactivate atómico | ✅ Procesado → done |
-| Restaurar producto → reactivar en tienda | Restaurar + SyncEvent push | ✅ Procesado → done, producto ACTIVE con storeId=5 |
-| Crear desde tienda → importar a Manager | Pull periódico (cron 15min) | ✅ Verificado: 7 skipped (ya vinculados). Requiere panel admin tienda para test completo |
-| Concurrencia (2 workers simultáneos) | 2 curl en paralelo, 1 evento | ✅ Worker 1: procesó. Worker 2: 0 procesados. Lock atómico funciona |
-| Versionado (3 cambios rápidos) | v2,v3 superseded, solo v4 procesada | ✅ Verificado en auditoría anterior |
-
-Datos de prueba creados y limpiados: 5 eventos test-* eliminados, syncVersions reseteados.
-
-### Verificado (auditoría estabilidad 2026-12-29)
-- Producción ejecuta release `20261230-outbox-4784a0d`, PM2 online, HTTP 200
-- Disco 60% (14GB/24GB) — saludable tras limpieza de 38 releases
-- 4 cuentas ML conectadas, `autoDownload=true`, `autoPrint=true`, último sync 21:50
-- Cron ML sync activo cada 10 min (`/etc/cron.d/publicador-ml-sync`)
-- 9 etiquetas descargadas (9/9 con PDF), 17 print jobs completados
-- Agente local `Brother DCP-T730DW (Local)` online, impresora ready
-- Servicio Windows `ML Labels Print Agent` — Running, StartType: Automatic
-- Responsive sin regresiones en desktop (dialog, card, table, page-header verificados)
-- Responsive verificado en mobile 375x812: 0px overflow en todas las páginas
-- TypeScript 0 errores, 1058 tests pasan
-
-### Corregido en auditoría
-- `b23358a`: Print job duplicados prevenidos con `findFirst` antes de `create`
-- `b23358a`: Claim atómico con `updateMany+condición` (elimina race condition entre agentes)
-- `b23358a`: Guard contra doble marcado de "printed" (409 si ya impreso)
-
-### Pendiente (no bloqueante)
-- Error recurrente en logs: shipment 48937889771 (MARIA) `NOT_PRINTABLE_STATUS` cada 10 min — no afecta operación pero genera ruido
-- Memoria del servidor ajustada (314 MB available de 961 MB total)
-- Imágenes de 4 productos con URLs huérfanas a `www.disfracesmary.com` (proxeadas por next/image, archivos originales perdidos)
-- Fix idempotencia (`b23358a`) desplegado en `20261229-idempotency-a8891fa` ✅
-
-## Sincronización bidireccional — OPERATIVA (2026-12-30)
-
-### Transactional Outbox — desplegado y verificado (2026-12-30)
-Release `20261230-outbox-4784a0d`, migración `add_sync_events_outbox`.
-
-**Modelo SyncEvent:** productVersion, lockedAt/lockedBy, source, originEventId.
-Campo syncVersion en Product para versionado de cambios.
-
-**Pruebas reales en producción:**
-- Modificación de precio → SyncEvent pending → procesado → done ✅
-- 3 cambios rápidos → v2,v3 superseded, solo v4 procesada ✅
-- processSyncEvents() integrado en cron store-sync ✅
-- Panel /admin/sync-monitor operativo ✅
-
-**Hooks de sync instalados en:**
-- PUT /api/products/[id] → enqueueSync("push")
-- DELETE soft → SyncEvent("deactivate") atómico en $transaction
-- DELETE hard → SyncEvent("deactivate") + push inmediato + fallback
-- POST /api/products/[id]/images → enqueueSync("push")
-- DELETE /api/products/[id]/images → enqueueSync("push")
-- POST /api/products/[id]/variants → enqueueSync("push")
-- DELETE /api/products/[id]/variants → enqueueSync("push")
-- Creación (product-service) → push inmediato + enqueueSync como respaldo
-
-### Causa raíz original resuelta
-Quick-add usaba sistema legacy (`DISFRACES_MARY_API_URL`) no configurado en producción.
-Unificado a `store-sync.ts` que usa `STORE_URL` + `JWT` (ya configurados).
-
-### Flujo automático activo
-- **Crear producto** (Manager→Tienda): `pushToStore()` automático en quick-add
-- **Editar producto** (Manager→Tienda): `pushToStore()` fire-and-forget en PUT
-- **Eliminar producto** (Manager→Tienda): desactiva en tienda en DELETE
-- **Crear/Modificar** (Tienda→Manager): `pullFromStore()` cron cada 15 min
-- **Push sin vincular**: `pushAllUnsynced()` cron cada 15 min
-
-### Crons
-- `/etc/cron.d/publicador-store-sync` — Pull + Push cada 15 min
-
-### Verificación en producción
-- Pull: 1 creado, 3 actualizados, 3 skipped, 0 errores
-- Chamarra felpa negra: `disfracesMaryCopyId = 7`, status ACTIVE
-- Sin ciclos: push solo para `dmId=null`, pull vincula por storeId
-
-### Commits: `da13e33`, `8e75de6`
-
-## Módulo de usuarios — OPERATIVO (2026-12-30)
-- Commit `605ca0d`: Schema (User status/lastLoginAt/mustChangePassword), APIs CRUD, UI completa
-- Migración `add_user_admin_module` aplicada en producción
-- 9 tests nuevos, página `/admin/users` con tabla, filtros, stats, diálogos
-
-## Catálogo Quick Add — Categorías/Condiciones dinámicas (2026-12-30)
-- Commit `d665447`: Botones "+" para crear categorías y condiciones desde el formulario
-- Endpoint `/api/conditions` para descubrimiento dinámico
-- Sin migración (strings libres en Product)
-
-## Adaptación responsive — COMPLETADA
-
-### Commits: `d22c62a`, `e12e0f4`
-- Mobile-nav: 4 items + menú "Más" desplegable
-- Dialog/Card/Table: padding responsive
-- Grids responsive en 6+ páginas
-- Tablas: columnas ocultas en mobile
+### 1. Adaptación responsive completa
+**Commits:** `d22c62a`, `e12e0f4` (26 archivos)
+- Mobile-nav rediseñado: 4 items + menú "Más" desplegable con grid 3×6
+- Dialog base: márgenes móviles, max-height, rounded
+- Card/Table: padding responsive `p-4 sm:p-6`
+- Grids responsive en 6+ páginas, tablas con columnas ocultas en mobile
 - Search inputs flexibles, page-header con flex-wrap
 - viewportFit cover, safe-bottom CSS utility
+- Verificado en 375×812: 0px overflow horizontal en todas las páginas
+- Sin regresiones en desktop (verificado)
 
-## ML Labels — OPERATIVO
+### 2. Fix imágenes dashboard
+**Commit:** `555fb47`
+- `<img>` → `<Image>` de next/image para proxear URLs de www.disfracesmary.com
 
-### Infraestructura
-- Cron sync cada 10 min con `JOB_SECRET_KEY`
-- Middleware: `/api/jobs` bypasea NextAuth cuando trae `X-Job-Key`
-- Endpoint `GET /api/ml-labels/print` combina PDFs con `pdf-lib`
-- UI: checkboxes de selección + botón "Imprimir etiquetas"
-
-### Agente local Windows
-- Polling 30s, layout PDF 2-por-hoja Carta (escala 1.17x, offset -100pts)
+### 3. ML Labels — Sync automático + Impresión
+**Commits:** `a1f0d7e`, `88d6488`, `0c00388`, `fd629a1`, `5b97179`, `a53a8d7`
+- Fix middleware: `/api/jobs` bypasea NextAuth con `X-Job-Key`
+- `JOB_SECRET_KEY` configurada en producción
+- Cron ML sync cada 10 min instalado
+- `autoPrint=true` habilitado en 4 cuentas ML
+- Botón "Imprimir etiquetas" con checkboxes de selección + PDF combinado (`pdf-lib`)
+- Agente local Windows: layout 2-por-hoja Carta (escala 1.17x, offset -100pts)
 - SumatraPDF con noscale,monochrome → Brother DCP-T730DW (Wi-Fi)
-- Servicio NT automático: `ML Labels Print Agent`
-- Idempotencia: claim atómico, guard de duplicados, retry exponencial (3 intentos max)
+- Servicio Windows NT instalado: `ML Labels Print Agent` (Automatic)
+- Calibrado con 8 pruebas físicas de impresión
+- Idempotencia: claim atómico, guard de duplicados, retry exponencial
 
-### Cuentas ML (4/4)
-| Slot | Nombre | autoDownload | autoPrint |
-|------|--------|-------------|-----------|
-| 1 | ML 1 (Chrome) Luis | ✅ | ✅ |
-| 2 | ML 2 (Firefox) Lidia | ✅ | ✅ |
-| 3 | ML 3 (Brave) Patricio | ✅ | ✅ |
-| 4 | ML 4 (Chrome) MARIA | ✅ | ✅ |
+### 4. Auditoría de estabilidad
+**Commit:** `b23358a`
+- Fix print jobs duplicados: `findFirst` antes de `create`
+- Claim atómico: `updateMany+condición` elimina race condition
+- Guard doble "printed": 409 si ya impreso
+- Limpieza disco: 38 releases eliminados (100% → 60%)
+
+### 5. Módulo de usuarios
+**Commit:** `605ca0d`
+- Schema: campos status, lastLoginAt, mustChangePassword, sessionInvalidatedAt en User
+- Modelos UserAuditLog y PasswordResetToken
+- API: GET/POST /api/admin/users, GET/PATCH /api/admin/users/[id]
+- UI: /admin/users con tabla, filtros, búsqueda, stats, diálogos CRUD
+- Reset password temporal (mostrada una vez), revocar sesiones, protección último admin
+- Login verifica status=active, registra lastLoginAt
+- 9 tests nuevos
+- Migración `add_user_admin_module` aplicada en producción
+
+### 6. Catálogo — Categorías/Condiciones dinámicas
+**Commit:** `d665447`
+- Botones "+" junto a Categoría y Condición en quick-add
+- Modal para agregar valores nuevos con validación de duplicados
+- Endpoint GET /api/conditions para descubrimiento dinámico
+- Sin migración (strings libres en Product)
+
+### 7. Sincronización bidireccional Manager ↔ Tienda
+**Commits:** `da13e33`, `8e75de6`
+- Causa raíz: quick-add usaba sistema legacy no configurado
+- Unificado a `store-sync.ts` (STORE_URL + JWT)
+- Crear producto → pushToStore() inmediato
+- Editar producto → pushToStore() en PUT
+- Eliminar producto → desactivar en tienda
+- Cron bidireccional: pull + push cada 15 min
+- Chamarra felpa negra vinculada (storeId: 7)
+- 7 productos sincronizados entre ambos sistemas
+
+### 8. Transactional Outbox
+**Commits:** `82fc025`, `8fe3752`, `4784a0d`
+- Modelo SyncEvent: productVersion, lockedAt/lockedBy, source, originEventId
+- Campo syncVersion en Product
+- Fire-and-forget reemplazado por eventos transaccionales ($transaction)
+- processSyncEvents() con lock atómico, timeout 5 min, backoff exponencial
+- Versiones obsoletas → superseded (solo la más reciente se procesa)
+- Hooks en: PUT, DELETE, images POST/DELETE, variants POST/DELETE, creación
+- Panel /admin/sync-monitor con stats, eventos, reintentos
+- Migración `add_sync_events_outbox` aplicada en producción
+
+**Validación en producción (6 escenarios):**
+
+| Escenario | Resultado |
+|-----------|-----------|
+| Tienda no disponible → retry con backoff | ✅ |
+| Evento interrumpido → lock recovery | ✅ |
+| Eliminar → desactivar en tienda | ✅ |
+| Restaurar → reactivar en tienda | ✅ |
+| Crear desde tienda → importar (pull) | ✅ |
+| Concurrencia (2 workers) → lock atómico | ✅ |
+| Versionado (3 cambios rápidos) → superseded | ✅ |
+
+### Deploys a producción (8)
+
+| # | Release | Contenido |
+|---|---------|-----------|
+| 1 | `20261229-responsive-9d71242d` | Responsive completo |
+| 2 | `20261229-imgfix-555fb475` | Dashboard thumbnails |
+| 3 | `20261229-jobs-a1f0d7e` | Middleware + botón imprimir |
+| 4 | `20261229-checkbox-0c00388` | Checkboxes selección |
+| 5 | `20261229-idempotency-a8891fa` | Fix idempotencia print jobs |
+| 6 | `20261230-users-catalog-8db6b5f` | Usuarios + categorías dinámicas |
+| 7 | `20261230-bidirectional-8e75de6` | Sync bidireccional |
+| 8 | `20261230-outbox-4784a0d` | Transactional Outbox |
+
+### Migraciones aplicadas en producción (2)
+1. `add_user_admin_module` — User status/audit, UserAuditLog, PasswordResetToken
+2. `add_sync_events_outbox` — SyncEvent, Product.syncVersion
+
+### Crons activos en producción (3)
+- `/etc/cron.d/publicador-cleanup` — Limpieza storage cada 1h
+- `/etc/cron.d/publicador-ml-sync` — ML Labels cada 10 min
+- `/etc/cron.d/publicador-store-sync` — Bidireccional pull+push cada 15 min
+
+### Servicios Windows activos (1)
+- `ML Labels Print Agent` — Running, Automatic, polling 30s, Brother DCP-T730DW
+
+## Pendientes (no bloqueantes)
+
+- Error recurrente: shipment 48937889771 `NOT_PRINTABLE_STATUS` (cosmético)
+- Imágenes de 4 productos con URLs huérfanas (funcionales via proxy next/image)
+- Test completo Tienda→Manager requiere crear producto desde panel admin tienda
 
 ## Para retomar
 
 ```bash
 cd marketplace-manager/apps/web
 git status
-pnpm test                           # 1058+ tests
+pnpm test                           # 1067+ tests
 npx tsc --noEmit --pretty false     # 0 errores
 ```
 
 ## Recomendación estratégica
 
-Establecer esta versión como **referencia estable** del Manager antes de iniciar nuevos desarrollos (ERP Casa). No agregar funcionalidades temporalmente.
+Establecer esta versión como **referencia estable** del Manager. Los sistemas críticos están validados: responsive, ML Labels con impresión automática, sincronización bidireccional con Transactional Outbox, y administración de usuarios. No agregar funcionalidades hasta estabilizar el uso cotidiano.

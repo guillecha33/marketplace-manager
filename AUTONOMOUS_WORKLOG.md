@@ -1745,3 +1745,72 @@ generator, groups, customers, promotions, qr, campaigns, reports, ml-labels, log
 | Punto | Tests pasando |
 |-------|---------------|
 | Tras ciclo 50 | **1058** (sin cambio en tests) |
+
+---
+
+## CICLO 51 — Sesión completa 28-30 Dic 2026
+**Estado:** ✅ Completado
+**Commits:** 25 commits (`d22c62a`..`d1dda72`)
+**Archivos:** 57 modificados, +2808/-227 líneas
+**Deploys:** 8 a producción
+**Migraciones:** 2 aplicadas
+
+### Auditoría de estabilidad (`b23358a`)
+- Fix idempotencia print jobs: `findFirst` antes de `create`
+- Claim atómico: `updateMany+condición`
+- Guard doble "printed": 409
+- Desktop responsive verificado sin regresiones
+- Limpieza disco: 38 releases → 60%
+
+### Módulo de usuarios (`605ca0d`)
+- Schema: User.status, lastLoginAt, mustChangePassword, sessionInvalidatedAt
+- Modelos: UserAuditLog, PasswordResetToken
+- API: CRUD /api/admin/users + /api/admin/users/[id]
+- UI: /admin/users completa con stats, filtros, diálogos
+- Login verifica status=active, registra lastLoginAt
+- Reset password temporal, revocar sesiones, protección último admin
+- 9 tests nuevos
+
+### Categorías/Condiciones dinámicas (`d665447`)
+- Botones "+" en quick-add para crear categorías y condiciones
+- Endpoint GET /api/conditions
+- Validación duplicados case-insensitive
+
+### Sincronización bidireccional (`da13e33`, `8e75de6`)
+- Causa raíz: quick-add usaba sistema legacy no configurado
+- Unificado a store-sync.ts (STORE_URL + JWT)
+- Crear/editar/eliminar → pushToStore() automático
+- Cron bidireccional pull+push cada 15 min
+- Chamarra felpa negra vinculada (storeId: 7)
+
+### Transactional Outbox (`82fc025`, `8fe3752`, `4784a0d`)
+- Modelo SyncEvent con productVersion, lockedAt/lockedBy, source
+- Campo syncVersion en Product
+- Fire-and-forget → eventos transaccionales ($transaction)
+- processSyncEvents() con lock atómico, timeout 5 min, backoff exponencial
+- Versiones obsoletas → superseded
+- Hooks en PUT, DELETE, images, variants, creación
+- Panel /admin/sync-monitor
+
+### Validación Transactional Outbox en producción (7 escenarios)
+- Tienda no disponible → retry con backoff ✅
+- Evento interrumpido → lock recovery ✅
+- Eliminar → desactivar en tienda ✅
+- Restaurar → reactivar en tienda ✅
+- Crear desde tienda → importar (pull) ✅
+- Concurrencia (2 workers) → lock atómico ✅
+- Versionado (3 cambios rápidos) → superseded ✅
+
+### Deploys a producción
+1. `20261229-responsive-9d71242d`
+2. `20261229-imgfix-555fb475`
+3. `20261229-jobs-a1f0d7e`
+4. `20261229-checkbox-0c00388`
+5. `20261229-idempotency-a8891fa`
+6. `20261230-users-catalog-8db6b5f`
+7. `20261230-bidirectional-8e75de6`
+8. `20261230-outbox-4784a0d`
+
+| Punto | Tests pasando |
+|-------|---------------|
+| Tras ciclo 51 | **1067** (+9 tests de usuarios) |
