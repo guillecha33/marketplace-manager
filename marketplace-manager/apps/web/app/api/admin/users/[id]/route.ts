@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireSession, requireRole } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { hash, compare } from "bcryptjs";
-import { randomBytes, createHash } from "crypto";
+import { randomBytes } from "crypto";
 import { z } from "zod";
 import type { Session } from "next-auth";
 
