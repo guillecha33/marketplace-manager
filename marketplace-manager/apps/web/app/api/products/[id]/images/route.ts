@@ -91,6 +91,12 @@ export async function POST(
       throw dbErr;
     }
 
+    // Encolar sync de imágenes (Transactional Outbox)
+    if (product.disfracesMaryCopyId) {
+      const { enqueueSync } = await import("@/lib/sync-events");
+      await enqueueSync(id, "push", "manager");
+    }
+
     return NextResponse.json(savedImages, { status: 201 });
   } catch (error) {
     console.error("Error al subir imagen:", error instanceof Error ? error.message : String(error));
@@ -192,6 +198,14 @@ export async function DELETE(
         ? [db.productImage.update({ where: { id: nextCover.id }, data: { isCover: true } })]
         : []),
     ]);
+
+    // Encolar sync tras eliminar imagen
+    const prod = await db.product.findUnique({ where: { id }, select: { disfracesMaryCopyId: true } });
+    if (prod?.disfracesMaryCopyId) {
+      const { enqueueSync } = await import("@/lib/sync-events");
+      await enqueueSync(id, "push", "manager");
+    }
+
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error al eliminar imagen:", error instanceof Error ? error.message : String(error));

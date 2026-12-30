@@ -110,15 +110,22 @@ export async function createQuickProduct(input: QuickProductInput): Promise<Crea
     },
   });
 
-  // Sincronizar con la tienda (best-effort, no falla el flujo si no está configurado)
+  // Sincronizar con la tienda — Transactional Outbox
+  // Intento inmediato + evento persistente como respaldo
   try {
     const { pushToStore } = await import("@/lib/store-sync");
     const result = await pushToStore(product.id);
     if (!result.success) {
-      console.error(`[product-service] Sync failed for ${product.id}: ${result.error}`);
+      // Push falló — crear evento persistente para retry via cron
+      const { enqueueSync } = await import("@/lib/sync-events");
+      await enqueueSync(product.id, "push", "manager");
     }
-  } catch (err) {
-    console.error(`[product-service] Sync error:`, err instanceof Error ? err.message : err);
+  } catch {
+    // Error total — crear evento persistente para retry via cron
+    try {
+      const { enqueueSync } = await import("@/lib/sync-events");
+      await enqueueSync(product.id, "push", "manager");
+    } catch { /* no bloquear la creación del producto */ }
   }
 
   // Crear variantes: una por talla × audiencia

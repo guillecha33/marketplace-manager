@@ -25,6 +25,13 @@ export async function POST(
       data: { ...data, productId: id },
     });
 
+    // Encolar sync de variantes
+    const product = await db.product.findUnique({ where: { id }, select: { disfracesMaryCopyId: true } });
+    if (product?.disfracesMaryCopyId) {
+      const { enqueueSync } = await import("@/lib/sync-events");
+      await enqueueSync(id, "push", "manager");
+    }
+
     return NextResponse.json(variant, { status: 201 });
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -54,6 +61,14 @@ export async function DELETE(
     if (result.count === 0) {
       return NextResponse.json({ error: "Variante no encontrada" }, { status: 404 });
     }
+
+    // Encolar sync tras eliminar variante
+    const prod = await db.product.findUnique({ where: { id }, select: { disfracesMaryCopyId: true } });
+    if (prod?.disfracesMaryCopyId) {
+      const { enqueueSync } = await import("@/lib/sync-events");
+      await enqueueSync(id, "push", "manager");
+    }
+
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting variant:", error instanceof Error ? error.message : String(error));

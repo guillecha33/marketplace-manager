@@ -26,6 +26,7 @@ model Product {
   tags                String          @default("")
   season              String          @default("")
   disfracesMaryCopyId Int?
+  syncVersion         Int             @default(0) // Incrementa en cada cambio sincronizable
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
   /// ID del usuario que creó este producto (nullable para retrocompatibilidad)
@@ -44,6 +45,7 @@ model Product {
   publishQueue        PublishQueue[]
   inventoryMovements  InventoryMovement[]
   channelPrices       ChannelPrice[]
+  syncEvents          SyncEvent[]
 
   @@map("products")
 }
@@ -912,6 +914,31 @@ model SyncLog {
 
   @@index([createdAt])
   @@map("sync_logs")
+}
+
+// ── Transactional Outbox — Eventos de sincronización persistentes ──────────
+
+model SyncEvent {
+  id          String    @id @default(cuid())
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  operation   String    // "push" | "deactivate" | "delete"
+  source      String    @default("manager") // "manager" | "store" — previene ciclos
+  originEventId String? // ID del evento que originó este cambio (anti-ciclo)
+  productVersion Int    @default(0) // Versión del producto al momento del evento
+  status      String    @default("pending") // pending | processing | done | failed
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  lastError   String?
+  nextRetryAt DateTime?
+  lockedAt    DateTime? // Concurrencia: timestamp de bloqueo
+  lockedBy    String?   // Concurrencia: identificador del worker
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([status, nextRetryAt])
+  @@index([productId, createdAt])
+  @@map("sync_events")
 }
 
 // ── Módulo ML Labels — Etiquetas de envío Mercado Libre ─────────────────────

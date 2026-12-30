@@ -205,14 +205,10 @@ export async function PUT(
       });
     }
 
-    // ── Sincronización con la tienda (best-effort) ─────────────────────────────
-    // Sincroniza TODOS los cambios, no solo status/stock
+    // ── Sincronización persistente (Transactional Outbox) ───────────────────────
     if (product.disfracesMaryCopyId) {
-      import("@/lib/store-sync").then(({ pushToStore }) =>
-        pushToStore(product.id).catch((err) =>
-          console.error(`[products] Sync error ${product.id}:`, err instanceof Error ? err.message : err)
-        )
-      );
+      const { enqueueSync } = await import("@/lib/sync-events");
+      await enqueueSync(product.id, "push", "manager");
     }
 
     return NextResponse.json(product);
@@ -251,9 +247,13 @@ export async function DELETE(
         return NextResponse.json({ error: "El producto ya fue eliminado." }, { status: 409 });
       }
       const now = new Date();
-      await db.$transaction([
-        db.product.update({ where: { id }, data: { deletedAt: now } }),
-        db.productAuditLog.create({
+      // Transacción atómica: soft-delete + auditoría + evento de sync
+      await db.$transaction(async (tx) => {
+        await tx.product.update({
+          where: { id },
+          data: { deletedAt: now, syncVersion: { increment: 1 } },
+        });
+        await tx.productAuditLog.create({
           data: {
             productId: id,
             userId,
@@ -261,24 +261,55 @@ export async function DELETE(
             oldValue: null,
             newValue: JSON.stringify({ deletedAt: now.toISOString(), title: product.title }),
           },
-        }),
-      ]);
-      // Propagar desactivación a la tienda (best-effort)
-      if (product.disfracesMaryCopyId) {
-        import("@/lib/store-sync").then(({ pushToStore }) =>
-          pushToStore(id).catch(() => {})
-        );
-      }
+        });
+        if (product.disfracesMaryCopyId) {
+          const currentProduct = await tx.product.findUnique({ where: { id }, select: { syncVersion: true } });
+          await tx.syncEvent.create({
+            data: {
+              productId: id,
+              operation: "deactivate",
+              source: "manager",
+              productVersion: currentProduct?.syncVersion ?? 0,
+              status: "pending",
+              attempts: 0,
+              maxAttempts: 5,
+            },
+          });
+        }
+      });
       return NextResponse.json({ success: true, softDeleted: true });
     }
 
     // ADMIN: borrado permanente
-    // Desactivar en la tienda antes de eliminar (best-effort)
+    // Crear evento de desactivación ANTES de eliminar (atómico)
     if (product.disfracesMaryCopyId) {
+      await db.$transaction(async (tx) => {
+        const p = await tx.product.update({
+          where: { id },
+          data: { syncVersion: { increment: 1 } },
+          select: { syncVersion: true },
+        });
+        await tx.syncEvent.create({
+          data: {
+            productId: id,
+            operation: "deactivate",
+            source: "manager",
+            productVersion: p.syncVersion,
+            status: "pending",
+            attempts: 0,
+            maxAttempts: 5,
+          },
+        });
+      });
+      // Intentar sync inmediato antes del delete
       try {
         const { pushToStore } = await import("@/lib/store-sync");
         await pushToStore(id);
-      } catch { /* best-effort */ }
+        await db.syncEvent.updateMany({
+          where: { productId: id, status: "pending", operation: "deactivate" },
+          data: { status: "done", processedAt: new Date() },
+        });
+      } catch { /* worker lo reintentará si falla */ }
     }
     await db.product.delete({ where: { id } });
     return NextResponse.json({ success: true });

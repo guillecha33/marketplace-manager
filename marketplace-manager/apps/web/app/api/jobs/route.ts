@@ -53,6 +53,9 @@ export async function POST(request: NextRequest) {
 
     if (worker === "store-sync" || worker === "store-pull" || worker === "all") {
       const { pullFromStore, pushAllUnsynced } = await import("@/lib/store-sync");
+      const { processSyncEvents } = await import("@/lib/sync-events");
+      // Procesar eventos pendientes del outbox (antes del push genérico)
+      results.syncEvents = await processSyncEvents();
       if (worker === "store-pull" || worker === "all") {
         results.storePull = await pullFromStore();
       }

@@ -31,6 +31,7 @@ const mockDb = {
   },
   product: {
     findMany: vi.fn(),
+    findUnique: vi.fn().mockResolvedValue(null),
     groupBy: vi.fn(),
     aggregate: vi.fn(),
   },
