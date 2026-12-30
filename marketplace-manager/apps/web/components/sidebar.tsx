@@ -66,6 +66,7 @@ const ML_LABELS_NAV_ITEM = { href: "/ml-labels", label: "ML Labels", icon: Print
 const ADMIN_ONLY_NAV_ITEMS = [
   { href: "/sync",         label: "Sincronización",       icon: RefreshCw },
   { href: "/admin/mobile", label: "Dispositivos móviles", icon: Smartphone },
+  { href: "/admin/users",  label: "Usuarios",             icon: Users },
 ];
 
 interface SidebarProps {

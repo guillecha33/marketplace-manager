@@ -296,13 +296,17 @@ model ListingGroup {
 }
 
 model User {
-  id              String             @id @default(cuid())
-  email           String             @unique
-  name            String
-  passwordHash    String
-  role            String             @default("ADMIN")
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
+  id                   String             @id @default(cuid())
+  email                String             @unique
+  name                 String
+  passwordHash         String
+  role                 String             @default("ADMIN")
+  status               String             @default("active") // active, inactive, blocked
+  lastLoginAt          DateTime?
+  mustChangePassword   Boolean            @default(false)
+  sessionInvalidatedAt DateTime?          // JWTs issued before this date are rejected
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
   createdProducts Product[]          @relation("ProductCreatedBy")
   auditLogs       ProductAuditLog[]  @relation("ProductAuditLogs")
   mobileDevices      MobileDevice[]  @relation("MobileDeviceCreatedBy")
@@ -318,8 +322,41 @@ model User {
   purchaseOrders     PurchaseOrder[]     @relation("PurchaseOrderCreatedBy")
   returns            Return[]            @relation("ReturnCreatedBy")
   notifications      Notification[]      @relation("NotificationUser")
+  userAuditLogs      UserAuditLog[]      @relation("UserAuditTarget")
+  userAuditActions   UserAuditLog[]      @relation("UserAuditActor")
+  passwordResetTokens PasswordResetToken[]
 
+  @@index([status])
   @@map("users")
+}
+
+model UserAuditLog {
+  id          String   @id @default(cuid())
+  actorId     String
+  actor       User     @relation("UserAuditActor", fields: [actorId], references: [id])
+  targetId    String
+  target      User     @relation("UserAuditTarget", fields: [targetId], references: [id])
+  action      String   // created, updated, activated, deactivated, blocked, unblocked, role_changed, password_reset, sessions_revoked
+  details     String   @default("") // JSON with changed fields (never includes secrets)
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  @@index([targetId, createdAt])
+  @@index([actorId])
+  @@map("user_audit_logs")
+}
+
+model PasswordResetToken {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  tokenHash   String   @unique // SHA-256 hash of the token
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@map("password_reset_tokens")
 }
 
 /// Registro de archivos en almacenamiento que no pudieron eliminarse de forma síncrona.

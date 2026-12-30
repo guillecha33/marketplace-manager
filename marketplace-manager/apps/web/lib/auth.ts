@@ -22,12 +22,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         if (!user) return null;
 
+        // Verificar que la cuenta esté activa
+        if (user.status !== "active") return null;
+
         const passwordOk = await compare(
           credentials.password as string,
           user.passwordHash
         );
 
         if (!passwordOk) return null;
+
+        // Registrar último acceso (fire-and-forget)
+        db.user.update({
+          where: { id: user.id },
+          data: { lastLoginAt: new Date() },
+        }).catch(() => {});
 
         return { id: user.id, email: user.email, name: user.name, role: user.role };
       },
