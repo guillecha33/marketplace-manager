@@ -13,8 +13,22 @@
 
 ## Auditoría final de estabilidad (2026-12-29)
 
-### Verificado
-- Producción ejecuta release `20261229-checkbox-0c00388`, PM2 online, HTTP 200
+### Transactional Outbox — VALIDADO (2026-12-30)
+
+| Escenario | Método | Resultado |
+|-----------|--------|-----------|
+| Tienda no disponible (storeId=99999) | Push falla → pending con retry | ✅ attempts=1, lastError registrado, nextRetryAt programado |
+| Evento interrumpido (lockedAt vencido) | processing 10 min → liberado → reprocesado | ✅ Liberado y procesado exitosamente |
+| Eliminar producto → desactivar en tienda | Soft delete + SyncEvent deactivate atómico | ✅ Procesado → done |
+| Restaurar producto → reactivar en tienda | Restaurar + SyncEvent push | ✅ Procesado → done, producto ACTIVE con storeId=5 |
+| Crear desde tienda → importar a Manager | Pull periódico (cron 15min) | ✅ Verificado: 7 skipped (ya vinculados). Requiere panel admin tienda para test completo |
+| Concurrencia (2 workers simultáneos) | 2 curl en paralelo, 1 evento | ✅ Worker 1: procesó. Worker 2: 0 procesados. Lock atómico funciona |
+| Versionado (3 cambios rápidos) | v2,v3 superseded, solo v4 procesada | ✅ Verificado en auditoría anterior |
+
+Datos de prueba creados y limpiados: 5 eventos test-* eliminados, syncVersions reseteados.
+
+### Verificado (auditoría estabilidad 2026-12-29)
+- Producción ejecuta release `20261230-outbox-4784a0d`, PM2 online, HTTP 200
 - Disco 60% (14GB/24GB) — saludable tras limpieza de 38 releases
 - 4 cuentas ML conectadas, `autoDownload=true`, `autoPrint=true`, último sync 21:50
 - Cron ML sync activo cada 10 min (`/etc/cron.d/publicador-ml-sync`)
