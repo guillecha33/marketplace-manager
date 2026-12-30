@@ -26,7 +26,7 @@ vi.mock("bcryptjs", () => ({
 const { GET, POST } = await import("@/app/api/admin/users/route");
 
 function makeRequest(url: string, options?: RequestInit) {
-  return new NextRequest(`http://localhost${url}`, options);
+  return new NextRequest(`http://localhost${url}`, options as never);
 }
 
 describe("GET /api/admin/users", () => {

@@ -6,7 +6,7 @@ import Image from "next/image";
 import {
   Camera, ImagePlus, Trash2, Star, Download, GripVertical,
   Sparkles, RefreshCw, Check, AlertCircle, Info,
-  ChevronLeft, Save, Package,
+  ChevronLeft, Save, Package, Plus,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +15,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import { buildSkuPreview, generateTags, detectSeason } from "@/lib/tags";
 import {
@@ -234,7 +236,12 @@ export default function QuickAddPage() {
   const [extraCategories, setExtraCategories] = useState<string[]>([]);
   const [addingNewSeason, setAddingNewSeason] = useState(false);
   const [newSeasonText, setNewSeasonText] = useState("");
-  const [condition, setCondition] = useState<"new" | "used">("new");
+  const [condition, setCondition] = useState("new");
+  const [extraConditions, setExtraConditions] = useState<string[]>([]);
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [newCategoryText, setNewCategoryText] = useState("");
+  const [addingCondition, setAddingCondition] = useState(false);
+  const [newConditionText, setNewConditionText] = useState("");
   const [price, setPrice]       = useState("");
   const [salePrice, setSalePrice] = useState("");
   const [stock, setStock]       = useState("1");
@@ -274,6 +281,14 @@ export default function QuickAddPage() {
         if (!data) return;
         const extra = data.categories.filter((c) => !CATEGORIES.includes(c));
         if (extra.length > 0) setExtraCategories(extra);
+      })
+      .catch(() => {});
+    fetch("/api/conditions")
+      .then((r) => r.ok ? r.json() : null)
+      .then((data: { conditions: string[] } | null) => {
+        if (!data) return;
+        const extra = data.conditions.filter((c) => c !== "new" && c !== "used");
+        if (extra.length > 0) setExtraConditions(extra);
       })
       .catch(() => {});
   }, []);
@@ -781,26 +796,51 @@ export default function QuickAddPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label className="text-label">Categoría</Label>
-                    <Select value={category} onValueChange={setCategory}>
-                      <SelectTrigger className="border-dm-border h-9 text-sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {[...CATEGORIES, ...extraCategories].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                    <div className="flex gap-1.5">
+                      <Select value={category} onValueChange={setCategory}>
+                        <SelectTrigger className="border-dm-border h-9 text-sm flex-1">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {[...CATEGORIES, ...extraCategories].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-9 w-9 flex-shrink-0 border-dm-border"
+                        onClick={() => { setNewCategoryText(""); setAddingCategory(true); }}
+                        title="Agregar categoría"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-label">Condición</Label>
-                    <Select value={condition} onValueChange={(v) => setCondition(v as "new" | "used")}>
-                      <SelectTrigger className="border-dm-border h-9 text-sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="new">Nuevo</SelectItem>
-                        <SelectItem value="used">Usado</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    <div className="flex gap-1.5">
+                      <Select value={condition} onValueChange={setCondition}>
+                        <SelectTrigger className="border-dm-border h-9 text-sm flex-1">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="new">Nuevo</SelectItem>
+                          <SelectItem value="used">Usado</SelectItem>
+                          {extraConditions.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-9 w-9 flex-shrink-0 border-dm-border"
+                        onClick={() => { setNewConditionText(""); setAddingCondition(true); }}
+                        title="Agregar condición"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1310,6 +1350,90 @@ export default function QuickAddPage() {
           </>
         )}
       </div>
+
+      {/* Modal: Nueva categoría */}
+      <Dialog open={addingCategory} onOpenChange={setAddingCategory}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Nueva categoría</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Input
+              placeholder="Ej. Chamarras, Ropa, Sombreros..."
+              value={newCategoryText}
+              onChange={(e) => setNewCategoryText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") handleAddCategory(); }}
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddingCategory(false)}>Cancelar</Button>
+            <Button
+              onClick={handleAddCategory}
+              disabled={!newCategoryText.trim()}
+              className="bg-dm-gold hover:bg-dm-gold-dark text-white"
+            >
+              Guardar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Nueva condición */}
+      <Dialog open={addingCondition} onOpenChange={setAddingCondition}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Nueva condición</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Input
+              placeholder="Ej. Seminuevo, Usado en buen estado..."
+              value={newConditionText}
+              onChange={(e) => setNewConditionText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") handleAddCondition(); }}
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddingCondition(false)}>Cancelar</Button>
+            <Button
+              onClick={handleAddCondition}
+              disabled={!newConditionText.trim()}
+              className="bg-dm-gold hover:bg-dm-gold-dark text-white"
+            >
+              Guardar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
+
+  function handleAddCategory() {
+    const name = newCategoryText.trim();
+    if (!name) return;
+    const allCats = [...CATEGORIES, ...extraCategories];
+    if (allCats.some((c) => c.toLowerCase() === name.toLowerCase())) {
+      toast({ title: "Ya existe", description: `La categoría "${name}" ya está disponible.`, variant: "destructive" });
+      return;
+    }
+    setExtraCategories((prev) => [...prev, name]);
+    setCategory(name);
+    setAddingCategory(false);
+    toast({ title: "Categoría agregada", description: name });
+  }
+
+  function handleAddCondition() {
+    const name = newConditionText.trim();
+    if (!name) return;
+    const allConds = ["new", "used", ...extraConditions];
+    if (allConds.some((c) => c.toLowerCase() === name.toLowerCase())) {
+      toast({ title: "Ya existe", description: `La condición "${name}" ya está disponible.`, variant: "destructive" });
+      return;
+    }
+    setExtraConditions((prev) => [...prev, name]);
+    setCondition(name);
+    setAddingCondition(false);
+    toast({ title: "Condición agregada", description: name });
+  }
 }
